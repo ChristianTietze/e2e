@@ -45,6 +45,9 @@ struct CLI {
             fputs("error: \(error.message)\n", stderr)
             fputs("usage: e2e exec -- <command...>\n", stderr)
             return error.exitCode
+        } catch let error as ExecCommand.PhaseFailure {
+            fputs("error: \(error)\n", stderr)
+            return error.exitCode
         } catch {
             fputs("error: \(error.localizedDescription)\n", stderr)
             return 1
