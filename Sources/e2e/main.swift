@@ -1,4 +1,11 @@
 import Foundation
 
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
 let cli = CLI()
-await cli.run()
+let exitCode = await cli.run()
+exit(exitCode)
