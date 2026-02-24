@@ -24,7 +24,12 @@ struct CLI {
             let command = try parse(arguments: arguments)
             switch command {
             case let .exec(invocation):
-                return try await ExecCommand.run(invocation.guestCommand)
+                let config = try ConfigLoader.load()
+                return try await ExecCommand.run(
+                    invocation.guestCommand,
+                    config: config,
+                    clearGuestOut: config.clearGuestOut
+                )
             }
         } catch let error as UsageError {
             fputs("error: \(error.message)\n", stderr)

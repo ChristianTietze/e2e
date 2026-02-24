@@ -59,7 +59,7 @@ enum SSHRsync {
         if value.isEmpty {
             return "''"
         }
-        let escaped = value.replacingOccurrences(of: "'", with: "'\\\\''")
+        let escaped = value.replacingOccurrences(of: "'", with: "'\\''")
         return "'\(escaped)'"
     }
 }

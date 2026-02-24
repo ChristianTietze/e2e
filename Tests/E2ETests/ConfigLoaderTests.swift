@@ -34,12 +34,12 @@ struct ConfigLoaderSuite {
         ])
 
         #expect(config.sshPort == 22)
-        #expect(config.sshOpts == nil)
-        #expect(config.rsyncOpts == nil)
-        #expect(config.rsyncExcludes == nil)
+        #expect(config.sshOpts == "-o BatchMode=yes -o StrictHostKeyChecking=accept-new")
+        #expect(config.rsyncOpts == "-az --delete --mkpath")
+        #expect(config.rsyncExcludes == "")
         #expect(config.clearGuestOut == true)
         #expect(config.timeoutSSH == 5)
-        #expect(config.logDir == nil)
+        #expect(config.logDir == "./.e2e-logs")
         #expect(config.saveLog == false)
         #expect(config.printCommand == false)
     }
