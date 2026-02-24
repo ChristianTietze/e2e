@@ -88,6 +88,40 @@ struct CLISuite {
         }
     }
 
+    @Test
+    func `applies exec overrides without dropping unrelated config fields`() {
+        let baseConfig = E2EConfig(
+            sshHost: "vm.local",
+            sshUser: "builder",
+            sshPort: 2202,
+            sshOpts: "-o BatchMode=yes",
+            hostRoot: "/host/project",
+            guestRoot: "/guest/project",
+            guestOut: "/guest/project/out",
+            hostOut: "/host/out",
+            rsyncOpts: "-az --delete",
+            rsyncExcludes: ".git,.build",
+            rsyncExcludeFile: "e2e/excludes.rsync",
+            clearGuestOut: true,
+            timeoutSSH: 5,
+            logDir: "./.e2e-logs",
+            saveLog: true,
+            printCommand: false
+        )
+
+        let updated = cli.applyingExecOverrides(
+            CLI.ExecOptions(noClearOut: true, printCommand: true, envFile: nil, timeoutSSH: 30),
+            to: baseConfig
+        )
+
+        #expect(updated.clearGuestOut == false)
+        #expect(updated.timeoutSSH == 30)
+        #expect(updated.printCommand == true)
+        #expect(updated.rsyncExcludeFile == "e2e/excludes.rsync")
+        #expect(updated.rsyncExcludes == ".git,.build")
+        #expect(updated.saveLog == true)
+    }
+
     private func expectUsageError(_ body: () throws -> Void) {
         do {
             try body()

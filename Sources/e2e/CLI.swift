@@ -126,6 +126,10 @@ struct CLI {
             baseConfig = try ConfigLoader.load()
         }
 
+        return applyingExecOverrides(options, to: baseConfig)
+    }
+
+    func applyingExecOverrides(_ options: ExecOptions, to baseConfig: E2EConfig) -> E2EConfig {
         return E2EConfig(
             sshHost: baseConfig.sshHost,
             sshUser: baseConfig.sshUser,
@@ -137,6 +141,7 @@ struct CLI {
             hostOut: baseConfig.hostOut,
             rsyncOpts: baseConfig.rsyncOpts,
             rsyncExcludes: baseConfig.rsyncExcludes,
+            rsyncExcludeFile: baseConfig.rsyncExcludeFile,
             clearGuestOut: options.noClearOut ? false : baseConfig.clearGuestOut,
             timeoutSSH: options.timeoutSSH ?? baseConfig.timeoutSSH,
             logDir: baseConfig.logDir,
