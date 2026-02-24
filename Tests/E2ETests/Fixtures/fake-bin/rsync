@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+
+source=""
+dest=""
+for arg in "$@"; do
+  source="$dest"
+  dest="$arg"
+done
+
+phase="unknown"
+case "$source|$dest" in
+  *:*\|*:*)
+    phase="unknown"
+    ;;
+  *:*\|*)
+    phase="pull"
+    ;;
+  *\|*:*)
+    phase="sync"
+    ;;
+esac
+
+/usr/bin/python3 - "$phase" "$FAKE_CALLS_FILE" "$@" <<'PY'
+import json
+import sys
+
+phase = sys.argv[1]
+path = sys.argv[2]
+argv = sys.argv[3:]
+with open(path, "a", encoding="utf-8") as f:
+    f.write(json.dumps({"tool": "rsync", "phase": phase, "argv": argv}) + "\n")
+PY
+
+if [ "${FAKE_FAIL_PHASE:-}" = "$phase" ]; then
+  exit "${FAKE_FAIL_CODE:-1}"
+fi
+
+exit 0
