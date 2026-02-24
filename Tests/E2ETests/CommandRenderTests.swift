@@ -3,7 +3,7 @@ import Testing
 
 @Suite("Command Rendering")
 struct CommandRenderSuite {
-    private let config = E2EConfig(
+    private let inlineExcludeConfig = E2EConfig(
         sshHost: "vm.local",
         sshUser: "builder",
         sshPort: 2202,
@@ -16,9 +16,22 @@ struct CommandRenderSuite {
         rsyncExcludes: ".git, .build, DerivedData"
     )
 
+    private let excludeFileConfig = E2EConfig(
+        sshHost: "vm.local",
+        sshUser: "builder",
+        sshPort: 2202,
+        sshOpts: "-o BatchMode=yes -o StrictHostKeyChecking=no",
+        hostRoot: "/host/project",
+        guestRoot: "/Users/builder/project's",
+        guestOut: "/Users/builder/project's/out",
+        hostOut: "/host/out",
+        rsyncOpts: "-az --delete --mkpath --checksum",
+        rsyncExcludes: "e2e/excludes.rsync"
+    )
+
     @Test
     func `it renders ssh preflight args`() {
-        #expect(SSHRsync.preflightArgs(config: config) == [
+        #expect(SSHRsync.preflightArgs(config: inlineExcludeConfig) == [
             "ssh",
             "-p",
             "2202",
@@ -32,8 +45,8 @@ struct CommandRenderSuite {
     }
 
     @Test
-    func `it renders rsync host to guest args`() {
-        #expect(SSHRsync.rsyncHostToGuestArgs(config: config) == [
+    func `it renders rsync host to guest args with inline excludes`() {
+        #expect(SSHRsync.rsyncHostToGuestArgs(config: inlineExcludeConfig) == [
             "rsync",
             "-az",
             "--delete",
@@ -53,8 +66,25 @@ struct CommandRenderSuite {
     }
 
     @Test
+    func `it renders rsync host to guest args with exclude file`() {
+        #expect(SSHRsync.rsyncHostToGuestArgs(config: excludeFileConfig) == [
+            "rsync",
+            "-az",
+            "--delete",
+            "--mkpath",
+            "--checksum",
+            "--exclude-from",
+            "e2e/excludes.rsync",
+            "-e",
+            "ssh -p 2202 -o BatchMode=yes -o StrictHostKeyChecking=no",
+            "/host/project/",
+            "builder@vm.local:/Users/builder/project's/"
+        ])
+    }
+
+    @Test
     func `it renders guest clear out ssh command with single quote escaping`() {
-        #expect(SSHRsync.clearGuestOutArgs(config: config) == [
+        #expect(SSHRsync.clearGuestOutArgs(config: inlineExcludeConfig) == [
             "ssh",
             "-p",
             "2202",
@@ -69,7 +99,7 @@ struct CommandRenderSuite {
 
     @Test
     func `it renders guest exec ssh command with single quote escaping`() {
-        #expect(SSHRsync.guestExecArgs(config: config, guestCommand: ["echo", "it's", "done"]) == [
+        #expect(SSHRsync.guestExecArgs(config: inlineExcludeConfig, guestCommand: ["echo", "it's", "done"]) == [
             "ssh",
             "-p",
             "2202",
@@ -83,13 +113,36 @@ struct CommandRenderSuite {
     }
 
     @Test
-    func `it renders rsync guest to host args`() {
-        #expect(SSHRsync.rsyncGuestToHostArgs(config: config) == [
+    func `it renders rsync guest to host args with inline excludes`() {
+        #expect(SSHRsync.rsyncGuestToHostArgs(config: inlineExcludeConfig) == [
             "rsync",
             "-az",
             "--delete",
             "--mkpath",
             "--checksum",
+            "--exclude",
+            ".git",
+            "--exclude",
+            ".build",
+            "--exclude",
+            "DerivedData",
+            "-e",
+            "ssh -p 2202 -o BatchMode=yes -o StrictHostKeyChecking=no",
+            "builder@vm.local:/Users/builder/project's/out/",
+            "/host/out/"
+        ])
+    }
+
+    @Test
+    func `it renders rsync guest to host args with exclude file`() {
+        #expect(SSHRsync.rsyncGuestToHostArgs(config: excludeFileConfig) == [
+            "rsync",
+            "-az",
+            "--delete",
+            "--mkpath",
+            "--checksum",
+            "--exclude-from",
+            "e2e/excludes.rsync",
             "-e",
             "ssh -p 2202 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "builder@vm.local:/Users/builder/project's/out/",

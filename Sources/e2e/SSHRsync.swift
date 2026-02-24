@@ -10,10 +10,7 @@ enum SSHRsync {
             "rsync",
         ]
         args.append(contentsOf: optionTokens(config.rsyncOpts))
-        for exclude in rsyncExcludes(config) {
-            args.append("--exclude")
-            args.append(exclude)
-        }
+        args.append(contentsOf: rsyncExcludeArgs(config))
         args.append(contentsOf: [
             "-e",
             rsyncRemoteShell(config),
@@ -41,7 +38,7 @@ enum SSHRsync {
     static func rsyncGuestToHostArgs(config: E2EConfig) -> [String] {
         [
             "rsync",
-        ] + optionTokens(config.rsyncOpts) + [
+        ] + optionTokens(config.rsyncOpts) + rsyncExcludeArgs(config) + [
             "-e",
             rsyncRemoteShell(config),
             "\(target(config)):\(withTrailingSlash(config.guestOut))",
@@ -65,11 +62,21 @@ enum SSHRsync {
         (["ssh", "-p", String(config.sshPort)] + optionTokens(config.sshOpts)).joined(separator: " ")
     }
 
-    private static func rsyncExcludes(_ config: E2EConfig) -> [String] {
-        config.rsyncExcludes
-            .split(separator: ",", omittingEmptySubsequences: false)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+    private static func rsyncExcludeArgs(_ config: E2EConfig) -> [String] {
+        let raw = config.rsyncExcludes.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else {
+            return []
+        }
+
+        if raw.contains(",") {
+            let excludes = raw
+                .split(separator: ",", omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            return excludes.flatMap { ["--exclude", $0] }
+        }
+
+        return ["--exclude-from", raw]
     }
 
     private static func optionTokens(_ raw: String) -> [String] {
