@@ -33,10 +33,12 @@ struct CLI {
             switch command {
             case let .exec(invocation):
                 let config = try loadConfig(for: invocation.options)
+                let traceSink = makeTraceSink(config: config)
                 return try await ExecCommand.run(
                     invocation.guestCommand,
                     config: config,
-                    clearGuestOut: config.clearGuestOut
+                    clearGuestOut: config.clearGuestOut,
+                    traceSink: traceSink
                 )
             }
         } catch let error as UsageError {
@@ -146,8 +148,16 @@ struct CLI {
             timeoutSSH: options.timeoutSSH ?? baseConfig.timeoutSSH,
             logDir: baseConfig.logDir,
             saveLog: baseConfig.saveLog,
-            printCommand: options.printCommand ? true : baseConfig.printCommand
+            printCommand: options.printCommand ? true : baseConfig.printCommand,
+            traceFile: baseConfig.traceFile
         )
+    }
+
+    private func makeTraceSink(config: E2EConfig) -> any TraceSink {
+        guard !config.traceFile.isEmpty else {
+            return NoopTraceSink()
+        }
+        return JSONLFileTraceSink(path: config.traceFile)
     }
 
     private func loadDotenvFile(at path: String) -> [String: String] {

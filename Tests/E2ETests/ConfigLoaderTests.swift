@@ -44,6 +44,7 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         #expect(config.logDir == "./.e2e-logs")
         #expect(config.saveLog == false)
         #expect(config.printCommand == false)
+        #expect(config.traceFile == "")
     }
 }
 
@@ -110,6 +111,21 @@ struct ConfigLoaderDotenvSuite {
         ])
 
         #expect(config.sshHost == "vm.local")
+    }
+
+    @Test
+    func `loads trace file path when configured`() throws {
+        let config = try ConfigLoader.load(from: [
+            "E2E_SSH_HOST": "vm.local",
+            "E2E_SSH_USER": "runner",
+            "E2E_HOST_ROOT": "/host",
+            "E2E_GUEST_ROOT": "/guest",
+            "E2E_GUEST_OUT": "/guest/out",
+            "E2E_HOST_OUT": "/host/out",
+            "E2E_TRACE_FILE": "/tmp/e2e-trace.jsonl"
+        ])
+
+        #expect(config.traceFile == "/tmp/e2e-trace.jsonl")
     }
 
     @Test

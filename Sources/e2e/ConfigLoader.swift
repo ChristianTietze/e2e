@@ -50,7 +50,8 @@ enum ConfigLoader {
             timeoutSSH: try intValue("E2E_TIMEOUT_SSH", defaultValue: 5, from: merged),
             logDir: merged["E2E_LOG_DIR"] ?? "./.e2e-logs",
             saveLog: try boolValue("E2E_SAVE_LOG", defaultValue: false, from: merged),
-            printCommand: try boolValue("E2E_PRINT_COMMAND", defaultValue: false, from: merged)
+            printCommand: try boolValue("E2E_PRINT_COMMAND", defaultValue: false, from: merged),
+            traceFile: merged["E2E_TRACE_FILE"] ?? ""
         )
     }
 

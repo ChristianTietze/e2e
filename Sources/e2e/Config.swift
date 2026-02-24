@@ -17,6 +17,7 @@ struct E2EConfig {
     let logDir: String
     let saveLog: Bool
     let printCommand: Bool
+    let traceFile: String
 
     init(
         sshHost: String,
@@ -34,7 +35,8 @@ struct E2EConfig {
         timeoutSSH: Int = 5,
         logDir: String = "./.e2e-logs",
         saveLog: Bool = false,
-        printCommand: Bool = false
+        printCommand: Bool = false,
+        traceFile: String = ""
     ) {
         self.sshHost = sshHost
         self.sshUser = sshUser
@@ -52,5 +54,6 @@ struct E2EConfig {
         self.logDir = logDir
         self.saveLog = saveLog
         self.printCommand = printCommand
+        self.traceFile = traceFile
     }
 }
