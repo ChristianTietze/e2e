@@ -1,0 +1,106 @@
+# e2e
+
+`e2e` runs your existing test/build commands inside a macOS VM over SSH + rsync, so UI automation stays isolated from your host desktop.
+
+## Why use this
+
+- Keep host mouse/keyboard free while XCUITests run in the guest.
+- Reuse your existing project commands (`make`, `xcodebuild`, scripts).
+- Get deterministic orchestration: sync -> run -> pull artifacts.
+- Capture machine-readable JSONL traces for debugging and regression tests.
+
+## Current scope
+
+Implemented command:
+
+- `e2e exec [options] -- <command...>`
+
+Examples:
+
+```bash
+e2e exec -- make smoke
+e2e exec --no-clear-out -- make xctest
+e2e exec --env-file .e2e.local --timeout-ssh 10 -- make smoke
+```
+
+## How it works
+
+`e2e exec` runs this pipeline:
+
+1. SSH preflight
+2. rsync host -> guest
+3. optional guest output clear
+4. guest command execution
+5. rsync guest -> host artifact pull
+
+Exit code behavior:
+
+- Success: `0`
+- Usage errors: `2`
+- Phase failures return the phase exit code (for example pull failure code)
+- Guest command failures return guest command exit code
+
+## Configuration
+
+Load order:
+
+1. CLI flags
+2. Process environment
+3. `.e2e.env`
+
+Required keys:
+
+- `E2E_SSH_HOST`
+- `E2E_SSH_USER`
+- `E2E_HOST_ROOT`
+- `E2E_GUEST_ROOT`
+- `E2E_GUEST_OUT`
+- `E2E_HOST_OUT`
+
+Useful optional keys:
+
+- `E2E_SSH_PORT` (default `22`)
+- `E2E_SSH_OPTS` (default `-o BatchMode=yes -o StrictHostKeyChecking=accept-new`)
+- `E2E_RSYNC_OPTS` (default `-az --delete --mkpath`)
+- `E2E_RSYNC_EXCLUDES` (comma-separated inline excludes)
+- `E2E_RSYNC_EXCLUDE_FILE` (path for `--exclude-from`; defaults to `e2e/excludes.rsync` if present)
+- `E2E_CLEAR_GUEST_OUT` (default `1`)
+- `E2E_TIMEOUT_SSH` (default `5`)
+- `E2E_TRACE_FILE` (path to JSONL trace file)
+
+## JSONL tracing
+
+Set `E2E_TRACE_FILE` to capture structured events:
+
+```bash
+E2E_TRACE_FILE=.e2e-trace.jsonl e2e exec -- make smoke
+```
+
+Each line is a JSON object with this shape:
+
+- `kind`: `phase_start | phase_end | command_start | command_exit | command_error | process_exit`
+- `phase`: optional phase name (`preflight`, `sync_host_to_guest`, `clear_guest_out`, `guest_exec`, `pull_guest_to_host`)
+- `argv`: optional command argv array
+- `exitCode`: optional integer
+- `timestamp`: ISO-8601 timestamp
+- `note`: optional string
+
+Example lines:
+
+```json
+{"kind":"phase_start","phase":"preflight","argv":null,"exitCode":null,"timestamp":"2026-02-24T23:24:00Z","note":null}
+{"kind":"command_start","phase":"preflight","argv":["ssh","-p","22","runner@vm.local","echo ok"],"exitCode":null,"timestamp":"2026-02-24T23:24:00Z","note":null}
+{"kind":"command_exit","phase":"preflight","argv":["ssh","-p","22","runner@vm.local","echo ok"],"exitCode":0,"timestamp":"2026-02-24T23:24:00Z","note":null}
+{"kind":"process_exit","phase":null,"argv":null,"exitCode":0,"timestamp":"2026-02-24T23:24:01Z","note":null}
+```
+
+## Build and test
+
+```bash
+swift build
+swift test --package-path .
+```
+
+## Status
+
+This repo currently focuses on the `exec` primitive and its testability stack (unit + fake-command E2E + golden trace tests).
