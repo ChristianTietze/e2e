@@ -1,12 +1,191 @@
 import Testing
 @testable import e2e
 
-@Suite("Exec Command")
-struct ExecCommandSuite {
+@Suite("Command Rendering")
+struct CommandRenderSuite {
+    private let config = E2EConfig(
+        sshHost: "vm.local",
+        sshUser: "builder",
+        hostRoot: "/host/project",
+        guestRoot: "/Users/builder/project's",
+        guestOut: "/Users/builder/project's/out",
+        hostOut: "/host/out"
+    )
+
     @Test
-    func `run currently throws for unimplemented placeholder`() async {
-        await #expect(throws: Error.self) {
-            _ = try await ExecCommand.run(["echo", "hello"])
+    func `it renders ssh preflight args`() {
+        #expect(SSHRsync.preflightArgs(config: config) == [
+            "ssh",
+            "builder@vm.local",
+            "echo ok"
+        ])
+    }
+
+    @Test
+    func `it renders rsync host to guest args`() {
+        #expect(SSHRsync.rsyncHostToGuestArgs(config: config) == [
+            "rsync",
+            "-az",
+            "--delete",
+            "--mkpath",
+            "-e",
+            "ssh",
+            "/host/project/",
+            "builder@vm.local:/Users/builder/project's/"
+        ])
+    }
+
+    @Test
+    func `it renders guest clear out ssh command with single quote escaping`() {
+        #expect(SSHRsync.clearGuestOutArgs(config: config) == [
+            "ssh",
+            "builder@vm.local",
+            "rm -rf '/Users/builder/project'\\''s/out' && mkdir -p '/Users/builder/project'\\''s/out'"
+        ])
+    }
+
+    @Test
+    func `it renders guest exec ssh command with single quote escaping`() {
+        #expect(SSHRsync.guestExecArgs(config: config, guestCommand: ["echo", "it's", "done"]) == [
+            "ssh",
+            "builder@vm.local",
+            "cd '/Users/builder/project'\\''s' && 'echo' 'it'\\''s' 'done'"
+        ])
+    }
+
+    @Test
+    func `it renders rsync guest to host args`() {
+        #expect(SSHRsync.rsyncGuestToHostArgs(config: config) == [
+            "rsync",
+            "-az",
+            "--delete",
+            "--mkpath",
+            "-e",
+            "ssh",
+            "builder@vm.local:/Users/builder/project's/out/",
+            "/host/out/"
+        ])
+    }
+}
+
+@Suite("Exec Orchestration")
+struct ExecOrchestrationSuite {
+    private let config = E2EConfig(
+        sshHost: "vm.local",
+        sshUser: "builder",
+        hostRoot: "/host/project",
+        guestRoot: "/guest/project",
+        guestOut: "/guest/project/out",
+        hostOut: "/host/out"
+    )
+
+    @Test
+    func `it runs preflight then sync then clear then exec then pull`() async throws {
+        var seen: [[String]] = []
+        let runner: ExecCommand.Runner = { command in
+            seen.append(command)
+            return 0
         }
+
+        let exitCode = try await ExecCommand.run(["echo", "ok"], config: config, clearGuestOut: true, runner: runner)
+
+        #expect(exitCode == 0)
+        #expect(seen == [
+            SSHRsync.preflightArgs(config: config),
+            SSHRsync.rsyncHostToGuestArgs(config: config),
+            SSHRsync.clearGuestOutArgs(config: config),
+            SSHRsync.guestExecArgs(config: config, guestCommand: ["echo", "ok"]),
+            SSHRsync.rsyncGuestToHostArgs(config: config)
+        ])
+    }
+
+    @Test
+    func `it skips clear when disabled`() async throws {
+        var seen: [[String]] = []
+        let runner: ExecCommand.Runner = { command in
+            seen.append(command)
+            return 0
+        }
+
+        _ = try await ExecCommand.run(["echo", "ok"], config: config, clearGuestOut: false, runner: runner)
+
+        #expect(seen == [
+            SSHRsync.preflightArgs(config: config),
+            SSHRsync.rsyncHostToGuestArgs(config: config),
+            SSHRsync.guestExecArgs(config: config, guestCommand: ["echo", "ok"]),
+            SSHRsync.rsyncGuestToHostArgs(config: config)
+        ])
+    }
+
+    @Test
+    func `it always pulls after guest exec attempt`() async throws {
+        var seen: [[String]] = []
+        var callIndex = 0
+        let runner: ExecCommand.Runner = { command in
+            defer { callIndex += 1 }
+            seen.append(command)
+            if callIndex == 3 { return 23 }
+            return 0
+        }
+
+        let exitCode = try await ExecCommand.run(["run-tests"], config: config, clearGuestOut: true, runner: runner)
+
+        #expect(exitCode == 23)
+        #expect(seen.count == 5)
+        #expect(seen[3] == SSHRsync.guestExecArgs(config: config, guestCommand: ["run-tests"]))
+        #expect(seen[4] == SSHRsync.rsyncGuestToHostArgs(config: config))
+    }
+
+    @Test
+    func `it returns guest exit code when guest fails even if pull fails`() async throws {
+        var callIndex = 0
+        let runner: ExecCommand.Runner = { _ in
+            defer { callIndex += 1 }
+            switch callIndex {
+            case 3: return 11
+            case 4: return 31
+            default: return 0
+            }
+        }
+
+        let exitCode = try await ExecCommand.run(["run-tests"], config: config, clearGuestOut: true, runner: runner)
+
+        #expect(exitCode == 11)
+    }
+
+    @Test
+    func `it throws pull failure when guest succeeds and pull fails`() async {
+        var callIndex = 0
+        let runner: ExecCommand.Runner = { _ in
+            defer { callIndex += 1 }
+            if callIndex == 4 { return 9 }
+            return 0
+        }
+
+        await #expect(throws: ExecCommand.PhaseFailure.self) {
+            _ = try await ExecCommand.run(["run-tests"], config: config, clearGuestOut: true, runner: runner)
+        }
+    }
+
+    @Test
+    func `it still pulls when guest exec throws`() async {
+        struct FakeError: Error {}
+
+        var seen: [[String]] = []
+        var callIndex = 0
+        let runner: ExecCommand.Runner = { command in
+            defer { callIndex += 1 }
+            seen.append(command)
+            if callIndex == 3 { throw FakeError() }
+            return 0
+        }
+
+        await #expect(throws: FakeError.self) {
+            _ = try await ExecCommand.run(["run-tests"], config: config, clearGuestOut: true, runner: runner)
+        }
+
+        #expect(seen.count == 5)
+        #expect(seen[3] == SSHRsync.guestExecArgs(config: config, guestCommand: ["run-tests"]))
+        #expect(seen[4] == SSHRsync.rsyncGuestToHostArgs(config: config))
     }
 }
