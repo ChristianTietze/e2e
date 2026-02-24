@@ -38,6 +38,7 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         #expect(config.sshOpts == "-o BatchMode=yes -o StrictHostKeyChecking=accept-new")
         #expect(config.rsyncOpts == "-az --delete --mkpath")
         #expect(config.rsyncExcludes == "")
+        #expect(config.rsyncExcludeFile == "")
         #expect(config.clearGuestOut == true)
         #expect(config.timeoutSSH == 5)
         #expect(config.logDir == "./.e2e-logs")
@@ -186,6 +187,22 @@ struct ConfigLoaderDotenvSuite {
 @Suite("Config Loader: Rsync Exclude File")
 struct ConfigLoaderRsyncExcludeFileSuite {
     @Test
+    func `maps E2E_RSYNC_EXCLUDES to inline excludes`() throws {
+        let config = try ConfigLoader.load(from: [
+            "E2E_SSH_HOST": "vm.local",
+            "E2E_SSH_USER": "runner",
+            "E2E_HOST_ROOT": "/host",
+            "E2E_GUEST_ROOT": "/guest",
+            "E2E_GUEST_OUT": "/guest/out",
+            "E2E_HOST_OUT": "/host/out",
+            "E2E_RSYNC_EXCLUDES": ".git,.build"
+        ])
+
+        #expect(config.rsyncExcludes == ".git,.build")
+        #expect(config.rsyncExcludeFile == "")
+    }
+
+    @Test
     func `uses E2E_RSYNC_EXCLUDE_FILE from env when provided`() throws {
         let config = try ConfigLoader.load(from: [
             "E2E_SSH_HOST": "vm.local",
@@ -197,7 +214,8 @@ struct ConfigLoaderRsyncExcludeFileSuite {
             "E2E_RSYNC_EXCLUDE_FILE": "/tmp/custom.rsync"
         ])
 
-        #expect(config.rsyncExcludes == "/tmp/custom.rsync")
+        #expect(config.rsyncExcludes == "")
+        #expect(config.rsyncExcludeFile == "/tmp/custom.rsync")
     }
 
     @Test
@@ -218,7 +236,8 @@ struct ConfigLoaderRsyncExcludeFileSuite {
                     "E2E_HOST_OUT": "/host/out"
                 ])
 
-                #expect(config.rsyncExcludes == "e2e/excludes.rsync")
+                #expect(config.rsyncExcludes == "")
+                #expect(config.rsyncExcludeFile == "e2e/excludes.rsync")
             }
         }
     }
@@ -237,6 +256,7 @@ struct ConfigLoaderRsyncExcludeFileSuite {
                 ])
 
                 #expect(config.rsyncExcludes == "")
+                #expect(config.rsyncExcludeFile == "")
             }
         }
     }

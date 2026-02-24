@@ -3,6 +3,19 @@ import Testing
 
 @Suite("Command Rendering")
 struct CommandRenderSuite {
+    private let singleInlineExcludeConfig = E2EConfig(
+        sshHost: "vm.local",
+        sshUser: "builder",
+        sshPort: 2202,
+        sshOpts: "-o BatchMode=yes -o StrictHostKeyChecking=no",
+        hostRoot: "/host/project",
+        guestRoot: "/Users/builder/project's",
+        guestOut: "/Users/builder/project's/out",
+        hostOut: "/host/out",
+        rsyncOpts: "-az --delete --mkpath --checksum",
+        rsyncExcludes: ".git"
+    )
+
     private let inlineExcludeConfig = E2EConfig(
         sshHost: "vm.local",
         sshUser: "builder",
@@ -26,7 +39,7 @@ struct CommandRenderSuite {
         guestOut: "/Users/builder/project's/out",
         hostOut: "/host/out",
         rsyncOpts: "-az --delete --mkpath --checksum",
-        rsyncExcludes: "e2e/excludes.rsync"
+        rsyncExcludeFile: "e2e/excludes.rsync"
     )
 
     @Test
@@ -46,6 +59,23 @@ struct CommandRenderSuite {
 
     @Test
     func `it renders rsync host to guest args with inline excludes`() {
+        #expect(SSHRsync.rsyncHostToGuestArgs(config: singleInlineExcludeConfig) == [
+            "rsync",
+            "-az",
+            "--delete",
+            "--mkpath",
+            "--checksum",
+            "--exclude",
+            ".git",
+            "-e",
+            "ssh -p 2202 -o BatchMode=yes -o StrictHostKeyChecking=no",
+            "/host/project/",
+            "builder@vm.local:/Users/builder/project's/"
+        ])
+    }
+
+    @Test
+    func `it renders rsync host to guest args with comma inline excludes`() {
         #expect(SSHRsync.rsyncHostToGuestArgs(config: inlineExcludeConfig) == [
             "rsync",
             "-az",

@@ -63,20 +63,17 @@ enum SSHRsync {
     }
 
     private static func rsyncExcludeArgs(_ config: E2EConfig) -> [String] {
-        let raw = config.rsyncExcludes.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !raw.isEmpty else {
-            return []
-        }
+        let excludes = config.rsyncExcludes
+            .split(separator: ",", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .flatMap { ["--exclude", $0] }
 
-        if raw.contains(",") {
-            let excludes = raw
-                .split(separator: ",", omittingEmptySubsequences: false)
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }
-            return excludes.flatMap { ["--exclude", $0] }
+        let excludeFile = config.rsyncExcludeFile.trimmingCharacters(in: .whitespacesAndNewlines)
+        if excludeFile.isEmpty {
+            return excludes
         }
-
-        return ["--exclude-from", raw]
+        return excludes + ["--exclude-from", excludeFile]
     }
 
     private static func optionTokens(_ raw: String) -> [String] {

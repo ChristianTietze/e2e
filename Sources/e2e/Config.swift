@@ -11,6 +11,7 @@ struct E2EConfig {
     let hostOut: String
     let rsyncOpts: String
     let rsyncExcludes: String
+    let rsyncExcludeFile: String
     let clearGuestOut: Bool
     let timeoutSSH: Int
     let logDir: String
@@ -28,6 +29,7 @@ struct E2EConfig {
         hostOut: String,
         rsyncOpts: String = "-az --delete --mkpath",
         rsyncExcludes: String = "",
+        rsyncExcludeFile: String = "",
         clearGuestOut: Bool = true,
         timeoutSSH: Int = 5,
         logDir: String = "./.e2e-logs",
@@ -44,6 +46,7 @@ struct E2EConfig {
         self.hostOut = hostOut
         self.rsyncOpts = rsyncOpts
         self.rsyncExcludes = rsyncExcludes
+        self.rsyncExcludeFile = rsyncExcludeFile
         self.clearGuestOut = clearGuestOut
         self.timeoutSSH = timeoutSSH
         self.logDir = logDir

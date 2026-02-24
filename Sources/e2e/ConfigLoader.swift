@@ -44,7 +44,8 @@ enum ConfigLoader {
             guestOut: guestOut,
             hostOut: hostOut,
             rsyncOpts: merged["E2E_RSYNC_OPTS"] ?? "-az --delete --mkpath",
-            rsyncExcludes: rsyncExcludeFileValue(from: merged),
+            rsyncExcludes: merged["E2E_RSYNC_EXCLUDES"] ?? "",
+            rsyncExcludeFile: rsyncExcludeFileValue(from: merged),
             clearGuestOut: try boolValue("E2E_CLEAR_GUEST_OUT", defaultValue: true, from: merged),
             timeoutSSH: try intValue("E2E_TIMEOUT_SSH", defaultValue: 5, from: merged),
             logDir: merged["E2E_LOG_DIR"] ?? "./.e2e-logs",
@@ -119,10 +120,6 @@ enum ConfigLoader {
     private static func rsyncExcludeFileValue(from values: [String: String]) -> String {
         if let configuredExcludeFile = values["E2E_RSYNC_EXCLUDE_FILE"], !configuredExcludeFile.isEmpty {
             return configuredExcludeFile
-        }
-
-        if let legacyExcludeFile = values["E2E_RSYNC_EXCLUDES"], !legacyExcludeFile.isEmpty {
-            return legacyExcludeFile
         }
 
         let defaultExcludeFile = "e2e/excludes.rsync"
