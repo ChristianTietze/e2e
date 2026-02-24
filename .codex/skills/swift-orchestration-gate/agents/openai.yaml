@@ -1,0 +1,4 @@
+interface:
+  display_name: "Swift Orchestration Gate"
+  short_description: "Subagent orchestration with green-test commit gates"
+  default_prompt: "Use implementer -> reviewer -> swift test gate -> fixer (if red). Commit only reviewer-verified files after green tests in atomic commits."
