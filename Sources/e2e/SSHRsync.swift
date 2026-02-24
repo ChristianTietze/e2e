@@ -2,25 +2,29 @@ import Foundation
 
 enum SSHRsync {
     static func preflightArgs(config: E2EConfig) -> [String] {
-        ["ssh", target(config), "echo ok"]
+        sshPrefix(config) + [target(config), "echo ok"]
     }
 
     static func rsyncHostToGuestArgs(config: E2EConfig) -> [String] {
-        [
+        var args: [String] = [
             "rsync",
-            "-az",
-            "--delete",
-            "--mkpath",
+        ]
+        args.append(contentsOf: optionTokens(config.rsyncOpts))
+        for exclude in rsyncExcludes(config) {
+            args.append("--exclude")
+            args.append(exclude)
+        }
+        args.append(contentsOf: [
             "-e",
-            "ssh",
+            rsyncRemoteShell(config),
             withTrailingSlash(config.hostRoot),
             "\(target(config)):\(withTrailingSlash(config.guestRoot))"
-        ]
+        ])
+        return args
     }
 
     static func clearGuestOutArgs(config: E2EConfig) -> [String] {
-        [
-            "ssh",
+        sshPrefix(config) + [
             target(config),
             "rm -rf \(shellQuote(config.guestOut)) && mkdir -p \(shellQuote(config.guestOut))"
         ]
@@ -31,17 +35,15 @@ enum SSHRsync {
         let remote = renderedCommand.isEmpty
             ? "cd \(shellQuote(config.guestRoot))"
             : "cd \(shellQuote(config.guestRoot)) && \(renderedCommand)"
-        return ["ssh", target(config), remote]
+        return sshPrefix(config) + [target(config), remote]
     }
 
     static func rsyncGuestToHostArgs(config: E2EConfig) -> [String] {
         [
             "rsync",
-            "-az",
-            "--delete",
-            "--mkpath",
+        ] + optionTokens(config.rsyncOpts) + [
             "-e",
-            "ssh",
+            rsyncRemoteShell(config),
             "\(target(config)):\(withTrailingSlash(config.guestOut))",
             withTrailingSlash(config.hostOut)
         ]
@@ -53,6 +55,67 @@ enum SSHRsync {
 
     private static func withTrailingSlash(_ path: String) -> String {
         path.hasSuffix("/") ? path : "\(path)/"
+    }
+
+    private static func sshPrefix(_ config: E2EConfig) -> [String] {
+        ["ssh", "-p", String(config.sshPort)] + optionTokens(config.sshOpts)
+    }
+
+    private static func rsyncRemoteShell(_ config: E2EConfig) -> String {
+        (["ssh", "-p", String(config.sshPort)] + optionTokens(config.sshOpts)).joined(separator: " ")
+    }
+
+    private static func rsyncExcludes(_ config: E2EConfig) -> [String] {
+        config.rsyncExcludes
+            .split(separator: ",", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    private static func optionTokens(_ raw: String) -> [String] {
+        var tokens: [String] = []
+        var current = ""
+        var inSingle = false
+        var inDouble = false
+        var escaping = false
+
+        for char in raw {
+            if escaping {
+                current.append(char)
+                escaping = false
+                continue
+            }
+
+            if char == "\\" && !inSingle {
+                escaping = true
+                continue
+            }
+
+            if char == "'" && !inDouble {
+                inSingle.toggle()
+                continue
+            }
+
+            if char == "\"" && !inSingle {
+                inDouble.toggle()
+                continue
+            }
+
+            if char.isWhitespace && !inSingle && !inDouble {
+                if !current.isEmpty {
+                    tokens.append(current)
+                    current.removeAll(keepingCapacity: true)
+                }
+                continue
+            }
+
+            current.append(char)
+        }
+
+        if !current.isEmpty {
+            tokens.append(current)
+        }
+        return tokens
     }
 
     private static func shellQuote(_ value: String) -> String {

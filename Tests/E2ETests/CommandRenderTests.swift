@@ -6,16 +6,26 @@ struct CommandRenderSuite {
     private let config = E2EConfig(
         sshHost: "vm.local",
         sshUser: "builder",
+        sshPort: 2202,
+        sshOpts: "-o BatchMode=yes -o StrictHostKeyChecking=no",
         hostRoot: "/host/project",
         guestRoot: "/Users/builder/project's",
         guestOut: "/Users/builder/project's/out",
-        hostOut: "/host/out"
+        hostOut: "/host/out",
+        rsyncOpts: "-az --delete --mkpath --checksum",
+        rsyncExcludes: ".git, .build, DerivedData"
     )
 
     @Test
     func `it renders ssh preflight args`() {
         #expect(SSHRsync.preflightArgs(config: config) == [
             "ssh",
+            "-p",
+            "2202",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=no",
             "builder@vm.local",
             "echo ok"
         ])
@@ -28,8 +38,15 @@ struct CommandRenderSuite {
             "-az",
             "--delete",
             "--mkpath",
+            "--checksum",
+            "--exclude",
+            ".git",
+            "--exclude",
+            ".build",
+            "--exclude",
+            "DerivedData",
             "-e",
-            "ssh",
+            "ssh -p 2202 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "/host/project/",
             "builder@vm.local:/Users/builder/project's/"
         ])
@@ -39,6 +56,12 @@ struct CommandRenderSuite {
     func `it renders guest clear out ssh command with single quote escaping`() {
         #expect(SSHRsync.clearGuestOutArgs(config: config) == [
             "ssh",
+            "-p",
+            "2202",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=no",
             "builder@vm.local",
             "rm -rf '/Users/builder/project'\\''s/out' && mkdir -p '/Users/builder/project'\\''s/out'"
         ])
@@ -48,6 +71,12 @@ struct CommandRenderSuite {
     func `it renders guest exec ssh command with single quote escaping`() {
         #expect(SSHRsync.guestExecArgs(config: config, guestCommand: ["echo", "it's", "done"]) == [
             "ssh",
+            "-p",
+            "2202",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=no",
             "builder@vm.local",
             "cd '/Users/builder/project'\\''s' && 'echo' 'it'\\''s' 'done'"
         ])
@@ -60,8 +89,9 @@ struct CommandRenderSuite {
             "-az",
             "--delete",
             "--mkpath",
+            "--checksum",
             "-e",
-            "ssh",
+            "ssh -p 2202 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "builder@vm.local:/Users/builder/project's/out/",
             "/host/out/"
         ])

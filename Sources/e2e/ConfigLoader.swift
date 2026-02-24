@@ -7,12 +7,21 @@ enum ConfigLoaderError: Error, Equatable {
 }
 
 enum ConfigLoader {
-    static func load() throws -> E2EConfig {
-        let dotenvValues = loadDotenvFile(at: ".e2e.env")
+    static func load(dotenvPath: String = ".e2e.env") throws -> E2EConfig {
+        let dotenvValues = loadDotenvFile(at: dotenvPath)
         return try load(from: ProcessInfo.processInfo.environment, dotenv: dotenvValues)
     }
 
-    static func load(from env: [String: String], dotenv: [String: String] = [:]) throws -> E2EConfig {
+    static func load(from env: [String: String], dotenvPath: String) throws -> E2EConfig {
+        let dotenvValues = loadDotenvFile(at: dotenvPath)
+        return try load(from: env, dotenv: dotenvValues)
+    }
+
+    static func load(from env: [String: String]) throws -> E2EConfig {
+        try load(from: env, dotenv: [:])
+    }
+
+    static func load(from env: [String: String], dotenv: [String: String]) throws -> E2EConfig {
         var merged = dotenv
         for (key, value) in env {
             merged[key] = value
@@ -35,7 +44,7 @@ enum ConfigLoader {
             guestOut: guestOut,
             hostOut: hostOut,
             rsyncOpts: merged["E2E_RSYNC_OPTS"] ?? "-az --delete --mkpath",
-            rsyncExcludes: merged["E2E_RSYNC_EXCLUDES"] ?? "",
+            rsyncExcludes: rsyncExcludeFileValue(from: merged),
             clearGuestOut: try boolValue("E2E_CLEAR_GUEST_OUT", defaultValue: true, from: merged),
             timeoutSSH: try intValue("E2E_TIMEOUT_SSH", defaultValue: 5, from: merged),
             logDir: merged["E2E_LOG_DIR"] ?? "./.e2e-logs",
@@ -105,5 +114,18 @@ enum ConfigLoader {
         }
 
         return result
+    }
+
+    private static func rsyncExcludeFileValue(from values: [String: String]) -> String {
+        if let configuredExcludeFile = values["E2E_RSYNC_EXCLUDE_FILE"], !configuredExcludeFile.isEmpty {
+            return configuredExcludeFile
+        }
+
+        if let legacyExcludeFile = values["E2E_RSYNC_EXCLUDES"], !legacyExcludeFile.isEmpty {
+            return legacyExcludeFile
+        }
+
+        let defaultExcludeFile = "e2e/excludes.rsync"
+        return FileManager.default.fileExists(atPath: defaultExcludeFile) ? defaultExcludeFile : ""
     }
 }

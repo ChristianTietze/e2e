@@ -1,8 +1,9 @@
+import Foundation
 import Testing
 @testable import e2e
 
-@Suite("Config Loader")
-struct ConfigLoaderSuite {
+@Suite("Config Loader: Required and Defaults")
+struct ConfigLoaderRequiredAndDefaultsSuite {
     @Test
     func `loads required keys from env`() throws {
         let config = try ConfigLoader.load(from: [
@@ -43,7 +44,10 @@ struct ConfigLoaderSuite {
         #expect(config.saveLog == false)
         #expect(config.printCommand == false)
     }
+}
 
+@Suite("Config Loader: Dotenv and Precedence")
+struct ConfigLoaderDotenvSuite {
     @Test
     func `env overrides dotenv values`() throws {
         let config = try ConfigLoader.load(
@@ -145,4 +149,116 @@ struct ConfigLoaderSuite {
             ])
         }
     }
+
+    @Test
+    func `load API allows overriding dotenv path`() throws {
+        try withTemporaryDirectory { tempDir in
+            let defaultDotenvPath = tempDir.appendingPathComponent(".e2e.env")
+            let customDotenvPath = tempDir.appendingPathComponent("custom.env")
+
+            try """
+            E2E_SSH_HOST=default-vm.local
+            E2E_SSH_USER=default-runner
+            E2E_HOST_ROOT=/default-host
+            E2E_GUEST_ROOT=/default-guest
+            E2E_GUEST_OUT=/default-guest/out
+            E2E_HOST_OUT=/default-host/out
+            """.write(to: defaultDotenvPath, atomically: true, encoding: .utf8)
+
+            try """
+            E2E_SSH_HOST=custom-vm.local
+            E2E_SSH_USER=custom-runner
+            E2E_HOST_ROOT=/custom-host
+            E2E_GUEST_ROOT=/custom-guest
+            E2E_GUEST_OUT=/custom-guest/out
+            E2E_HOST_OUT=/custom-host/out
+            """.write(to: customDotenvPath, atomically: true, encoding: .utf8)
+
+            try withCurrentDirectory(tempDir) {
+                let config = try ConfigLoader.load(from: [:], dotenvPath: "custom.env")
+                #expect(config.sshHost == "custom-vm.local")
+                #expect(config.sshUser == "custom-runner")
+            }
+        }
+    }
+}
+
+@Suite("Config Loader: Rsync Exclude File")
+struct ConfigLoaderRsyncExcludeFileSuite {
+    @Test
+    func `uses E2E_RSYNC_EXCLUDE_FILE from env when provided`() throws {
+        let config = try ConfigLoader.load(from: [
+            "E2E_SSH_HOST": "vm.local",
+            "E2E_SSH_USER": "runner",
+            "E2E_HOST_ROOT": "/host",
+            "E2E_GUEST_ROOT": "/guest",
+            "E2E_GUEST_OUT": "/guest/out",
+            "E2E_HOST_OUT": "/host/out",
+            "E2E_RSYNC_EXCLUDE_FILE": "/tmp/custom.rsync"
+        ])
+
+        #expect(config.rsyncExcludes == "/tmp/custom.rsync")
+    }
+
+    @Test
+    func `uses default e2e excludes file when present`() throws {
+        try withTemporaryDirectory { tempDir in
+            let e2eDir = tempDir.appendingPathComponent("e2e")
+            try FileManager.default.createDirectory(at: e2eDir, withIntermediateDirectories: true)
+            let excludeFile = e2eDir.appendingPathComponent("excludes.rsync")
+            try "".write(to: excludeFile, atomically: true, encoding: .utf8)
+
+            try withCurrentDirectory(tempDir) {
+                let config = try ConfigLoader.load(from: [
+                    "E2E_SSH_HOST": "vm.local",
+                    "E2E_SSH_USER": "runner",
+                    "E2E_HOST_ROOT": "/host",
+                    "E2E_GUEST_ROOT": "/guest",
+                    "E2E_GUEST_OUT": "/guest/out",
+                    "E2E_HOST_OUT": "/host/out"
+                ])
+
+                #expect(config.rsyncExcludes == "e2e/excludes.rsync")
+            }
+        }
+    }
+
+    @Test
+    func `uses empty rsync excludes when env is missing and default file does not exist`() throws {
+        try withTemporaryDirectory { tempDir in
+            try withCurrentDirectory(tempDir) {
+                let config = try ConfigLoader.load(from: [
+                    "E2E_SSH_HOST": "vm.local",
+                    "E2E_SSH_USER": "runner",
+                    "E2E_HOST_ROOT": "/host",
+                    "E2E_GUEST_ROOT": "/guest",
+                    "E2E_GUEST_OUT": "/guest/out",
+                    "E2E_HOST_OUT": "/host/out"
+                ])
+
+                #expect(config.rsyncExcludes == "")
+            }
+        }
+    }
+}
+
+private func withTemporaryDirectory(_ body: (URL) throws -> Void) throws {
+    let temporaryDirectory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("e2e-config-loader-tests-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+    try body(temporaryDirectory)
+}
+
+private func withCurrentDirectory(_ directory: URL, _ body: () throws -> Void) throws {
+    let previousDirectory = FileManager.default.currentDirectoryPath
+    guard FileManager.default.changeCurrentDirectoryPath(directory.path) else {
+        throw TestError.failedToChangeDirectory(directory.path)
+    }
+    defer { _ = FileManager.default.changeCurrentDirectoryPath(previousDirectory) }
+    try body()
+}
+
+private enum TestError: Error {
+    case failedToChangeDirectory(String)
 }
