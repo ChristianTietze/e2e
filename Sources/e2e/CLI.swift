@@ -47,9 +47,14 @@ struct CLI {
         var envFile: String?
     }
 
+    enum ConfigSubcommand: Equatable {
+        case read(keyName: String?)
+        case set(key: String?, value: String?)
+    }
+
     struct ConfigInvocation {
         let options: ConfigOptions
-        let keyName: String?
+        let subcommand: ConfigSubcommand
     }
 
     struct UsageError: Error, LocalizedError {
@@ -105,24 +110,30 @@ struct CLI {
                 }
                 return await DoctorCommand.run(config: config)
             case let .config(invocation):
-                let config: E2EConfig
-                do {
-                    if let envFile = invocation.options.envFile {
-                        config = try ConfigLoader.load(
-                            from: ProcessInfo.processInfo.environment,
-                            dotenvPath: envFile
-                        )
-                    } else {
-                        config = try ConfigLoader.load()
+                switch invocation.subcommand {
+                case let .read(keyName):
+                    let config: E2EConfig
+                    do {
+                        if let envFile = invocation.options.envFile {
+                            config = try ConfigLoader.load(
+                                from: ProcessInfo.processInfo.environment,
+                                dotenvPath: envFile
+                            )
+                        } else {
+                            config = try ConfigLoader.load()
+                        }
+                    } catch {
+                        DoctorCommand.reportConfigLoadFailure(error)
+                        return 1
                     }
-                } catch {
-                    DoctorCommand.reportConfigLoadFailure(error)
-                    return 1
+                    if let exitCode = ConfigCommand.run(config: config, keyName: keyName) {
+                        return exitCode
+                    }
+                    throw UsageError(message: "unknown config key '\(keyName!)'")
+                case let .set(key, value):
+                    let envFile = invocation.options.envFile ?? ".e2e.env"
+                    return ConfigSetCommand.run(key: key, value: value, envFile: envFile)
                 }
-                if let exitCode = ConfigCommand.run(config: config, keyName: invocation.keyName) {
-                    return exitCode
-                }
-                throw UsageError(message: "unknown config key '\(invocation.keyName!)'")
             }
         } catch let error as UsageError {
             fputs("error: \(error.message)\n", stderr)
@@ -133,6 +144,7 @@ struct CLI {
             fputs("  provision --script <path> [--env-file <path>] [--timeout-ssh <seconds>]\n", stderr)
             fputs("  doctor [--env-file <path>] [--timeout-ssh <seconds>]\n", stderr)
             fputs("  config [--env-file <path>] [<key>]\n", stderr)
+            fputs("  config set [--env-file <path>] [KEY VALUE]\n", stderr)
             return error.exitCode
         } catch let error as ExecCommand.PhaseFailure {
             fputs("error: \(error)\n", stderr)
@@ -298,6 +310,10 @@ struct CLI {
     }
 
     func parseConfigInvocation(arguments: [String]) throws -> ConfigInvocation {
+        if arguments.first == "set" {
+            return try parseConfigSetInvocation(arguments: Array(arguments.dropFirst()))
+        }
+
         var options = ConfigOptions()
         var keyName: String?
         var index = 0
@@ -321,7 +337,41 @@ struct CLI {
                 index += 1
             }
         }
-        return ConfigInvocation(options: options, keyName: keyName)
+        return ConfigInvocation(options: options, subcommand: .read(keyName: keyName))
+    }
+
+    private func parseConfigSetInvocation(arguments: [String]) throws -> ConfigInvocation {
+        var options = ConfigOptions()
+        var key: String?
+        var value: String?
+        var index = 0
+        while index < arguments.count {
+            let arg = arguments[index]
+            switch arg {
+            case "--env-file":
+                guard index + 1 < arguments.count else {
+                    throw UsageError(message: "missing value for --env-file")
+                }
+                options.envFile = arguments[index + 1]
+                index += 2
+            default:
+                if arg.hasPrefix("-") {
+                    throw UsageError(message: "unknown config set option '\(arg)'")
+                }
+                if key == nil {
+                    key = arg
+                } else if value == nil {
+                    value = arg
+                } else {
+                    throw UsageError(message: "config set accepts at most two positional arguments")
+                }
+                index += 1
+            }
+        }
+        if key != nil && value == nil {
+            throw UsageError(message: "config set requires both KEY and VALUE")
+        }
+        return ConfigInvocation(options: options, subcommand: .set(key: key, value: value))
     }
 
     private func loadConfig(for options: ExecOptions) throws -> E2EConfig {

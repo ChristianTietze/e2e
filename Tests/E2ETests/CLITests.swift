@@ -173,7 +173,7 @@ struct CLISuite {
 
         switch parsed {
         case let .config(invocation):
-            #expect(invocation.keyName == nil)
+            #expect(invocation.subcommand == .read(keyName: nil))
             #expect(invocation.options == CLI.ConfigOptions())
         default:
             Issue.record("expected .config")
@@ -186,7 +186,7 @@ struct CLISuite {
 
         switch parsed {
         case let .config(invocation):
-            #expect(invocation.keyName == "E2E_SSH_HOST")
+            #expect(invocation.subcommand == .read(keyName: "E2E_SSH_HOST"))
             #expect(invocation.options.envFile == nil)
         default:
             Issue.record("expected .config")
@@ -199,7 +199,7 @@ struct CLISuite {
 
         switch parsed {
         case let .config(invocation):
-            #expect(invocation.keyName == nil)
+            #expect(invocation.subcommand == .read(keyName: nil))
             #expect(invocation.options.envFile == ".custom.env")
         default:
             Issue.record("expected .config")
@@ -210,6 +210,59 @@ struct CLISuite {
     func `rejects unknown config options`() {
         expectUsageError {
             _ = try cli.parse(arguments: ["e2e", "config", "--verbose"])
+        }
+    }
+
+    @Test
+    func `parses config set with key and value`() throws {
+        let parsed = try cli.parse(arguments: ["e2e", "config", "set", "E2E_SSH_HOST", "new.host"])
+
+        switch parsed {
+        case let .config(invocation):
+            #expect(invocation.subcommand == .set(key: "E2E_SSH_HOST", value: "new.host"))
+        default:
+            Issue.record("expected .config")
+        }
+    }
+
+    @Test
+    func `parses config set with no arguments for interactive mode`() throws {
+        let parsed = try cli.parse(arguments: ["e2e", "config", "set"])
+
+        switch parsed {
+        case let .config(invocation):
+            #expect(invocation.subcommand == .set(key: nil, value: nil))
+        default:
+            Issue.record("expected .config")
+        }
+    }
+
+    @Test
+    func `parses config set with --env-file`() throws {
+        let parsed = try cli.parse(arguments: [
+            "e2e", "config", "set", "--env-file", ".custom.env", "E2E_SSH_HOST", "new.host"
+        ])
+
+        switch parsed {
+        case let .config(invocation):
+            #expect(invocation.subcommand == .set(key: "E2E_SSH_HOST", value: "new.host"))
+            #expect(invocation.options.envFile == ".custom.env")
+        default:
+            Issue.record("expected .config")
+        }
+    }
+
+    @Test
+    func `config set with key only is a usage error`() {
+        expectUsageError {
+            _ = try cli.parse(arguments: ["e2e", "config", "set", "E2E_SSH_HOST"])
+        }
+    }
+
+    @Test
+    func `config set with too many arguments is a usage error`() {
+        expectUsageError {
+            _ = try cli.parse(arguments: ["e2e", "config", "set", "E2E_SSH_HOST", "value", "extra"])
         }
     }
 
