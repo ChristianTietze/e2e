@@ -5,6 +5,10 @@ enum SSHRsync {
         sshPrefix(config) + [target(config), "echo ok"]
     }
 
+    static func sshArgs(config: E2EConfig, remoteCommand: String) -> [String] {
+        sshPrefix(config) + [target(config), remoteCommand]
+    }
+
     static func rsyncHostToGuestArgs(config: E2EConfig) -> [String] {
         var args: [String] = [
             "rsync",

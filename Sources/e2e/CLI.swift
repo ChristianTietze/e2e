@@ -8,6 +8,7 @@ struct CLI {
         case exec(ExecInvocation)
         case initCommand
         case provision(ProvisionInvocation)
+        case doctor(DoctorInvocation)
     }
 
     struct ExecOptions: Equatable {
@@ -30,6 +31,15 @@ struct CLI {
     struct ProvisionInvocation {
         let options: ProvisionOptions
         let scriptPath: String
+    }
+
+    struct DoctorOptions: Equatable {
+        var envFile: String?
+        var timeoutSSH: Int?
+    }
+
+    struct DoctorInvocation {
+        let options: DoctorOptions
     }
 
     struct UsageError: Error, LocalizedError {
@@ -70,6 +80,20 @@ struct CLI {
                     clearGuestOut: false,
                     traceSink: traceSink
                 )
+            case let .doctor(invocation):
+                let config: E2EConfig
+                do {
+                    config = try loadConfig(for: ExecOptions(
+                        noClearOut: false,
+                        printCommand: false,
+                        envFile: invocation.options.envFile,
+                        timeoutSSH: invocation.options.timeoutSSH
+                    ))
+                } catch {
+                    DoctorCommand.reportConfigLoadFailure(error)
+                    return CLI.usageExitCode
+                }
+                return await DoctorCommand.run(config: config)
             }
         } catch let error as UsageError {
             fputs("error: \(error.message)\n", stderr)
@@ -78,6 +102,7 @@ struct CLI {
             fputs("  exec [options] -- <command...>\n", stderr)
             fputs("  init\n", stderr)
             fputs("  provision --script <path> [--env-file <path>] [--timeout-ssh <seconds>]\n", stderr)
+            fputs("  doctor [--env-file <path>] [--timeout-ssh <seconds>]\n", stderr)
             return error.exitCode
         } catch let error as ExecCommand.PhaseFailure {
             fputs("error: \(error)\n", stderr)
@@ -109,6 +134,9 @@ struct CLI {
         case "provision":
             let invocation = try parseProvisionInvocation(arguments: Array(userArguments.dropFirst()))
             return .provision(invocation)
+        case "doctor":
+            let invocation = try parseDoctorInvocation(arguments: Array(userArguments.dropFirst()))
+            return .doctor(invocation)
         default:
             throw UsageError(message: "unknown command '\(command)'")
         }
@@ -204,6 +232,38 @@ struct CLI {
         return ProvisionInvocation(options: options, scriptPath: scriptPath)
     }
 
+    private func parseDoctorInvocation(arguments: [String]) throws -> DoctorInvocation {
+        var options = DoctorOptions()
+        var index = 0
+        while index < arguments.count {
+            let arg = arguments[index]
+            switch arg {
+            case "--env-file":
+                guard index + 1 < arguments.count else {
+                    throw UsageError(message: "missing value for --env-file")
+                }
+                options.envFile = arguments[index + 1]
+                index += 2
+            case "--timeout-ssh":
+                guard index + 1 < arguments.count else {
+                    throw UsageError(message: "missing value for --timeout-ssh")
+                }
+                let rawValue = arguments[index + 1]
+                guard let seconds = Int(rawValue), seconds > 0 else {
+                    throw UsageError(message: "invalid --timeout-ssh '\(rawValue)'")
+                }
+                options.timeoutSSH = seconds
+                index += 2
+            default:
+                if arg.hasPrefix("-") {
+                    throw UsageError(message: "unknown doctor option '\(arg)'")
+                }
+                throw UsageError(message: "doctor does not accept positional arguments")
+            }
+        }
+        return DoctorInvocation(options: options)
+    }
+
     private func loadConfig(for options: ExecOptions) throws -> E2EConfig {
         let baseConfig: E2EConfig
         if let envFile = options.envFile {
@@ -249,11 +309,12 @@ struct CLI {
         return JSONLFileTraceSink(path: config.traceFile)
     }
 
-    private func runInit() throws {
+    func runInit(baseDirectory: String = FileManager.default.currentDirectoryPath) throws {
         let fileManager = FileManager.default
-        let envPath = ".e2e.env"
-        let excludesDir = "e2e"
-        let excludesPath = "\(excludesDir)/excludes.rsync"
+        let rootURL = URL(fileURLWithPath: baseDirectory, isDirectory: true)
+        let envPath = rootURL.appendingPathComponent(".e2e.env").path
+        let excludesDir = rootURL.appendingPathComponent("e2e", isDirectory: true).path
+        let excludesPath = rootURL.appendingPathComponent("e2e/excludes.rsync").path
 
         if !fileManager.fileExists(atPath: envPath) {
             let envTemplate = """
@@ -273,9 +334,9 @@ struct CLI {
             # E2E_TRACE_FILE=.e2e-trace.jsonl
             """
             try envTemplate.write(toFile: envPath, atomically: true, encoding: .utf8)
-            print("[e2e] created \(envPath)")
+            print("[e2e] created .e2e.env")
         } else {
-            print("[e2e] kept existing \(envPath)")
+            print("[e2e] kept existing .e2e.env")
         }
 
         if !fileManager.fileExists(atPath: excludesDir) {
@@ -292,9 +353,9 @@ struct CLI {
             e2e-out/
             """
             try excludesTemplate.write(toFile: excludesPath, atomically: true, encoding: .utf8)
-            print("[e2e] created \(excludesPath)")
+            print("[e2e] created e2e/excludes.rsync")
         } else {
-            print("[e2e] kept existing \(excludesPath)")
+            print("[e2e] kept existing e2e/excludes.rsync")
         }
 
         print("[e2e] next: edit .e2e.env, then run `e2e exec -- echo ok`")

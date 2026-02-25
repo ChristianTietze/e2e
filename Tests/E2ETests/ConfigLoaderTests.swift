@@ -2,6 +2,8 @@ import Foundation
 import Testing
 @testable import e2e
 
+private let currentDirectoryLock = NSLock()
+
 @Suite("Config Loader: Required and Defaults")
 struct ConfigLoaderRequiredAndDefaultsSuite {
     @Test
@@ -342,6 +344,9 @@ private func withTemporaryDirectory(_ body: (URL) throws -> Void) throws {
 }
 
 private func withCurrentDirectory(_ directory: URL, _ body: () throws -> Void) throws {
+    currentDirectoryLock.lock()
+    defer { currentDirectoryLock.unlock() }
+
     let previousDirectory = FileManager.default.currentDirectoryPath
     guard FileManager.default.changeCurrentDirectoryPath(directory.path) else {
         throw TestError.failedToChangeDirectory(directory.path)

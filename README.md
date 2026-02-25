@@ -16,6 +16,7 @@ Implemented command:
 - `e2e exec [options] -- <command...>`
 - `e2e init`
 - `e2e provision --script <path> [--env-file <path>] [--timeout-ssh <seconds>]`
+- `e2e doctor [--env-file <path>] [--timeout-ssh <seconds>]`
 
 Examples:
 
@@ -41,6 +42,15 @@ Exit code behavior:
 - Usage errors: `2`
 - Phase failures return the phase exit code (for example pull failure code)
 - Guest command failures return guest command exit code
+
+`e2e doctor` validates:
+
+1. config loads and required keys parse
+2. host tools exist (`ssh`, `rsync`, `xcodebuild`)
+3. host `rsync` supports `--mkpath`
+4. SSH connectivity to the configured guest
+5. guest tools reachable over SSH (`rsync`, `xcodebuild`, `mise`)
+6. host and guest `xcodebuild -version` outputs match exactly
 
 ## Configuration
 

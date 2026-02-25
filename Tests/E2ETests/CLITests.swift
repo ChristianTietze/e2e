@@ -55,6 +55,26 @@ struct CLISuite {
     }
 
     @Test
+    func `parses doctor command`() throws {
+        let parsed = try cli.parse(arguments: [
+            "e2e",
+            "doctor",
+            "--env-file",
+            ".doctor.env",
+            "--timeout-ssh",
+            "9"
+        ])
+
+        switch parsed {
+        case let .doctor(invocation):
+            #expect(invocation.options.envFile == ".doctor.env")
+            #expect(invocation.options.timeoutSSH == 9)
+        default:
+            Issue.record("expected .doctor")
+        }
+    }
+
+    @Test
     func `parses supported exec options`() throws {
         let invocation = try cli.parseExecInvocation(arguments: [
             "--no-clear-out",
@@ -127,6 +147,27 @@ struct CLISuite {
     }
 
     @Test
+    func `doctor rejects unknown option`() {
+        expectUsageError {
+            _ = try cli.parse(arguments: ["e2e", "doctor", "--verbose"])
+        }
+    }
+
+    @Test
+    func `doctor rejects positional arguments`() {
+        expectUsageError {
+            _ = try cli.parse(arguments: ["e2e", "doctor", "extra"])
+        }
+    }
+
+    @Test
+    func `doctor rejects invalid timeout value`() {
+        expectUsageError {
+            _ = try cli.parse(arguments: ["e2e", "doctor", "--timeout-ssh", "abc"])
+        }
+    }
+
+    @Test
     func `applies exec overrides without dropping unrelated config fields`() {
         let baseConfig = E2EConfig(
             sshHost: "vm.local",
@@ -194,24 +235,17 @@ struct CLISuite {
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let previousDirectory = FileManager.default.currentDirectoryPath
-        guard FileManager.default.changeCurrentDirectoryPath(tempDir.path) else {
-            Issue.record("failed to change current directory")
-            return
-        }
-        defer { _ = FileManager.default.changeCurrentDirectoryPath(previousDirectory) }
+        try cli.runInit(baseDirectory: tempDir.path)
+        let envPath = tempDir.appendingPathComponent(".e2e.env").path
+        let excludesPath = tempDir.appendingPathComponent("e2e/excludes.rsync").path
+        #expect(FileManager.default.fileExists(atPath: envPath))
+        #expect(FileManager.default.fileExists(atPath: excludesPath))
 
-        let firstExitCode = await cli.run(arguments: ["e2e", "init"])
-        #expect(firstExitCode == 0)
-        #expect(FileManager.default.fileExists(atPath: ".e2e.env"))
-        #expect(FileManager.default.fileExists(atPath: "e2e/excludes.rsync"))
+        let original = try String(contentsOfFile: envPath, encoding: .utf8)
+        try "custom=true\n".write(toFile: envPath, atomically: true, encoding: .utf8)
 
-        let original = try String(contentsOfFile: ".e2e.env", encoding: .utf8)
-        try "custom=true\n".write(toFile: ".e2e.env", atomically: true, encoding: .utf8)
-
-        let secondExitCode = await cli.run(arguments: ["e2e", "init"])
-        #expect(secondExitCode == 0)
-        let updated = try String(contentsOfFile: ".e2e.env", encoding: .utf8)
+        try cli.runInit(baseDirectory: tempDir.path)
+        let updated = try String(contentsOfFile: envPath, encoding: .utf8)
         #expect(updated == "custom=true\n")
         #expect(!original.isEmpty)
     }

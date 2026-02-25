@@ -156,7 +156,7 @@ struct EndToEndHarness {
     }
 
     private func installFixtureScripts(repoRoot: URL, destination: URL) throws {
-        let fixtures = ["ssh", "rsync"]
+        let fixtures = ["ssh", "rsync", "xcodebuild"]
         for name in fixtures {
             let source = repoRoot
                 .appendingPathComponent("Tests", isDirectory: true)

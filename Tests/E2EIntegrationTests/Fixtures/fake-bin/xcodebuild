@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""
+Fake `xcodebuild` executable for integration tests.
+"""
+
+import os
+import sys
+
+
+def main() -> int:
+    argv = sys.argv[1:]
+    if argv == ["-version"]:
+        if os.environ.get("FAKE_FAIL_PHASE", "") == "host_xcodebuild":
+            return int(os.environ.get("FAKE_FAIL_CODE", "1"))
+        sys.stdout.write(
+            os.environ.get("FAKE_HOST_XCODE_VERSION", "Xcode 16.2\nBuild version 16C123") + "\n"
+        )
+        return 0
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
