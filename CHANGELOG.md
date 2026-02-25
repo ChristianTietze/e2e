@@ -7,10 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-02-25
+
 ### Added
 
 - Added `e2e config set [KEY VALUE] [--env-file <path>]` to update dotenv configuration values.
 - Added `e2e config [--env-file <path>] [<key>]` to print resolved configuration values.
+- Added `e2e help`, `e2e --help`, and `e2e -h` with a descriptive usage banner (exits 0 instead of failing).
 
 ## [0.3.0] - 2026-02-25
 
