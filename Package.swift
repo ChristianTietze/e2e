@@ -7,6 +7,9 @@ let package = Package(
     platforms: [
         .macOS(.v13),
     ],
+    products: [
+        .executable(name: "e2e", targets: ["e2e"]),
+    ],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-subprocess.git", from: "0.2.1"),
     ],
