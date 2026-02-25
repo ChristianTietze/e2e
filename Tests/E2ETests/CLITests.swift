@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import e2e
 
@@ -117,6 +118,36 @@ struct CLISuite {
         #expect(updated.printCommand == true)
         #expect(updated.rsyncExcludeFile == "e2e/excludes.rsync")
         #expect(updated.rsyncExcludes == ".git,.build")
+    }
+
+    @Test
+    func `returns usage error when host root does not exist`() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("e2e-cli-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let envFile = tempDir.appendingPathComponent(".e2e.env")
+        try """
+        E2E_SSH_HOST=vm.local
+        E2E_SSH_USER=runner
+        E2E_HOST_ROOT=/definitely/missing/path
+        E2E_GUEST_ROOT=/guest/project
+        E2E_GUEST_OUT=/guest/project/out
+        E2E_HOST_OUT=/tmp/host/out
+        """.write(to: envFile, atomically: true, encoding: .utf8)
+
+        let exitCode = await cli.run(arguments: [
+            "e2e",
+            "exec",
+            "--env-file",
+            envFile.path,
+            "--",
+            "echo",
+            "ok"
+        ])
+
+        #expect(exitCode == CLI.usageExitCode)
     }
 
     private func expectUsageError(_ body: () throws -> Void) {

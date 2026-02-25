@@ -34,15 +34,17 @@ enum ConfigLoader {
         let guestOut = try required("E2E_GUEST_OUT", from: merged)
         let hostOut = try required("E2E_HOST_OUT", from: merged)
 
+        let normalizedHostRoot = normalizeHostPath(hostRoot)
+
         return E2EConfig(
             sshHost: sshHost,
             sshUser: sshUser,
             sshPort: try intValue("E2E_SSH_PORT", defaultValue: 22, from: merged),
             sshOpts: merged["E2E_SSH_OPTS"] ?? "-o BatchMode=yes -o StrictHostKeyChecking=accept-new",
-            hostRoot: hostRoot,
+            hostRoot: normalizedHostRoot,
             guestRoot: guestRoot,
             guestOut: guestOut,
-            hostOut: hostOut,
+            hostOut: normalizeHostPath(hostOut),
             rsyncOpts: merged["E2E_RSYNC_OPTS"] ?? "-az --delete --mkpath",
             rsyncExcludes: merged["E2E_RSYNC_EXCLUDES"] ?? "",
             rsyncExcludeFile: rsyncExcludeFileValue(from: merged),
@@ -205,5 +207,15 @@ enum ConfigLoader {
 
         let defaultExcludeFile = "e2e/excludes.rsync"
         return FileManager.default.fileExists(atPath: defaultExcludeFile) ? defaultExcludeFile : ""
+    }
+
+    private static func normalizeHostPath(_ path: String) -> String {
+        let expandedPath = NSString(string: path).expandingTildeInPath
+        if expandedPath.hasPrefix("/") {
+            return URL(fileURLWithPath: expandedPath).standardizedFileURL.path
+        }
+
+        let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        return URL(fileURLWithPath: expandedPath, relativeTo: currentDirectory).standardizedFileURL.path
     }
 }

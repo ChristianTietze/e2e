@@ -226,6 +226,33 @@ struct ConfigLoaderDotenvSuite {
             }
         }
     }
+
+    @Test
+    func `normalizes relative host paths against current working directory`() throws {
+        try withTemporaryDirectory { tempDir in
+            let hostRoot = tempDir.appendingPathComponent("project-root")
+            try FileManager.default.createDirectory(at: hostRoot, withIntermediateDirectories: true)
+
+            try withCurrentDirectory(tempDir) {
+                let config = try ConfigLoader.load(from: [
+                    "E2E_SSH_HOST": "vm.local",
+                    "E2E_SSH_USER": "runner",
+                    "E2E_HOST_ROOT": "project-root",
+                    "E2E_GUEST_ROOT": "/guest",
+                    "E2E_GUEST_OUT": "/guest/out",
+                    "E2E_HOST_OUT": "e2e-out"
+                ])
+
+                let expectedHostRoot = URL(fileURLWithPath: hostRoot.path).resolvingSymlinksInPath().path
+                let actualHostRoot = URL(fileURLWithPath: config.hostRoot).resolvingSymlinksInPath().path
+                let actualHostOut = config.hostOut
+
+                #expect(actualHostRoot == expectedHostRoot)
+                #expect(actualHostOut.hasPrefix("/"))
+                #expect(actualHostOut.hasSuffix("/e2e-out"))
+            }
+        }
+    }
 }
 
 @Suite("Config Loader: Rsync Exclude File")

@@ -133,7 +133,11 @@ struct CLI {
             baseConfig = try ConfigLoader.load()
         }
 
-        return applyingExecOverrides(options, to: baseConfig)
+        let config = applyingExecOverrides(options, to: baseConfig)
+        guard FileManager.default.fileExists(atPath: config.hostRoot) else {
+            throw UsageError(message: "E2E_HOST_ROOT does not exist: \(config.hostRoot)")
+        }
+        return config
     }
 
     func applyingExecOverrides(_ options: ExecOptions, to baseConfig: E2EConfig) -> E2EConfig {
