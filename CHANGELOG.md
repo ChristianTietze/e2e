@@ -33,13 +33,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Added the initial `e2e` CLI execution pipeline:
-  preflight SSH, sync host-to-guest, optional guest output clear, guest command execution, and artifact pullback.
-- Added JSONL trace emission and golden trace tests.
-- Added end-to-end integration testing with fake `ssh`/`rsync` fixtures.
-- Added user and contributor documentation (`README.md`, `CONTRIBUTING.md`).
-- Added `--verbose` flag for command visibility.
+- Added a `--verbose` option to print rendered orchestration commands.
+- Added swift-subprocess-backed integration harness support and typed subprocess environment setup.
 
 ### Changed
 
-- Enforced SSH connect timeout behavior in command rendering and execution paths.
+- Enforced SSH connect-timeout handling across rendered SSH and rsync commands.
+- Updated integration test execution to use swift-subprocess paths.
+
+## [0.1.0] - 2026-02-25
+
+### Added
+
+- Added the initial `e2e exec` command pipeline with SSH preflight, host->guest sync, optional guest output clearing, guest command execution, and artifact pullback.
+- Added dotenv+environment config loading with defaults and validation for required keys.
+- Added CLI option parsing for `exec` with strict `--` separation and usage-exit semantics.
+- Added deterministic SSH/rsync argv rendering, including exclude-file and inline exclude support.
+- Added JSONL tracing with phase and command lifecycle events.
+- Added fake-command end-to-end and golden-trace test suites.
+- Added user and contributor docs (`README.md`, `CONTRIBUTING.md`) and implementation spec (`SPEC.md`).
+- Added MIT license.
+
+### Changed
+
+- Refined rsync exclude mapping behavior and preserved exec override handling for exclude-file configuration.
+- Returned phase-specific non-zero exit codes instead of collapsing to generic failures.
