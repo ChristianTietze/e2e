@@ -1,4 +1,23 @@
 #!/usr/bin/env python3
+"""
+Fake `ssh` executable for end-to-end tests.
+
+How it is used:
+- The E2E harness prepends this script to PATH, so `e2e` calls this instead of real ssh.
+- Every invocation is appended to `FAKE_CALLS_FILE` as one JSON line:
+  {"tool":"ssh","phase":"...","argv":[...]}
+
+Phase inference:
+- preflight: last argv item is exactly "echo ok"
+- clear: last argv item starts with "rm -rf " and contains " && mkdir -p "
+- exec: last argv item starts with "cd " and contains " && "
+- otherwise: "unknown"
+
+Failure controls:
+- If `FAKE_FAIL_PHASE` matches the inferred phase, exit with `FAKE_FAIL_CODE` (default 1).
+- Otherwise exit 0.
+"""
+
 import json
 import os
 import sys
