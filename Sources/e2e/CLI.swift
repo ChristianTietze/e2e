@@ -79,8 +79,8 @@ struct CLI {
           provision --script <path>   run a guest setup script
 
         options (common):
-          --env-file <path>           dotenv file (default: .e2e.env)
-          --timeout-ssh <seconds>     SSH timeout (default: 5)
+          -e, --env-file <path>       dotenv file (default: .e2e.env)
+          -t, --timeout-ssh <seconds> SSH timeout (default: 5)
 
         Run `e2e <command> --help` for command-specific usage.
         """
@@ -91,10 +91,10 @@ struct CLI {
         Sync local tree to guest, run <cmd> on guest, pull artifacts back.
 
         options:
-          --verbose, --print-command   print each shell command before running
-          --no-clear-out               skip clearing guest output directory
-          --env-file <path>            dotenv file (default: .e2e.env)
-          --timeout-ssh <seconds>      SSH timeout (default: 5)
+          -v, --verbose, --print-command  print each shell command before running
+          --no-clear-out                  skip clearing guest output directory
+          -e, --env-file <path>           dotenv file (default: .e2e.env)
+          -t, --timeout-ssh <seconds>     SSH timeout (default: 5)
         """
 
     static let doctorUsage = """
@@ -103,8 +103,8 @@ struct CLI {
         Verify host tools, guest connectivity, and remote environment.
 
         options:
-          --env-file <path>            dotenv file (default: .e2e.env)
-          --timeout-ssh <seconds>      SSH timeout (default: 5)
+          -e, --env-file <path>        dotenv file (default: .e2e.env)
+          -t, --timeout-ssh <seconds>  SSH timeout (default: 5)
         """
 
     static let configUsage = """
@@ -115,7 +115,7 @@ struct CLI {
         With 'set', update the dotenv file interactively or by key/value.
 
         options:
-          --env-file <path>            dotenv file (default: .e2e.env)
+          -e, --env-file <path>        dotenv file (default: .e2e.env)
         """
 
     static let provisionUsage = """
@@ -124,9 +124,9 @@ struct CLI {
         Sync tree and run a setup script on the guest.
 
         options:
-          --script <path>              path to provision script (required)
-          --env-file <path>            dotenv file (default: .e2e.env)
-          --timeout-ssh <seconds>      SSH timeout (default: 5)
+          -s, --script <path>          path to provision script (required)
+          -e, --env-file <path>        dotenv file (default: .e2e.env)
+          -t, --timeout-ssh <seconds>  SSH timeout (default: 5)
         """
 
     func run(arguments: [String] = CommandLine.arguments) async -> Int32 {
@@ -297,16 +297,16 @@ struct CLI {
             case "--no-clear-out":
                 options.noClearOut = true
                 index += 1
-            case "--verbose":
+            case "--verbose", "-v", "-p", "--print-command":
                 options.printCommand = true
                 index += 1
-            case "--env-file":
+            case "--env-file", "-e":
                 guard index + 1 < arguments.count else {
                     throw UsageError(message: "missing value for --env-file")
                 }
                 options.envFile = arguments[index + 1]
                 index += 2
-            case "--timeout-ssh":
+            case "--timeout-ssh", "-t":
                 guard index + 1 < arguments.count else {
                     throw UsageError(message: "missing value for --timeout-ssh")
                 }
@@ -331,19 +331,19 @@ struct CLI {
         while index < arguments.count {
             let arg = arguments[index]
             switch arg {
-            case "--script":
+            case "--script", "-s":
                 guard index + 1 < arguments.count else {
                     throw UsageError(message: "missing value for --script")
                 }
                 scriptPath = arguments[index + 1]
                 index += 2
-            case "--env-file":
+            case "--env-file", "-e":
                 guard index + 1 < arguments.count else {
                     throw UsageError(message: "missing value for --env-file")
                 }
                 options.envFile = arguments[index + 1]
                 index += 2
-            case "--timeout-ssh":
+            case "--timeout-ssh", "-t":
                 guard index + 1 < arguments.count else {
                     throw UsageError(message: "missing value for --timeout-ssh")
                 }
@@ -370,13 +370,13 @@ struct CLI {
         while index < arguments.count {
             let arg = arguments[index]
             switch arg {
-            case "--env-file":
+            case "--env-file", "-e":
                 guard index + 1 < arguments.count else {
                     throw UsageError(message: "missing value for --env-file")
                 }
                 options.envFile = arguments[index + 1]
                 index += 2
-            case "--timeout-ssh":
+            case "--timeout-ssh", "-t":
                 guard index + 1 < arguments.count else {
                     throw UsageError(message: "missing value for --timeout-ssh")
                 }
@@ -407,7 +407,7 @@ struct CLI {
         while index < arguments.count {
             let arg = arguments[index]
             switch arg {
-            case "--env-file":
+            case "--env-file", "-e":
                 guard index + 1 < arguments.count else {
                     throw UsageError(message: "missing value for --env-file")
                 }
@@ -435,7 +435,7 @@ struct CLI {
         while index < arguments.count {
             let arg = arguments[index]
             switch arg {
-            case "--env-file":
+            case "--env-file", "-e":
                 guard index + 1 < arguments.count else {
                     throw UsageError(message: "missing value for --env-file")
                 }

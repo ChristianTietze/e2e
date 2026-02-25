@@ -353,6 +353,85 @@ struct CLISuite {
     }
 
     @Test
+    func `exec short flags parse correctly`() throws {
+        let invocation = try cli.parseExecInvocation(arguments: [
+            "-v", "-e", ".custom.env", "-t", "12", "--", "swift", "test"
+        ])
+
+        #expect(invocation.options.printCommand == true)
+        #expect(invocation.options.envFile == ".custom.env")
+        #expect(invocation.options.timeoutSSH == 12)
+        #expect(invocation.guestCommand == ["swift", "test"])
+    }
+
+    @Test
+    func `exec -p and --print-command are aliases for --verbose`() throws {
+        let inv1 = try cli.parseExecInvocation(arguments: ["-p", "--", "echo"])
+        let inv2 = try cli.parseExecInvocation(arguments: ["--print-command", "--", "echo"])
+
+        #expect(inv1.options.printCommand == true)
+        #expect(inv2.options.printCommand == true)
+    }
+
+    @Test
+    func `provision short flags parse correctly`() throws {
+        let parsed = try cli.parse(arguments: [
+            "e2e", "provision", "-s", "e2e/setup.sh", "-e", ".custom.env", "-t", "8"
+        ])
+
+        switch parsed {
+        case let .provision(invocation):
+            #expect(invocation.scriptPath == "e2e/setup.sh")
+            #expect(invocation.options.envFile == ".custom.env")
+            #expect(invocation.options.timeoutSSH == 8)
+        default:
+            Issue.record("expected .provision")
+        }
+    }
+
+    @Test
+    func `doctor short flags parse correctly`() throws {
+        let parsed = try cli.parse(arguments: [
+            "e2e", "doctor", "-e", ".doctor.env", "-t", "3"
+        ])
+
+        switch parsed {
+        case let .doctor(invocation):
+            #expect(invocation.options.envFile == ".doctor.env")
+            #expect(invocation.options.timeoutSSH == 3)
+        default:
+            Issue.record("expected .doctor")
+        }
+    }
+
+    @Test
+    func `config short flags parse correctly`() throws {
+        let parsed = try cli.parse(arguments: ["e2e", "config", "-e", ".custom.env"])
+
+        switch parsed {
+        case let .config(invocation):
+            #expect(invocation.options.envFile == ".custom.env")
+        default:
+            Issue.record("expected .config")
+        }
+    }
+
+    @Test
+    func `config set short flags parse correctly`() throws {
+        let parsed = try cli.parse(arguments: [
+            "e2e", "config", "set", "-e", ".custom.env", "E2E_SSH_HOST", "new.host"
+        ])
+
+        switch parsed {
+        case let .config(invocation):
+            #expect(invocation.options.envFile == ".custom.env")
+            #expect(invocation.subcommand == .setKeyValue(key: "E2E_SSH_HOST", value: "new.host"))
+        default:
+            Issue.record("expected .config")
+        }
+    }
+
+    @Test
     func `applies exec overrides without dropping unrelated config fields`() {
         let baseConfig = E2EConfig(
             sshHost: "vm.local",
