@@ -150,7 +150,7 @@ struct EndToEndHarness {
         for name in fixtures {
             let source = repoRoot
                 .appendingPathComponent("Tests", isDirectory: true)
-                .appendingPathComponent("E2ETests", isDirectory: true)
+                .appendingPathComponent("E2EIntegrationTests", isDirectory: true)
                 .appendingPathComponent("Fixtures", isDirectory: true)
                 .appendingPathComponent("fake-bin", isDirectory: true)
                 .appendingPathComponent(name)
