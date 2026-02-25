@@ -19,7 +19,7 @@ Examples:
 
 ```bash
 e2e exec -- make smoke
-e2e exec --no-clear-out -- make xctest
+e2e exec --no-clear-out --verbose -- make xctest
 e2e exec --env-file .e2e.local --timeout-ssh 10 -- make smoke
 ```
 

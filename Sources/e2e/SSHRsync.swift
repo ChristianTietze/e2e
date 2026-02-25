@@ -55,11 +55,11 @@ enum SSHRsync {
     }
 
     private static func sshPrefix(_ config: E2EConfig) -> [String] {
-        ["ssh", "-p", String(config.sshPort)] + optionTokens(config.sshOpts)
+        ["ssh", "-p", String(config.sshPort), "-o", "ConnectTimeout=\(config.timeoutSSH)"] + optionTokens(config.sshOpts)
     }
 
     private static func rsyncRemoteShell(_ config: E2EConfig) -> String {
-        (["ssh", "-p", String(config.sshPort)] + optionTokens(config.sshOpts)).joined(separator: " ")
+        (["ssh", "-p", String(config.sshPort), "-o", "ConnectTimeout=\(config.timeoutSSH)"] + optionTokens(config.sshOpts)).joined(separator: " ")
     }
 
     private static func rsyncExcludeArgs(_ config: E2EConfig) -> [String] {

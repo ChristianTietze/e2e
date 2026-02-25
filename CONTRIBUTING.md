@@ -7,6 +7,7 @@ This project prioritizes correctness of orchestration behavior and deterministic
 - Language: Swift
 - Runtime process execution: `Process` wrapper in `ProcessRunner` (transition path to Subprocess remains open)
 - CLI parsing: in-project parser in `CLI` for `exec`
+  - `exec` options include `--verbose`, `--env-file`, `--timeout-ssh`, and `--no-clear-out`
 - Config: `ConfigLoader` merges dotenv + env + option overrides
 - Orchestration: `ExecCommand` coordinates the phase pipeline
 - Command rendering: `SSHRsync` builds ssh/rsync argv deterministically

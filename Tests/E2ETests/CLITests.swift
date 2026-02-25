@@ -20,7 +20,7 @@ struct CLISuite {
     func `parses supported exec options`() throws {
         let invocation = try cli.parseExecInvocation(arguments: [
             "--no-clear-out",
-            "--print-command",
+            "--verbose",
             "--env-file", ".custom.env",
             "--timeout-ssh", "17",
             "--",
@@ -39,11 +39,11 @@ struct CLISuite {
         let invocation = try cli.parseExecInvocation(arguments: [
             "--",
             "--no-clear-out",
-            "--print-command"
+            "--verbose"
         ])
 
         #expect(invocation.options == CLI.ExecOptions())
-        #expect(invocation.guestCommand == ["--no-clear-out", "--print-command"])
+        #expect(invocation.guestCommand == ["--no-clear-out", "--verbose"])
     }
 
     @Test

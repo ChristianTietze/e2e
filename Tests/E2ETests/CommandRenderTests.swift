@@ -49,6 +49,8 @@ struct CommandRenderSuite {
             "-p",
             "2202",
             "-o",
+            "ConnectTimeout=5",
+            "-o",
             "BatchMode=yes",
             "-o",
             "StrictHostKeyChecking=no",
@@ -68,7 +70,7 @@ struct CommandRenderSuite {
             "--exclude",
             ".git",
             "-e",
-            "ssh -p 2202 -o BatchMode=yes -o StrictHostKeyChecking=no",
+            "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "/host/project/",
             "builder@vm.local:/Users/builder/project's/"
         ])
@@ -89,7 +91,7 @@ struct CommandRenderSuite {
             "--exclude",
             "DerivedData",
             "-e",
-            "ssh -p 2202 -o BatchMode=yes -o StrictHostKeyChecking=no",
+            "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "/host/project/",
             "builder@vm.local:/Users/builder/project's/"
         ])
@@ -106,7 +108,7 @@ struct CommandRenderSuite {
             "--exclude-from",
             "e2e/excludes.rsync",
             "-e",
-            "ssh -p 2202 -o BatchMode=yes -o StrictHostKeyChecking=no",
+            "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "/host/project/",
             "builder@vm.local:/Users/builder/project's/"
         ])
@@ -118,6 +120,8 @@ struct CommandRenderSuite {
             "ssh",
             "-p",
             "2202",
+            "-o",
+            "ConnectTimeout=5",
             "-o",
             "BatchMode=yes",
             "-o",
@@ -133,6 +137,8 @@ struct CommandRenderSuite {
             "ssh",
             "-p",
             "2202",
+            "-o",
+            "ConnectTimeout=5",
             "-o",
             "BatchMode=yes",
             "-o",
@@ -157,7 +163,7 @@ struct CommandRenderSuite {
             "--exclude",
             "DerivedData",
             "-e",
-            "ssh -p 2202 -o BatchMode=yes -o StrictHostKeyChecking=no",
+            "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "builder@vm.local:/Users/builder/project's/out/",
             "/host/out/"
         ])
@@ -174,7 +180,7 @@ struct CommandRenderSuite {
             "--exclude-from",
             "e2e/excludes.rsync",
             "-e",
-            "ssh -p 2202 -o BatchMode=yes -o StrictHostKeyChecking=no",
+            "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "builder@vm.local:/Users/builder/project's/out/",
             "/host/out/"
         ])

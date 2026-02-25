@@ -78,7 +78,7 @@ Rules:
 ### 4.2 Initial options for `exec`
 
 - `--no-clear-out` overrides `E2E_CLEAR_GUEST_OUT=1`.
-- `--print-command` enables debug command echo.
+- `--verbose` enables debug command echo.
 - `--env-file <path>` override dotenv path (default `.e2e.env`).
 - `--timeout-ssh <seconds>` override preflight timeout.
 
@@ -150,7 +150,7 @@ Notes:
 Command pattern:
 
 ```bash
-ssh -p "$E2E_SSH_PORT" $E2E_SSH_OPTS "$E2E_SSH_USER@$E2E_SSH_HOST" "echo ok"
+ssh -p "$E2E_SSH_PORT" -o "ConnectTimeout=$E2E_TIMEOUT_SSH" $E2E_SSH_OPTS "$E2E_SSH_USER@$E2E_SSH_HOST" "echo ok"
 ```
 
 - Enforce timeout from `E2E_TIMEOUT_SSH`.
@@ -164,7 +164,7 @@ Command pattern:
 rsync $E2E_RSYNC_OPTS \
   [--exclude-from "$E2E_RSYNC_EXCLUDE_FILE"] \
   [--exclude "..."]... \
-  -e "ssh -p $E2E_SSH_PORT $E2E_SSH_OPTS" \
+  -e "ssh -p $E2E_SSH_PORT -o ConnectTimeout=$E2E_TIMEOUT_SSH $E2E_SSH_OPTS" \
   "$E2E_HOST_ROOT/" "$E2E_SSH_USER@$E2E_SSH_HOST:$E2E_GUEST_ROOT/"
 ```
 
@@ -202,7 +202,7 @@ Command pattern:
 ```bash
 mkdir -p "$E2E_HOST_OUT"
 rsync $E2E_RSYNC_OPTS \
-  -e "ssh -p $E2E_SSH_PORT $E2E_SSH_OPTS" \
+  -e "ssh -p $E2E_SSH_PORT -o ConnectTimeout=$E2E_TIMEOUT_SSH $E2E_SSH_OPTS" \
   "$E2E_SSH_USER@$E2E_SSH_HOST:$E2E_GUEST_OUT/" "$E2E_HOST_OUT/"
 ```
 

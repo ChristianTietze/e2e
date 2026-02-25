@@ -95,7 +95,7 @@ struct CLI {
             case "--no-clear-out":
                 options.noClearOut = true
                 index += 1
-            case "--print-command":
+            case "--verbose":
                 options.printCommand = true
                 index += 1
             case "--env-file":
@@ -125,8 +125,10 @@ struct CLI {
     private func loadConfig(for options: ExecOptions) throws -> E2EConfig {
         let baseConfig: E2EConfig
         if let envFile = options.envFile {
-            let dotenv = loadDotenvFile(at: envFile)
-            baseConfig = try ConfigLoader.load(from: ProcessInfo.processInfo.environment, dotenv: dotenv)
+            baseConfig = try ConfigLoader.load(
+                from: ProcessInfo.processInfo.environment,
+                dotenvPath: envFile
+            )
         } else {
             baseConfig = try ConfigLoader.load()
         }
@@ -161,36 +163,5 @@ struct CLI {
             return NoopTraceSink()
         }
         return JSONLFileTraceSink(path: config.traceFile)
-    }
-
-    private func loadDotenvFile(at path: String) -> [String: String] {
-        guard FileManager.default.fileExists(atPath: path),
-              let content = try? String(contentsOfFile: path, encoding: .utf8)
-        else {
-            return [:]
-        }
-
-        var result: [String: String] = [:]
-        for rawLine in content.split(whereSeparator: \.isNewline) {
-            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty || trimmed.hasPrefix("#") {
-                continue
-            }
-
-            let normalizedLine = trimmed.hasPrefix("export ") ? String(trimmed.dropFirst(7)) : String(trimmed)
-            guard let separatorIndex = normalizedLine.firstIndex(of: "=") else {
-                continue
-            }
-
-            let key = String(normalizedLine[..<separatorIndex]).trimmingCharacters(in: .whitespaces)
-            let valueStart = normalizedLine.index(after: separatorIndex)
-            let value = String(normalizedLine[valueStart...]).trimmingCharacters(in: .whitespaces)
-            guard !key.isEmpty else {
-                continue
-            }
-            result[key] = value
-        }
-
-        return result
     }
 }
