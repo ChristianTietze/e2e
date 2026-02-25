@@ -5,7 +5,7 @@ This project prioritizes correctness of orchestration behavior and deterministic
 ## Stack and architecture
 
 - Language: Swift
-- Runtime process execution: `Process` wrapper in `ProcessRunner` (transition path to Subprocess remains open)
+- Runtime process execution: `swift-subprocess` (`Subprocess` module) via `ProcessRunner`
 - CLI parsing: in-project parser in `CLI` for `exec`
   - `exec` options include `--verbose`, `--env-file`, `--timeout-ssh`, and `--no-clear-out`
 - Config: `ConfigLoader` merges dotenv + env + option overrides
@@ -20,6 +20,7 @@ Core source files:
 - `Sources/e2e/ConfigLoader.swift`
 - `Sources/e2e/SSHRsync.swift`
 - `Sources/e2e/ExecCommand.swift`
+- `Sources/e2e/ProcessRunner.swift`
 - `Sources/e2e/Trace.swift`
 
 ## Development workflow
@@ -55,10 +56,10 @@ The test stack is intentionally layered:
 Important test files:
 
 - `Tests/E2ETests/CommandRenderTests.swift`
-- `Tests/E2ETests/EndToEndHarness.swift`
-- `Tests/E2ETests/EndToEndTests.swift`
+- `Tests/E2EIntegrationTests/EndToEndHarness.swift`
+- `Tests/E2EIntegrationTests/EndToEndTests.swift`
 - `Tests/E2ETests/TraceTests.swift`
-- `Tests/E2ETests/TraceGoldenTests.swift`
+- `Tests/E2EIntegrationTests/TraceGoldenTests.swift`
 
 ## JSONL trace contract
 
@@ -95,7 +96,7 @@ Behavioral expectations:
 
 ## Fixture scripts (E2E tests)
 
-`Tests/E2ETests/Fixtures/fake-bin/ssh` and `rsync`:
+`Tests/E2EIntegrationTests/Fixtures/fake-bin/ssh` and `rsync`:
 
 - log invocations to `FAKE_CALLS_FILE` JSONL
 - infer phase from argv shape
