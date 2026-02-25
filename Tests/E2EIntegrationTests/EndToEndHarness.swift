@@ -64,7 +64,9 @@ struct EndToEndHarness {
         args.append("--")
         args.append(contentsOf: guestCommand)
 
-        var env = ProcessInfo.processInfo.environment
+        var env: [Environment.Key: String] = ProcessInfo.processInfo.environment.reduce(into: [:]) { partialResult, item in
+            partialResult[Environment.Key(stringLiteral: item.key)] = item.value
+        }
         env["PATH"] = "\(fakeBin.path):\(env["PATH"] ?? "")"
         env["E2E_SSH_HOST"] = "vm.local"
         env["E2E_SSH_USER"] = "runner"
@@ -80,14 +82,11 @@ struct EndToEndHarness {
         if let failCode {
             env["FAKE_FAIL_CODE"] = String(failCode)
         }
-        let subprocessEnvironment: [Environment.Key: String] = env.reduce(into: [:]) { partialResult, item in
-            partialResult[Environment.Key(rawValue: item.key)!] = item.value
-        }
 
         let runResult = try await Subprocess.run(
             .path(FilePath(binaryURL.path)),
             arguments: Arguments(args),
-            environment: .custom(subprocessEnvironment),
+            environment: .custom(env),
             workingDirectory: FilePath(repoRoot.path),
             input: .none,
             output: .string(limit: 4 * 1024 * 1024),
