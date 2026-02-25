@@ -10,7 +10,11 @@ let package = Package(
         ),
         .testTarget(
             name: "E2ETests",
-            dependencies: ["e2e"]
+            dependencies: ["e2e"],
+            resources: [
+                .copy("Fixtures/fake-bin/ssh"),
+                .copy("Fixtures/fake-bin/rsync"),
+            ]
         ),
     ]
 )
