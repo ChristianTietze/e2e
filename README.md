@@ -86,6 +86,26 @@ HOST=$(e2e config E2E_SSH_HOST)         # capture in a variable
 e2e config --env-file .e2e.local        # use alternate env file
 ```
 
+### `e2e config set`
+
+```
+e2e config set [--env-file <path>] [KEY VALUE]
+```
+
+Updates a configuration key in the dotenv file.
+
+- With `KEY VALUE`, writes the specified value non-interactively.
+- With no arguments, prompts interactively for each key with current values as defaults. Press Enter to keep the current value.
+
+Validates types: integers for port/timeout keys, booleans for toggle keys.
+
+```bash
+e2e config set E2E_SSH_HOST vm.local          # set a single key
+e2e config set E2E_SSH_PORT 2222              # validated as integer
+e2e config set --env-file .e2e.local E2E_SSH_PORT 2222
+e2e config set                                # interactive walkthrough
+```
+
 ### `e2e exec`
 
 ```
