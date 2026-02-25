@@ -1,4 +1,11 @@
 import Foundation
+import Subprocess
+
+#if canImport(System)
+import System
+#else
+import SystemPackage
+#endif
 
 enum ProcessRunner {
     static func run(_ command: [String]) async throws -> Int32 {
@@ -8,14 +15,20 @@ enum ProcessRunner {
             ])
         }
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = command
-        process.standardOutput = FileHandle.standardOutput
-        process.standardError = FileHandle.standardError
+        let result = try await Subprocess.run(
+            .path(FilePath("/usr/bin/env")),
+            arguments: Arguments(command),
+            environment: .inherit,
+            input: .none,
+            output: .standardOutput,
+            error: .standardError
+        )
 
-        try process.run()
-        process.waitUntilExit()
-        return process.terminationStatus
+        switch result.terminationStatus {
+        case .exited(let code):
+            return Int32(code)
+        case .unhandledException(let code):
+            return Int32(code)
+        }
     }
 }

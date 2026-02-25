@@ -4,13 +4,24 @@ import PackageDescription
 
 let package = Package(
     name: "e2e",
+    platforms: [
+        .macOS(.v13),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/swiftlang/swift-subprocess.git", from: "0.2.1"),
+    ],
     targets: [
         .executableTarget(
-            name: "e2e"
+            name: "e2e",
+            dependencies: [
+                .product(name: "Subprocess", package: "swift-subprocess"),
+            ]
         ),
         .testTarget(
             name: "E2ETests",
-            dependencies: ["e2e"]
+            dependencies: [
+                "e2e",
+            ]
         ),
         .testTarget(
             name: "E2EIntegrationTests",
