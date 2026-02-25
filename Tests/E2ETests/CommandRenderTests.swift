@@ -307,4 +307,50 @@ struct ExecOrchestrationSuite {
         #expect(seen[3] == SSHRsync.guestExecArgs(config: config, guestCommand: ["run-tests"]))
         #expect(seen[4] == SSHRsync.rsyncGuestToHostArgs(config: config))
     }
+
+    @Test
+    func `printCommand true prints dollar-prefixed commands for all phases`() async throws {
+        let verboseConfig = E2EConfig(
+            sshHost: "vm.local",
+            sshUser: "builder",
+            hostRoot: "/host/project",
+            guestRoot: "/guest/project",
+            guestOut: "/guest/project/out",
+            hostOut: "/host/out",
+            printCommand: true
+        )
+
+        var statusLines: [String] = []
+        let runner: ExecCommand.Runner = { _ in 0 }
+        let writer: ExecCommand.StatusWriter = { statusLines.append($0) }
+
+        _ = try await ExecCommand.run(
+            ["echo", "ok"],
+            config: verboseConfig,
+            clearGuestOut: true,
+            runner: runner,
+            statusWriter: writer
+        )
+
+        let dollarLines = statusLines.filter { $0.hasPrefix("[e2e] $ ") }
+        #expect(dollarLines.count == 5)
+    }
+
+    @Test
+    func `printCommand false produces no dollar-prefixed lines`() async throws {
+        var statusLines: [String] = []
+        let runner: ExecCommand.Runner = { _ in 0 }
+        let writer: ExecCommand.StatusWriter = { statusLines.append($0) }
+
+        _ = try await ExecCommand.run(
+            ["echo", "ok"],
+            config: config,
+            clearGuestOut: true,
+            runner: runner,
+            statusWriter: writer
+        )
+
+        let dollarLines = statusLines.filter { $0.hasPrefix("[e2e] $ ") }
+        #expect(dollarLines.isEmpty)
+    }
 }

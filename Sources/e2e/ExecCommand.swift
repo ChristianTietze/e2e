@@ -30,6 +30,7 @@ enum ExecCommand {
             try await runRequired(
                 SSHRsync.preflightArgs(config: config),
                 phase: .preflight,
+                printCommand: config.printCommand,
                 runner: runner,
                 traceSink: traceSink,
                 statusWriter: statusWriter
@@ -38,6 +39,7 @@ enum ExecCommand {
             try await runRequired(
                 SSHRsync.rsyncHostToGuestArgs(config: config),
                 phase: .syncHostToGuest,
+                printCommand: config.printCommand,
                 runner: runner,
                 traceSink: traceSink,
                 statusWriter: statusWriter
@@ -47,6 +49,7 @@ enum ExecCommand {
                 try await runRequired(
                     SSHRsync.clearGuestOutArgs(config: config),
                     phase: .clearGuestOut,
+                    printCommand: config.printCommand,
                     runner: runner,
                     traceSink: traceSink,
                     statusWriter: statusWriter
@@ -56,6 +59,9 @@ enum ExecCommand {
             let guestExecCommand = SSHRsync.guestExecArgs(config: config, guestCommand: guestCommand)
             let guestPhaseStartedAt = Date()
             emit(.phaseStart, phase: .guestExec, traceSink: traceSink)
+            if config.printCommand {
+                statusWriter("[e2e] $ \(guestExecCommand.joined(separator: " "))")
+            }
             emit(.commandStart, phase: .guestExec, argv: guestExecCommand, traceSink: traceSink)
 
             let guestExitCode: Int32?
@@ -87,6 +93,9 @@ enum ExecCommand {
             let pullCommand = SSHRsync.rsyncGuestToHostArgs(config: config)
             let pullPhaseStartedAt = Date()
             emit(.phaseStart, phase: .pullGuestToHost, traceSink: traceSink)
+            if config.printCommand {
+                statusWriter("[e2e] $ \(pullCommand.joined(separator: " "))")
+            }
             emit(.commandStart, phase: .pullGuestToHost, argv: pullCommand, traceSink: traceSink)
             do {
                 let pullExitCode = try await runner(pullCommand)
@@ -151,12 +160,16 @@ enum ExecCommand {
     private static func runRequired(
         _ command: [String],
         phase: Phase,
+        printCommand: Bool = false,
         runner: Runner,
         traceSink: any TraceSink,
         statusWriter: StatusWriter
     ) async throws {
         let phaseStartedAt = Date()
         emit(.phaseStart, phase: phase, traceSink: traceSink)
+        if printCommand {
+            statusWriter("[e2e] $ \(command.joined(separator: " "))")
+        }
         emit(.commandStart, phase: phase, argv: command, traceSink: traceSink)
         let exitCode: Int32
         do {
