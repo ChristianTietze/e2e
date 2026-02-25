@@ -91,7 +91,7 @@ struct CLI {
                     ))
                 } catch {
                     DoctorCommand.reportConfigLoadFailure(error)
-                    return CLI.usageExitCode
+                    return 1
                 }
                 return await DoctorCommand.run(config: config)
             }

@@ -229,6 +229,32 @@ struct CLISuite {
     }
 
     @Test
+    func `doctor config load failure returns health-check failure exit code`() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("e2e-cli-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let envFile = tempDir.appendingPathComponent(".e2e.env")
+        try """
+        E2E_SSH_USER=runner
+        E2E_HOST_ROOT=/tmp/host
+        E2E_GUEST_ROOT=/guest/project
+        E2E_GUEST_OUT=/guest/project/out
+        E2E_HOST_OUT=/tmp/host/out
+        """.write(to: envFile, atomically: true, encoding: .utf8)
+
+        let exitCode = await cli.run(arguments: [
+            "e2e",
+            "doctor",
+            "--env-file",
+            envFile.path
+        ])
+
+        #expect(exitCode == 1)
+    }
+
+    @Test
     func `init command creates missing templates without overwriting existing files`() async throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("e2e-cli-init-tests-\(UUID().uuidString)", isDirectory: true)
