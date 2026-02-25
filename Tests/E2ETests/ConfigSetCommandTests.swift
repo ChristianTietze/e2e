@@ -36,6 +36,19 @@ struct ConfigSetCommandTests {
         #expect(result == "export E2E_SSH_HOST=new.host\n")
     }
 
+    @Test func `parseDotenvKeys strips quotes from values`() {
+        let content = """
+        E2E_SSH_HOST="vm.local"
+        E2E_SSH_USER='runner'
+        E2E_SSH_PORT=2222
+        """
+        let result = ConfigSetCommand.parseDotenvKeys(content: content)
+        #expect(result.count == 3)
+        #expect(result[0] == (key: "E2E_SSH_HOST", value: "vm.local"))
+        #expect(result[1] == (key: "E2E_SSH_USER", value: "runner"))
+        #expect(result[2] == (key: "E2E_SSH_PORT", value: "2222"))
+    }
+
     @Test func `validate accepts string values`() {
         #expect(ConfigSetCommand.validate(key: "E2E_SSH_HOST", value: "vm.local") == nil)
     }

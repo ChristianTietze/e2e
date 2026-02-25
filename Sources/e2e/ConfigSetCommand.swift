@@ -96,7 +96,12 @@ enum ConfigSetCommand {
             let normalizedLine = trimmed.hasPrefix("export ") ? String(trimmed.dropFirst(7)) : String(trimmed)
             guard let eqIdx = normalizedLine.firstIndex(of: "=") else { continue }
             let key = String(normalizedLine[..<eqIdx]).trimmingCharacters(in: .whitespaces)
-            let value = String(normalizedLine[normalizedLine.index(after: eqIdx)...])
+            var value = String(normalizedLine[normalizedLine.index(after: eqIdx)...])
+            if value.count >= 2,
+               let first = value.first, (first == "\"" || first == "'"),
+               value.last == first {
+                value = String(value.dropFirst().dropLast())
+            }
             if !key.isEmpty {
                 result.append((key, value))
             }
