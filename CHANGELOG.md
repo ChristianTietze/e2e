@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-02-25
+
+### Fixed
+
+- Fixed interactive `config set` prompts showing raw quotes for quoted dotenv values.
+- Improved `config set` error messages to include the target env file path.
+- Documented missing `E2E_PRINT_COMMAND` in README configuration table.
+
+### Changed
+
+- Split `ConfigSubcommand` into `setInteractive` and `setKeyValue` variants for clearer state encoding.
+- Clarified interactive walkthrough behavior and `config set` exit codes in README.
+
 ## [0.4.0] - 2026-02-25
 
 ### Added
