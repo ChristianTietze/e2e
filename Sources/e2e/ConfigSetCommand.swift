@@ -122,15 +122,15 @@ enum ConfigSetCommand {
     ) -> Int32 {
         if let key {
             guard keyTypes.contains(where: { $0.key == key }) else {
-                promptWriter("error: unknown key '\(key)'\n")
+                promptWriter("error: unknown key '\(key)' (target: \(envFile))\n")
                 return 2
             }
             guard let value else {
-                promptWriter("error: missing value for '\(key)'\n")
+                promptWriter("error: missing value for '\(key)' (target: \(envFile))\n")
                 return 2
             }
             if let error = validate(key: key, value: value) {
-                promptWriter("error: \(error)\n")
+                promptWriter("error: \(error) (target: \(envFile))\n")
                 return 1
             }
             let content = fileReader(envFile) ?? ""

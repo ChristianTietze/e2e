@@ -95,7 +95,7 @@ e2e config set [--env-file <path>] [KEY VALUE]
 Updates a configuration key in the dotenv file.
 
 - With `KEY VALUE`, writes the specified value non-interactively.
-- With no arguments, prompts interactively for each key with current values as defaults. Press Enter to keep the current value.
+- With no arguments, walks through every configuration key in order, showing the current value as the default. Press Enter to keep it, or type a new value. Only keys whose values change are written back to the file.
 
 Validates types: integers for port/timeout keys, booleans for toggle keys.
 
@@ -175,7 +175,7 @@ e2e provision --script setup/bootstrap.sh
 | `1`  | runtime or config error |
 | `2`  | usage / argument error  |
 
-For `exec`, the guest command's exit code is forwarded directly.
+For `exec`, the guest command's exit code is forwarded directly. For `config set`, exit code `2` indicates an unknown key and exit code `1` indicates an invalid value or a write failure.
 
 ## Configuration
 
