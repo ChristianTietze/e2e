@@ -353,6 +353,60 @@ struct CLISuite {
     }
 
     @Test
+    func `parses --dry-run flag`() throws {
+        let invocation = try cli.parseExecInvocation(arguments: ["--dry-run", "--", "echo", "ok"])
+
+        #expect(invocation.options.dryRun == true)
+        #expect(invocation.guestCommand == ["echo", "ok"])
+    }
+
+    @Test
+    func `parses -n as dry-run alias`() throws {
+        let invocation = try cli.parseExecInvocation(arguments: ["-n", "--", "echo", "ok"])
+
+        #expect(invocation.options.dryRun == true)
+    }
+
+    @Test
+    func `dryRun prints all phase commands`() {
+        let config = E2EConfig(
+            sshHost: "vm.local",
+            sshUser: "builder",
+            hostRoot: "/host/project",
+            guestRoot: "/guest/project",
+            guestOut: "/guest/project/out",
+            hostOut: "/host/out"
+        )
+        var lines: [String] = []
+        CLI.dryRun(guestCommand: ["echo", "ok"], config: config, writer: { lines.append($0) })
+
+        #expect(lines.count == 5)
+        #expect(lines[0].hasPrefix("[preflight]"))
+        #expect(lines[1].hasPrefix("[sync host->guest]"))
+        #expect(lines[2].hasPrefix("[clear guest out]"))
+        #expect(lines[3].hasPrefix("[guest exec]"))
+        #expect(lines[4].hasPrefix("[pull artifacts]"))
+    }
+
+    @Test
+    func `dryRun skips clear when clearGuestOut is false`() {
+        let config = E2EConfig(
+            sshHost: "vm.local",
+            sshUser: "builder",
+            hostRoot: "/host/project",
+            guestRoot: "/guest/project",
+            guestOut: "/guest/project/out",
+            hostOut: "/host/out",
+            clearGuestOut: false
+        )
+        var lines: [String] = []
+        CLI.dryRun(guestCommand: ["echo", "ok"], config: config, writer: { lines.append($0) })
+
+        #expect(lines.count == 4)
+        #expect(!lines.contains(where: { $0.hasPrefix("[clear guest out]") }))
+    }
+
+    @Test
     func `exec short flags parse correctly`() throws {
         let invocation = try cli.parseExecInvocation(arguments: [
             "-v", "-e", ".custom.env", "-t", "12", "--", "swift", "test"

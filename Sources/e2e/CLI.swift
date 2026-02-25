@@ -17,6 +17,7 @@ struct CLI {
     struct ExecOptions: Equatable {
         var noClearOut: Bool = false
         var printCommand: Bool = false
+        var dryRun: Bool = false
         var envFile: String?
         var timeoutSSH: Int?
     }
@@ -92,6 +93,7 @@ struct CLI {
 
         options:
           -v, --verbose, --print-command  print each shell command before running
+          -n, --dry-run                   print commands without executing
           --no-clear-out                  skip clearing guest output directory
           -e, --env-file <path>           dotenv file (default: .e2e.env)
           -t, --timeout-ssh <seconds>     SSH timeout (default: 5)
@@ -141,6 +143,10 @@ struct CLI {
                 return 0
             case let .exec(invocation):
                 let config = try loadConfig(for: invocation.options)
+                if invocation.options.dryRun {
+                    Self.dryRun(guestCommand: invocation.guestCommand, config: config)
+                    return 0
+                }
                 let traceSink = makeTraceSink(config: config)
                 return try await ExecCommand.run(
                     invocation.guestCommand,
@@ -299,6 +305,9 @@ struct CLI {
                 index += 1
             case "--verbose", "-v", "-p", "--print-command":
                 options.printCommand = true
+                index += 1
+            case "--dry-run", "-n":
+                options.dryRun = true
                 index += 1
             case "--env-file", "-e":
                 guard index + 1 < arguments.count else {
@@ -500,6 +509,20 @@ struct CLI {
             printCommand: options.printCommand ? true : baseConfig.printCommand,
             traceFile: baseConfig.traceFile
         )
+    }
+
+    static func dryRun(
+        guestCommand: [String],
+        config: E2EConfig,
+        writer: (String) -> Void = { fputs($0 + "\n", stderr) }
+    ) {
+        writer("[preflight] \(SSHRsync.preflightArgs(config: config).joined(separator: " "))")
+        writer("[sync host->guest] \(SSHRsync.rsyncHostToGuestArgs(config: config).joined(separator: " "))")
+        if config.clearGuestOut {
+            writer("[clear guest out] \(SSHRsync.clearGuestOutArgs(config: config).joined(separator: " "))")
+        }
+        writer("[guest exec] \(SSHRsync.guestExecArgs(config: config, guestCommand: guestCommand).joined(separator: " "))")
+        writer("[pull artifacts] \(SSHRsync.rsyncGuestToHostArgs(config: config).joined(separator: " "))")
     }
 
     private func makeTraceSink(config: E2EConfig) -> any TraceSink {
