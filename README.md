@@ -207,6 +207,7 @@ For `exec`, the guest command's exit code is forwarded directly.
 | `E2E_RSYNC_EXCLUDE_FILE` | `e2e/excludes.rsync` if present                        | path for `--exclude-from`                |
 | `E2E_CLEAR_GUEST_OUT`    | `1`                                                    | clear guest output before exec (`0`/`1`) |
 | `E2E_TIMEOUT_SSH`        | `5`                                                    | SSH timeout in seconds                   |
+| `E2E_PRINT_COMMAND`      | `0`                                                    | print SSH commands being executed (`0`/`1`) |
 | `E2E_TRACE_FILE`         | —                                                      | path to JSONL trace file                 |
 
 ## JSONL tracing
