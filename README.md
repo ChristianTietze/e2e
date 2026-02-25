@@ -114,6 +114,11 @@ swift build
 swift test --package-path .
 ```
 
+## Releases
+
+- See [`CHANGELOG.md`](CHANGELOG.md) for release notes.
+- Current tags: `0.1.0`, `0.2.0`, `0.3.0`
+
 ## Status
 
-This repo currently focuses on the `exec` primitive and its testability stack (unit + fake-command E2E + golden trace tests).
+This repo includes the core `exec` orchestration flow plus `init`, `provision`, and `doctor`, with layered test coverage (unit + fake-command E2E + golden trace tests).
