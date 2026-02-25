@@ -1,39 +1,41 @@
-#!/bin/sh
-set -eu
-
-source=""
-dest=""
-for arg in "$@"; do
-  source="$dest"
-  dest="$arg"
-done
-
-phase="unknown"
-case "$source|$dest" in
-  *:*\|*:*)
-    phase="unknown"
-    ;;
-  *:*\|*)
-    phase="pull"
-    ;;
-  *\|*:*)
-    phase="sync"
-    ;;
-esac
-
-/usr/bin/python3 - "$phase" "$FAKE_CALLS_FILE" "$@" <<'PY'
+#!/usr/bin/env python3
 import json
+import os
 import sys
 
-phase = sys.argv[1]
-path = sys.argv[2]
-argv = sys.argv[3:]
-with open(path, "a", encoding="utf-8") as f:
-    f.write(json.dumps({"tool": "rsync", "phase": phase, "argv": argv}) + "\n")
-PY
 
-if [ "${FAKE_FAIL_PHASE:-}" = "$phase" ]; then
-  exit "${FAKE_FAIL_CODE:-1}"
-fi
+def infer_phase(argv: list[str]) -> str:
+    if len(argv) < 2:
+        return "unknown"
 
-exit 0
+    source = argv[-2]
+    dest = argv[-1]
+    source_remote = ":" in source
+    dest_remote = ":" in dest
+
+    if source_remote and dest_remote:
+        return "unknown"
+    if source_remote and not dest_remote:
+        return "pull"
+    if not source_remote and dest_remote:
+        return "sync"
+    return "unknown"
+
+
+def main() -> int:
+    argv = sys.argv[1:]
+    phase = infer_phase(argv)
+
+    calls_file = os.environ.get("FAKE_CALLS_FILE")
+    if calls_file:
+        with open(calls_file, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"tool": "rsync", "phase": phase, "argv": argv}) + "\n")
+
+    if os.environ.get("FAKE_FAIL_PHASE", "") == phase:
+        return int(os.environ.get("FAKE_FAIL_CODE", "1"))
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

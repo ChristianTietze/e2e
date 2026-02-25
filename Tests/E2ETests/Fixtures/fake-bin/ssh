@@ -1,37 +1,34 @@
-#!/bin/sh
-set -eu
-
-phase="unknown"
-last_arg=""
-for arg in "$@"; do
-  last_arg="$arg"
-done
-
-case "$last_arg" in
-  "echo ok")
-    phase="preflight"
-    ;;
-  "rm -rf "*" && mkdir -p "*)
-    phase="clear"
-    ;;
-  "cd "*" && "*)
-    phase="exec"
-    ;;
-esac
-
-/usr/bin/python3 - "$phase" "$FAKE_CALLS_FILE" "$@" <<'PY'
+#!/usr/bin/env python3
 import json
+import os
 import sys
 
-phase = sys.argv[1]
-path = sys.argv[2]
-argv = sys.argv[3:]
-with open(path, "a", encoding="utf-8") as f:
-    f.write(json.dumps({"tool": "ssh", "phase": phase, "argv": argv}) + "\n")
-PY
 
-if [ "${FAKE_FAIL_PHASE:-}" = "$phase" ]; then
-  exit "${FAKE_FAIL_CODE:-1}"
-fi
+def infer_phase(argv: list[str]) -> str:
+    last_arg = argv[-1] if argv else ""
+    if last_arg == "echo ok":
+        return "preflight"
+    if last_arg.startswith("rm -rf ") and " && mkdir -p " in last_arg:
+        return "clear"
+    if last_arg.startswith("cd ") and " && " in last_arg:
+        return "exec"
+    return "unknown"
 
-exit 0
+
+def main() -> int:
+    argv = sys.argv[1:]
+    phase = infer_phase(argv)
+
+    calls_file = os.environ.get("FAKE_CALLS_FILE")
+    if calls_file:
+        with open(calls_file, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"tool": "ssh", "phase": phase, "argv": argv}) + "\n")
+
+    if os.environ.get("FAKE_FAIL_PHASE", "") == phase:
+        return int(os.environ.get("FAKE_FAIL_CODE", "1"))
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
