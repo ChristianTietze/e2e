@@ -136,20 +136,21 @@ struct CLI {
                 switch invocation.subcommand {
                 case let .read(keyName):
                     let config: E2EConfig
+                    let sources: ConfigSources
                     do {
                         if let envFile = invocation.options.envFile {
-                            config = try ConfigLoader.load(
+                            (config, sources) = try ConfigLoader.loadWithSources(
                                 from: ProcessInfo.processInfo.environment,
                                 dotenvPath: envFile
                             )
                         } else {
-                            config = try ConfigLoader.load()
+                            (config, sources) = try ConfigLoader.loadWithSources()
                         }
                     } catch {
                         DoctorCommand.reportConfigLoadFailure(error)
                         return 1
                     }
-                    if let exitCode = ConfigCommand.run(config: config, keyName: keyName) {
+                    if let exitCode = ConfigCommand.run(config: config, keyName: keyName, sources: sources) {
                         return exitCode
                     }
                     throw UsageError(message: "unknown config key '\(keyName!)'")

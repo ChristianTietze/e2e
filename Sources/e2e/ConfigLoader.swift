@@ -6,6 +6,12 @@ enum ConfigLoaderError: Error, Equatable {
     case invalidBoolean(key: String, value: String)
 }
 
+struct ConfigSources {
+    let dotenv: [String: String]
+    let environment: [String: String]
+    let dotenvPath: String
+}
+
 enum ConfigLoader {
     static func load(dotenvPath: String = ".e2e.env") throws -> E2EConfig {
         let dotenvValues = loadDotenvFile(at: dotenvPath)
@@ -15,6 +21,21 @@ enum ConfigLoader {
     static func load(from env: [String: String], dotenvPath: String) throws -> E2EConfig {
         let dotenvValues = loadDotenvFile(at: dotenvPath)
         return try load(from: env, dotenv: dotenvValues)
+    }
+
+    static func loadWithSources(dotenvPath: String = ".e2e.env") throws -> (E2EConfig, ConfigSources) {
+        let env = ProcessInfo.processInfo.environment
+        let dotenvValues = loadDotenvFile(at: dotenvPath)
+        let config = try load(from: env, dotenv: dotenvValues)
+        let sources = ConfigSources(dotenv: dotenvValues, environment: env, dotenvPath: dotenvPath)
+        return (config, sources)
+    }
+
+    static func loadWithSources(from env: [String: String], dotenvPath: String) throws -> (E2EConfig, ConfigSources) {
+        let dotenvValues = loadDotenvFile(at: dotenvPath)
+        let config = try load(from: env, dotenv: dotenvValues)
+        let sources = ConfigSources(dotenv: dotenvValues, environment: env, dotenvPath: dotenvPath)
+        return (config, sources)
     }
 
     static func load(from env: [String: String]) throws -> E2EConfig {

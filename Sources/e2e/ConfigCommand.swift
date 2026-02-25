@@ -17,18 +17,43 @@ enum ConfigCommand {
         ("E2E_TRACE_FILE", { $0.traceFile }),
     ]
 
-    static func run(config: E2EConfig, keyName: String?, writer: (String) -> Void = { print($0) }) -> Int32? {
+    static func run(
+        config: E2EConfig,
+        keyName: String?,
+        sources: ConfigSources? = nil,
+        writer: (String) -> Void = { print($0) }
+    ) -> Int32? {
         if let keyName {
             guard let field = fields.first(where: { $0.key == keyName }) else {
                 return nil
             }
-            writer(field.value(config))
+            let value = field.value(config)
+            if let sources {
+                writer("\(value) \(sourceAnnotation(key: field.key, sources: sources))")
+            } else {
+                writer(value)
+            }
             return 0
         }
 
         for field in fields {
-            writer("\(field.key)=\(field.value(config))")
+            let value = field.value(config)
+            if let sources {
+                writer("\(field.key)=\(value) \(sourceAnnotation(key: field.key, sources: sources))")
+            } else {
+                writer("\(field.key)=\(value)")
+            }
         }
         return 0
+    }
+
+    private static func sourceAnnotation(key: String, sources: ConfigSources) -> String {
+        if sources.environment[key] != nil {
+            return "(from environment)"
+        }
+        if sources.dotenv[key] != nil {
+            return "(from \(sources.dotenvPath))"
+        }
+        return "(default)"
     }
 }

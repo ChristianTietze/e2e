@@ -57,4 +57,54 @@ struct ConfigCommandSuite {
 
         #expect(exitCode == nil)
     }
+
+    @Test func `annotates values with source from dotenv`() {
+        let sources = ConfigSources(
+            dotenv: ["E2E_SSH_HOST": "vm.local", "E2E_SSH_USER": "runner"],
+            environment: [:],
+            dotenvPath: ".e2e.env"
+        )
+        var lines: [String] = []
+        _ = ConfigCommand.run(config: config, keyName: "E2E_SSH_HOST", sources: sources, writer: { lines.append($0) })
+
+        #expect(lines == ["vm.local (from .e2e.env)"])
+    }
+
+    @Test func `annotates values with source from environment`() {
+        let sources = ConfigSources(
+            dotenv: ["E2E_SSH_HOST": "dotenv.local"],
+            environment: ["E2E_SSH_HOST": "env.local"],
+            dotenvPath: ".e2e.env"
+        )
+        var lines: [String] = []
+        _ = ConfigCommand.run(config: config, keyName: "E2E_SSH_HOST", sources: sources, writer: { lines.append($0) })
+
+        #expect(lines == ["vm.local (from environment)"])
+    }
+
+    @Test func `annotates default values`() {
+        let sources = ConfigSources(
+            dotenv: [:],
+            environment: [:],
+            dotenvPath: ".e2e.env"
+        )
+        var lines: [String] = []
+        _ = ConfigCommand.run(config: config, keyName: "E2E_TIMEOUT_SSH", sources: sources, writer: { lines.append($0) })
+
+        #expect(lines == ["10 (default)"])
+    }
+
+    @Test func `all-keys output includes source annotations`() {
+        let sources = ConfigSources(
+            dotenv: ["E2E_SSH_HOST": "vm.local"],
+            environment: ["E2E_SSH_USER": "runner"],
+            dotenvPath: ".e2e.env"
+        )
+        var lines: [String] = []
+        _ = ConfigCommand.run(config: config, keyName: nil, sources: sources, writer: { lines.append($0) })
+
+        #expect(lines[0] == "E2E_SSH_HOST=vm.local (from .e2e.env)")
+        #expect(lines[1] == "E2E_SSH_USER=runner (from environment)")
+        #expect(lines[2] == "E2E_SSH_PORT=2222 (default)")
+    }
 }
