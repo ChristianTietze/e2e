@@ -261,7 +261,7 @@ struct CLISuite {
 
         switch parsed {
         case let .config(invocation):
-            #expect(invocation.subcommand == .set(key: "E2E_SSH_HOST", value: "new.host"))
+            #expect(invocation.subcommand == .setKeyValue(key: "E2E_SSH_HOST", value: "new.host"))
         default:
             Issue.record("expected .config")
         }
@@ -273,7 +273,7 @@ struct CLISuite {
 
         switch parsed {
         case let .config(invocation):
-            #expect(invocation.subcommand == .set(key: nil, value: nil))
+            #expect(invocation.subcommand == .setInteractive)
         default:
             Issue.record("expected .config")
         }
@@ -287,7 +287,7 @@ struct CLISuite {
 
         switch parsed {
         case let .config(invocation):
-            #expect(invocation.subcommand == .set(key: "E2E_SSH_HOST", value: "new.host"))
+            #expect(invocation.subcommand == .setKeyValue(key: "E2E_SSH_HOST", value: "new.host"))
             #expect(invocation.options.envFile == ".custom.env")
         default:
             Issue.record("expected .config")

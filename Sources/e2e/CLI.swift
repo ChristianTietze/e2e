@@ -50,7 +50,8 @@ struct CLI {
 
     enum ConfigSubcommand: Equatable {
         case read(keyName: String?)
-        case set(key: String?, value: String?)
+        case setInteractive
+        case setKeyValue(key: String, value: String)
     }
 
     struct ConfigInvocation {
@@ -152,7 +153,10 @@ struct CLI {
                         return exitCode
                     }
                     throw UsageError(message: "unknown config key '\(keyName!)'")
-                case let .set(key, value):
+                case .setInteractive:
+                    let envFile = invocation.options.envFile ?? ".e2e.env"
+                    return ConfigSetCommand.run(key: nil, value: nil, envFile: envFile)
+                case let .setKeyValue(key, value):
                     let envFile = invocation.options.envFile ?? ".e2e.env"
                     return ConfigSetCommand.run(key: key, value: value, envFile: envFile)
                 }
@@ -388,7 +392,10 @@ struct CLI {
         if key != nil && value == nil {
             throw UsageError(message: "config set requires both KEY and VALUE")
         }
-        return ConfigInvocation(options: options, subcommand: .set(key: key, value: value))
+        if let key, let value {
+            return ConfigInvocation(options: options, subcommand: .setKeyValue(key: key, value: value))
+        }
+        return ConfigInvocation(options: options, subcommand: .setInteractive)
     }
 
     private func loadConfig(for options: ExecOptions) throws -> E2EConfig {
