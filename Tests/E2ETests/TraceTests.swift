@@ -60,6 +60,8 @@ struct TraceSuite {
             .phaseStart, .commandStart, .commandExit, .phaseEnd,
             .processExit
         ])
+        #expect(sink.events.filter { $0.kind == .phaseEnd }.allSatisfy { ($0.durationMs ?? -1) >= 0 })
+        #expect((sink.events.last?.durationMs ?? -1) >= 0)
         #expect(sink.events.last?.kind == .processExit)
         #expect(sink.events.last?.exitCode == 0)
     }

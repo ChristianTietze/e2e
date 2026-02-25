@@ -82,6 +82,7 @@ Each line is a JSON object with this shape:
 - `phase`: optional phase name (`preflight`, `sync_host_to_guest`, `clear_guest_out`, `guest_exec`, `pull_guest_to_host`)
 - `argv`: optional command argv array
 - `exitCode`: optional integer
+- `durationMs`: optional integer duration in milliseconds (present for `phase_end` and `process_exit`)
 - `timestamp`: ISO-8601 timestamp
 - `note`: optional string
 

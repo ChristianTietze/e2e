@@ -14,6 +14,7 @@ struct TraceEvent: Codable, Equatable {
     let phase: String?
     let argv: [String]?
     let exitCode: Int32?
+    let durationMs: Int64?
     let timestamp: Date
     let note: String?
 
@@ -22,6 +23,7 @@ struct TraceEvent: Codable, Equatable {
         phase: String? = nil,
         argv: [String]? = nil,
         exitCode: Int32? = nil,
+        durationMs: Int64? = nil,
         timestamp: Date = Date(),
         note: String? = nil
     ) {
@@ -29,6 +31,7 @@ struct TraceEvent: Codable, Equatable {
         self.phase = phase
         self.argv = argv
         self.exitCode = exitCode
+        self.durationMs = durationMs
         self.timestamp = timestamp
         self.note = note
     }

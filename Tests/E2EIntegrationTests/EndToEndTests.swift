@@ -10,6 +10,7 @@ struct EndToEndTests {
 
         #expect(result.exitCode == 0)
         #expect(result.fakeCalls.map(\.phase) == ["preflight", "sync", "clear", "exec", "pull"])
+        #expect(result.stderr.contains("[e2e] total runtime"))
     }
 
     @Test
