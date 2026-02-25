@@ -309,6 +309,50 @@ struct CLISuite {
     }
 
     @Test
+    func `exec --help returns subcommand help`() throws {
+        let parsed = try cli.parse(arguments: ["e2e", "exec", "--help", "--", "echo"])
+        switch parsed {
+        case let .subcommandHelp(text):
+            #expect(text.contains("e2e exec"))
+        default:
+            Issue.record("expected .subcommandHelp")
+        }
+    }
+
+    @Test
+    func `doctor --help returns subcommand help`() throws {
+        let parsed = try cli.parse(arguments: ["e2e", "doctor", "--help"])
+        switch parsed {
+        case let .subcommandHelp(text):
+            #expect(text.contains("e2e doctor"))
+        default:
+            Issue.record("expected .subcommandHelp")
+        }
+    }
+
+    @Test
+    func `config --help returns subcommand help`() throws {
+        let parsed = try cli.parse(arguments: ["e2e", "config", "--help"])
+        switch parsed {
+        case let .subcommandHelp(text):
+            #expect(text.contains("e2e config"))
+        default:
+            Issue.record("expected .subcommandHelp")
+        }
+    }
+
+    @Test
+    func `provision --help returns subcommand help`() throws {
+        let parsed = try cli.parse(arguments: ["e2e", "provision", "--help"])
+        switch parsed {
+        case let .subcommandHelp(text):
+            #expect(text.contains("e2e provision"))
+        default:
+            Issue.record("expected .subcommandHelp")
+        }
+    }
+
+    @Test
     func `applies exec overrides without dropping unrelated config fields`() {
         let baseConfig = E2EConfig(
             sshHost: "vm.local",

@@ -6,6 +6,7 @@ struct CLI {
 
     enum ParsedCommand {
         case help
+        case subcommandHelp(String)
         case exec(ExecInvocation)
         case initCommand
         case provision(ProvisionInvocation)
@@ -84,12 +85,59 @@ struct CLI {
         Run `e2e <command> --help` for command-specific usage.
         """
 
+    static let execUsage = """
+        usage: e2e exec [options] -- <cmd...>
+
+        Sync local tree to guest, run <cmd> on guest, pull artifacts back.
+
+        options:
+          --verbose, --print-command   print each shell command before running
+          --no-clear-out               skip clearing guest output directory
+          --env-file <path>            dotenv file (default: .e2e.env)
+          --timeout-ssh <seconds>      SSH timeout (default: 5)
+        """
+
+    static let doctorUsage = """
+        usage: e2e doctor [options]
+
+        Verify host tools, guest connectivity, and remote environment.
+
+        options:
+          --env-file <path>            dotenv file (default: .e2e.env)
+          --timeout-ssh <seconds>      SSH timeout (default: 5)
+        """
+
+    static let configUsage = """
+        usage: e2e config [options] [<key>]
+               e2e config set [options] [KEY VALUE]
+
+        Print resolved configuration (all keys or a single key).
+        With 'set', update the dotenv file interactively or by key/value.
+
+        options:
+          --env-file <path>            dotenv file (default: .e2e.env)
+        """
+
+    static let provisionUsage = """
+        usage: e2e provision [options] --script <path>
+
+        Sync tree and run a setup script on the guest.
+
+        options:
+          --script <path>              path to provision script (required)
+          --env-file <path>            dotenv file (default: .e2e.env)
+          --timeout-ssh <seconds>      SSH timeout (default: 5)
+        """
+
     func run(arguments: [String] = CommandLine.arguments) async -> Int32 {
         do {
             let command = try parse(arguments: arguments)
             switch command {
             case .help:
                 fputs(Self.usageBanner + "\n", stderr)
+                return 0
+            case let .subcommandHelp(text):
+                fputs(text + "\n", stderr)
                 return 0
             case let .exec(invocation):
                 let config = try loadConfig(for: invocation.options)
@@ -188,7 +236,12 @@ struct CLI {
         case "--help", "-h", "help":
             return .help
         case "exec":
-            let invocation = try parseExecInvocation(arguments: Array(userArguments.dropFirst()))
+            let rest = Array(userArguments.dropFirst())
+            let beforeSeparator = rest.firstIndex(of: "--").map { Array(rest[..<$0]) } ?? rest
+            if beforeSeparator.contains("--help") || beforeSeparator.contains("-h") {
+                return .subcommandHelp(Self.execUsage)
+            }
+            let invocation = try parseExecInvocation(arguments: rest)
             return .exec(invocation)
         case "init":
             guard userArguments.count == 1 else {
@@ -196,13 +249,25 @@ struct CLI {
             }
             return .initCommand
         case "provision":
-            let invocation = try parseProvisionInvocation(arguments: Array(userArguments.dropFirst()))
+            let rest = Array(userArguments.dropFirst())
+            if rest.contains("--help") || rest.contains("-h") {
+                return .subcommandHelp(Self.provisionUsage)
+            }
+            let invocation = try parseProvisionInvocation(arguments: rest)
             return .provision(invocation)
         case "doctor":
-            let invocation = try parseDoctorInvocation(arguments: Array(userArguments.dropFirst()))
+            let rest = Array(userArguments.dropFirst())
+            if rest.contains("--help") || rest.contains("-h") {
+                return .subcommandHelp(Self.doctorUsage)
+            }
+            let invocation = try parseDoctorInvocation(arguments: rest)
             return .doctor(invocation)
         case "config":
-            let invocation = try parseConfigInvocation(arguments: Array(userArguments.dropFirst()))
+            let rest = Array(userArguments.dropFirst())
+            if rest.contains("--help") || rest.contains("-h") {
+                return .subcommandHelp(Self.configUsage)
+            }
+            let invocation = try parseConfigInvocation(arguments: rest)
             return .config(invocation)
         default:
             throw UsageError(message: "unknown command '\(command)'")
