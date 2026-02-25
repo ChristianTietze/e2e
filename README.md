@@ -1,5 +1,7 @@
 # e2e
 
+> "Automation Running"? Not on my machine!
+
 `e2e` runs your existing test/build commands inside a macOS VM over SSH + rsync, so UI automation stays isolated from your host desktop.
 
 ## Why use this
@@ -9,16 +11,97 @@
 - Get deterministic orchestration: sync -> run -> pull artifacts.
 - Capture machine-readable JSONL traces for debugging and regression tests.
 
-## Current scope
+## Quick start
 
-Implemented command:
+```bash
+e2e init                        # scaffold .e2e.env and e2e/excludes.rsync
+nano .e2e.env                   # fill in SSH host, paths, etc.
+e2e doctor                      # verify host, guest, and connectivity
+e2e exec -- make smoke          # sync, run, pull artifacts
+```
 
-- `e2e exec [options] -- <command...>`
-- `e2e init`
-- `e2e provision --script <path> [--env-file <path>] [--timeout-ssh <seconds>]`
-- `e2e doctor [--env-file <path>] [--timeout-ssh <seconds>]`
+## Commands
 
-Examples:
+### `e2e init`
+
+```
+e2e init
+```
+
+Creates starter config files without overwriting existing ones:
+
+- `.e2e.env` — template with all required and optional variables.
+- `e2e/excludes.rsync` — default rsync exclude patterns (`.git/`, `.build/`, `.e2e.env`, etc.).
+
+Idempotent: existing files are preserved.
+
+### `e2e doctor`
+
+```
+e2e doctor [--env-file <path>] [--timeout-ssh <seconds>]
+```
+
+Runs a checklist that validates your setup end-to-end:
+
+| # | Check                    | What it does                                             |
+|---|--------------------------|----------------------------------------------------------|
+| 1 | config loaded            | parses config and checks required keys                   |
+| 2 | host tools present       | looks for `ssh`, `rsync`, `xcodebuild` on PATH           |
+| 3 | host rsync `--mkpath`    | runs `rsync --mkpath --version` to verify support        |
+| 4 | SSH connectivity         | `ssh <opts> user@host "echo ok"`                         |
+| 5 | guest tools reachable    | checks `rsync`, `xcodebuild`, `mise` over SSH            |
+| 6 | host xcodebuild readable | runs `xcodebuild -version` locally                       |
+| 7 | host/guest Xcode parity  | compares `xcodebuild -version` output; fails on mismatch |
+
+Output uses `[x]` / `[ ]` prefixes with hints on failure:
+
+```
+[x] config loaded
+[x] host tool present: ssh
+[x] host tool present: rsync
+[ ] host tool present: xcodebuild
+    hint: install xcodebuild and ensure it is on PATH before running e2e doctor
+```
+
+Exits `0` when all checks pass, `1` if any check fails.
+
+### `e2e exec`
+
+```
+e2e exec [options] -- <command...>
+```
+
+The main command. Syncs your project to the guest, runs a command there, and pulls artifacts back.
+
+**Options:**
+
+| Flag                      | Default    | Description                                    |
+|---------------------------|------------|------------------------------------------------|
+| `--no-clear-out`          | clears     | skip clearing `E2E_GUEST_OUT` before execution |
+| `--verbose`               | off        | print the SSH command being executed           |
+| `--env-file <path>`       | `.e2e.env` | path to dotenv config file                     |
+| `--timeout-ssh <seconds>` | `5`        | SSH connection timeout                         |
+
+**Pipeline phases:**
+
+1. **Preflight** — SSH connectivity check (`ssh … "echo ok"`).
+2. **Sync host → guest** — `rsync` the project from `E2E_HOST_ROOT` to `E2E_GUEST_ROOT`.
+3. **Clear guest output** — `rm -rf` + `mkdir -p` on `E2E_GUEST_OUT` (unless `--no-clear-out`).
+4. **Guest exec** — runs your command via `ssh … "cd <guest_root> && <command>"`.
+5. **Pull guest → host** — `rsync` artifacts from `E2E_GUEST_OUT` to `E2E_HOST_OUT`.
+
+Pull always runs even if the guest command fails, so you still get test artifacts. If the guest command succeeded but pull fails, the pull exit code is returned. If the guest command failed, its exit code is returned regardless of pull outcome.
+
+Status lines go to stderr:
+
+```
+[e2e] preflight completed in 0.42s
+[e2e] sync host->guest completed in 2.34s
+[e2e] guest_exec failed in 18.91s
+[e2e] pull guest->host completed in 0.87s
+```
+
+**Examples:**
 
 ```bash
 e2e exec -- make smoke
@@ -26,59 +109,64 @@ e2e exec --no-clear-out --verbose -- make xctest
 e2e exec --env-file .e2e.local --timeout-ssh 10 -- make smoke
 ```
 
-## How it works
+### `e2e provision`
 
-`e2e exec` runs this pipeline:
+```
+e2e provision --script <path> [--env-file <path>] [--timeout-ssh <seconds>]
+```
 
-1. SSH preflight
-2. rsync host -> guest
-3. optional guest output clear
-4. guest command execution
-5. rsync guest -> host artifact pull
+Runs a provisioning script on the guest. The script must be inside `E2E_HOST_ROOT` so it gets synced over before execution.
 
-Exit code behavior:
+Under the hood this is `e2e exec` with:
 
-- Success: `0`
-- Usage errors: `2`
-- Phase failures return the phase exit code (for example pull failure code)
-- Guest command failures return guest command exit code
+- the command set to `bash <relative-script-path>`
+- guest output clearing disabled
 
-`e2e doctor` validates:
+```bash
+e2e provision --script setup/bootstrap.sh
+```
 
-1. config loads and required keys parse
-2. host tools exist (`ssh`, `rsync`, `xcodebuild`)
-3. host `rsync` supports `--mkpath`
-4. SSH connectivity to the configured guest
-5. guest tools reachable over SSH (`rsync`, `xcodebuild`, `mise`)
-6. host and guest `xcodebuild -version` outputs match exactly
+## Exit codes
+
+| Code | Meaning                 |
+|------|-------------------------|
+| `0`  | success                 |
+| `1`  | runtime or config error |
+| `2`  | usage / argument error  |
+
+For `exec`, the guest command's exit code is forwarded directly.
 
 ## Configuration
 
-Load order:
+**Load order (highest priority first):**
 
 1. CLI flags
 2. Process environment
-3. `.e2e.env`
+3. `.e2e.env` (or `--env-file` path)
 
-Required keys:
+**Required keys:**
 
-- `E2E_SSH_HOST`
-- `E2E_SSH_USER`
-- `E2E_HOST_ROOT`
-- `E2E_GUEST_ROOT`
-- `E2E_GUEST_OUT`
-- `E2E_HOST_OUT`
+| Key              | Description                            |
+|------------------|----------------------------------------|
+| `E2E_SSH_HOST`   | hostname or IP of guest VM             |
+| `E2E_SSH_USER`   | SSH username                           |
+| `E2E_HOST_ROOT`  | local project directory to sync        |
+| `E2E_GUEST_ROOT` | guest-side project directory           |
+| `E2E_GUEST_OUT`  | guest-side output/artifact directory   |
+| `E2E_HOST_OUT`   | local directory to pull artifacts into |
 
-Useful optional keys:
+**Optional keys:**
 
-- `E2E_SSH_PORT` (default `22`)
-- `E2E_SSH_OPTS` (default `-o BatchMode=yes -o StrictHostKeyChecking=accept-new`)
-- `E2E_RSYNC_OPTS` (default `-az --delete --mkpath`)
-- `E2E_RSYNC_EXCLUDES` (comma-separated inline excludes)
-- `E2E_RSYNC_EXCLUDE_FILE` (path for `--exclude-from`; defaults to `e2e/excludes.rsync` if present)
-- `E2E_CLEAR_GUEST_OUT` (default `1`)
-- `E2E_TIMEOUT_SSH` (default `5`)
-- `E2E_TRACE_FILE` (path to JSONL trace file)
+| Key                      | Default                                                | Description                              |
+|--------------------------|--------------------------------------------------------|------------------------------------------|
+| `E2E_SSH_PORT`           | `22`                                                   | SSH port                                 |
+| `E2E_SSH_OPTS`           | `-o BatchMode=yes -o StrictHostKeyChecking=accept-new` | extra SSH flags                          |
+| `E2E_RSYNC_OPTS`         | `-az --delete --mkpath`                                | rsync flags                              |
+| `E2E_RSYNC_EXCLUDES`     | —                                                      | comma-separated exclude patterns         |
+| `E2E_RSYNC_EXCLUDE_FILE` | `e2e/excludes.rsync` if present                        | path for `--exclude-from`                |
+| `E2E_CLEAR_GUEST_OUT`    | `1`                                                    | clear guest output before exec (`0`/`1`) |
+| `E2E_TIMEOUT_SSH`        | `5`                                                    | SSH timeout in seconds                   |
+| `E2E_TRACE_FILE`         | —                                                      | path to JSONL trace file                 |
 
 ## JSONL tracing
 
@@ -107,18 +195,3 @@ Example lines:
 {"kind":"process_exit","phase":null,"argv":null,"exitCode":0,"timestamp":"2026-02-24T23:24:01Z","note":null}
 ```
 
-## Build and test
-
-```bash
-swift build
-swift test --package-path .
-```
-
-## Releases
-
-- See [`CHANGELOG.md`](CHANGELOG.md) for release notes.
-- Current tags: `0.1.0`, `0.2.0`, `0.3.0`
-
-## Status
-
-This repo includes the core `exec` orchestration flow plus `init`, `provision`, and `doctor`, with layered test coverage (unit + fake-command E2E + golden trace tests).
