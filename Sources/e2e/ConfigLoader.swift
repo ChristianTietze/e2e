@@ -106,7 +106,7 @@ enum ConfigLoader {
 
             let key = String(normalizedLine[..<separatorIndex]).trimmingCharacters(in: .whitespaces)
             let valueStart = normalizedLine.index(after: separatorIndex)
-            let value = String(normalizedLine[valueStart...]).trimmingCharacters(in: .whitespaces)
+            let value = parseDotenvValue(String(normalizedLine[valueStart...]))
             guard !key.isEmpty else {
                 continue
             }
@@ -114,6 +114,88 @@ enum ConfigLoader {
         }
 
         return result
+    }
+
+    private static func parseDotenvValue(_ rawValue: String) -> String {
+        let trimmed = rawValue.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else {
+            return ""
+        }
+
+        if trimmed.first == "'" {
+            return parseSingleQuoted(trimmed)
+        }
+        if trimmed.first == "\"" {
+            return parseDoubleQuoted(trimmed)
+        }
+        return parseUnquoted(trimmed)
+    }
+
+    private static func parseSingleQuoted(_ value: String) -> String {
+        let start = value.index(after: value.startIndex)
+        guard let end = value[start...].firstIndex(of: "'") else {
+            return parseUnquoted(value)
+        }
+        return String(value[start..<end])
+    }
+
+    private static func parseDoubleQuoted(_ value: String) -> String {
+        var result = ""
+        var index = value.index(after: value.startIndex)
+        var escaping = false
+
+        while index < value.endIndex {
+            let char = value[index]
+            if escaping {
+                switch char {
+                case "n":
+                    result.append("\n")
+                case "r":
+                    result.append("\r")
+                case "t":
+                    result.append("\t")
+                case "\"":
+                    result.append("\"")
+                case "\\":
+                    result.append("\\")
+                default:
+                    result.append(char)
+                }
+                escaping = false
+                index = value.index(after: index)
+                continue
+            }
+
+            if char == "\\" {
+                escaping = true
+                index = value.index(after: index)
+                continue
+            }
+
+            if char == "\"" {
+                return result
+            }
+
+            result.append(char)
+            index = value.index(after: index)
+        }
+
+        return parseUnquoted(value)
+    }
+
+    private static func parseUnquoted(_ value: String) -> String {
+        var result = ""
+        var previousWasWhitespace = false
+
+        for char in value {
+            if char == "#" && previousWasWhitespace {
+                break
+            }
+            result.append(char)
+            previousWasWhitespace = char.isWhitespace
+        }
+
+        return result.trimmingCharacters(in: .whitespaces)
     }
 
     private static func rsyncExcludeFileValue(from values: [String: String]) -> String {

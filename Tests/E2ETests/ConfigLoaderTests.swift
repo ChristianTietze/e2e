@@ -196,6 +196,36 @@ struct ConfigLoaderDotenvSuite {
             }
         }
     }
+
+    @Test
+    func `parses quoted dotenv values and inline comments`() throws {
+        try withTemporaryDirectory { tempDir in
+            let dotenvPath = tempDir.appendingPathComponent(".e2e.env")
+
+            try """
+            E2E_SSH_HOST=\"vm.local\" # host
+            E2E_SSH_USER='runner user'
+            E2E_HOST_ROOT=/host/path # trailing comment
+            E2E_GUEST_ROOT=\"/guest/path\"
+            E2E_GUEST_OUT='/guest/path/out # literal hash'
+            E2E_HOST_OUT=/host/out
+            E2E_PRINT_COMMAND=\"true\"
+            E2E_TRACE_FILE=\"/tmp/trace file.jsonl\"
+            """.write(to: dotenvPath, atomically: true, encoding: .utf8)
+
+            try withCurrentDirectory(tempDir) {
+                let config = try ConfigLoader.load(from: [:], dotenvPath: ".e2e.env")
+                #expect(config.sshHost == "vm.local")
+                #expect(config.sshUser == "runner user")
+                #expect(config.hostRoot == "/host/path")
+                #expect(config.guestRoot == "/guest/path")
+                #expect(config.guestOut == "/guest/path/out # literal hash")
+                #expect(config.hostOut == "/host/out")
+                #expect(config.printCommand == true)
+                #expect(config.traceFile == "/tmp/trace file.jsonl")
+            }
+        }
+    }
 }
 
 @Suite("Config Loader: Rsync Exclude File")
