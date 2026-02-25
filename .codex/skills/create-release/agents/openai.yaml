@@ -1,0 +1,4 @@
+interface:
+  display_name: "Create Release"
+  short_description: "Run release checks and SemVer tagging"
+  default_prompt: "Run full tests, verify spec alignment, and tag a new SemVer release on main (no v prefix). Accept optional explicit version (e.g., create-release 1.2.3); otherwise ask user to choose patch or minor."
