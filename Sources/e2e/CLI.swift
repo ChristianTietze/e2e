@@ -5,6 +5,7 @@ struct CLI {
     static let usageExitCode: Int32 = 2
 
     enum ParsedCommand {
+        case help
         case exec(ExecInvocation)
         case initCommand
         case provision(ProvisionInvocation)
@@ -64,10 +65,31 @@ struct CLI {
         var exitCode: Int32 { CLI.usageExitCode }
     }
 
+    static let usageBanner = """
+        usage: e2e <command>
+
+        commands:
+          init                        scaffold .e2e.env and e2e/excludes.rsync
+          doctor [options]            verify host, guest, and connectivity
+          config [<key>]              print resolved configuration
+          config set [KEY VALUE]      update dotenv file
+          exec [options] -- <cmd...>  sync, run, pull artifacts
+          provision --script <path>   run a guest setup script
+
+        options (common):
+          --env-file <path>           dotenv file (default: .e2e.env)
+          --timeout-ssh <seconds>     SSH timeout (default: 5)
+
+        Run `e2e <command> --help` for command-specific usage.
+        """
+
     func run(arguments: [String] = CommandLine.arguments) async -> Int32 {
         do {
             let command = try parse(arguments: arguments)
             switch command {
+            case .help:
+                fputs(Self.usageBanner + "\n", stderr)
+                return 0
             case let .exec(invocation):
                 let config = try loadConfig(for: invocation.options)
                 let traceSink = makeTraceSink(config: config)
@@ -137,14 +159,7 @@ struct CLI {
             }
         } catch let error as UsageError {
             fputs("error: \(error.message)\n", stderr)
-            fputs("usage: e2e <command>\n", stderr)
-            fputs("commands:\n", stderr)
-            fputs("  exec [options] -- <command...>\n", stderr)
-            fputs("  init\n", stderr)
-            fputs("  provision --script <path> [--env-file <path>] [--timeout-ssh <seconds>]\n", stderr)
-            fputs("  doctor [--env-file <path>] [--timeout-ssh <seconds>]\n", stderr)
-            fputs("  config [--env-file <path>] [<key>]\n", stderr)
-            fputs("  config set [--env-file <path>] [KEY VALUE]\n", stderr)
+            fputs(Self.usageBanner + "\n", stderr)
             return error.exitCode
         } catch let error as ExecCommand.PhaseFailure {
             fputs("error: \(error)\n", stderr)
@@ -161,10 +176,12 @@ struct CLI {
         let userArguments = Array(arguments.dropFirst())
 
         guard let command = userArguments.first else {
-            throw UsageError(message: "missing command")
+            return .help
         }
 
         switch command {
+        case "--help", "-h", "help":
+            return .help
         case "exec":
             let invocation = try parseExecInvocation(arguments: Array(userArguments.dropFirst()))
             return .exec(invocation)

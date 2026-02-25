@@ -7,6 +7,48 @@ struct CLISuite {
     private let cli = CLI()
 
     @Test
+    func `bare invocation returns help`() throws {
+        let parsed = try cli.parse(arguments: ["e2e"])
+
+        switch parsed {
+        case .help:
+            break
+        default:
+            Issue.record("expected .help")
+        }
+    }
+
+    @Test
+    func `--help flag returns help`() throws {
+        let parsed = try cli.parse(arguments: ["e2e", "--help"])
+
+        switch parsed {
+        case .help:
+            break
+        default:
+            Issue.record("expected .help")
+        }
+    }
+
+    @Test
+    func `help subcommand returns help`() throws {
+        let parsed = try cli.parse(arguments: ["e2e", "help"])
+
+        switch parsed {
+        case .help:
+            break
+        default:
+            Issue.record("expected .help")
+        }
+    }
+
+    @Test
+    func `help exits zero`() async {
+        let exitCode = await cli.run(arguments: ["e2e"])
+        #expect(exitCode == 0)
+    }
+
+    @Test
     func `parses exec invocation without options`() throws {
         let parsed = try cli.parse(arguments: ["e2e", "exec", "--", "echo", "ok"])
 
