@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import e2e
 
-@Suite("CLI Parse")
+@Suite("CLI Parse", .serialized)
 struct CLISuite {
     private let cli = CLI()
 
@@ -14,6 +14,20 @@ struct CLISuite {
         case let .exec(invocation):
             #expect(invocation.options == CLI.ExecOptions())
             #expect(invocation.guestCommand == ["echo", "ok"])
+        default:
+            Issue.record("expected .exec")
+        }
+    }
+
+    @Test
+    func `parses init command`() throws {
+        let parsed = try cli.parse(arguments: ["e2e", "init"])
+
+        switch parsed {
+        case .initCommand:
+            #expect(Bool(true))
+        default:
+            Issue.record("expected .init")
         }
     }
 
@@ -148,6 +162,35 @@ struct CLISuite {
         ])
 
         #expect(exitCode == CLI.usageExitCode)
+    }
+
+    @Test
+    func `init command creates missing templates without overwriting existing files`() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("e2e-cli-init-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let previousDirectory = FileManager.default.currentDirectoryPath
+        guard FileManager.default.changeCurrentDirectoryPath(tempDir.path) else {
+            Issue.record("failed to change current directory")
+            return
+        }
+        defer { _ = FileManager.default.changeCurrentDirectoryPath(previousDirectory) }
+
+        let firstExitCode = await cli.run(arguments: ["e2e", "init"])
+        #expect(firstExitCode == 0)
+        #expect(FileManager.default.fileExists(atPath: ".e2e.env"))
+        #expect(FileManager.default.fileExists(atPath: "e2e/excludes.rsync"))
+
+        let original = try String(contentsOfFile: ".e2e.env", encoding: .utf8)
+        try "custom=true\n".write(toFile: ".e2e.env", atomically: true, encoding: .utf8)
+
+        let secondExitCode = await cli.run(arguments: ["e2e", "init"])
+        #expect(secondExitCode == 0)
+        let updated = try String(contentsOfFile: ".e2e.env", encoding: .utf8)
+        #expect(updated == "custom=true\n")
+        #expect(!original.isEmpty)
     }
 
     private func expectUsageError(_ body: () throws -> Void) {

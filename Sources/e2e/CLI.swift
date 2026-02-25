@@ -6,6 +6,7 @@ struct CLI {
 
     enum ParsedCommand {
         case exec(ExecInvocation)
+        case initCommand
     }
 
     struct ExecOptions: Equatable {
@@ -40,10 +41,16 @@ struct CLI {
                     clearGuestOut: config.clearGuestOut,
                     traceSink: traceSink
                 )
+            case .initCommand:
+                try runInit()
+                return 0
             }
         } catch let error as UsageError {
             fputs("error: \(error.message)\n", stderr)
-            fputs("usage: e2e exec -- <command...>\n", stderr)
+            fputs("usage: e2e <command>\n", stderr)
+            fputs("commands:\n", stderr)
+            fputs("  exec [options] -- <command...>\n", stderr)
+            fputs("  init\n", stderr)
             return error.exitCode
         } catch let error as ExecCommand.PhaseFailure {
             fputs("error: \(error)\n", stderr)
@@ -67,6 +74,11 @@ struct CLI {
         case "exec":
             let invocation = try parseExecInvocation(arguments: Array(userArguments.dropFirst()))
             return .exec(invocation)
+        case "init":
+            guard userArguments.count == 1 else {
+                throw UsageError(message: "init does not accept positional arguments")
+            }
+            return .initCommand
         default:
             throw UsageError(message: "unknown command '\(command)'")
         }
@@ -165,5 +177,56 @@ struct CLI {
             return NoopTraceSink()
         }
         return JSONLFileTraceSink(path: config.traceFile)
+    }
+
+    private func runInit() throws {
+        let fileManager = FileManager.default
+        let envPath = ".e2e.env"
+        let excludesDir = "e2e"
+        let excludesPath = "\(excludesDir)/excludes.rsync"
+
+        if !fileManager.fileExists(atPath: envPath) {
+            let envTemplate = """
+            # e2e CLI configuration
+            E2E_SSH_HOST=vm.local
+            E2E_SSH_USER=runner
+            E2E_HOST_ROOT=.
+            E2E_GUEST_ROOT=/Users/runner/work/project
+            E2E_GUEST_OUT=/Users/runner/work/project/e2e-out
+            E2E_HOST_OUT=./e2e-out
+
+            # Optional
+            # E2E_SSH_PORT=22
+            # E2E_TIMEOUT_SSH=5
+            # E2E_RSYNC_EXCLUDE_FILE=e2e/excludes.rsync
+            # E2E_PRINT_COMMAND=0
+            # E2E_TRACE_FILE=.e2e-trace.jsonl
+            """
+            try envTemplate.write(toFile: envPath, atomically: true, encoding: .utf8)
+            print("[e2e] created \(envPath)")
+        } else {
+            print("[e2e] kept existing \(envPath)")
+        }
+
+        if !fileManager.fileExists(atPath: excludesDir) {
+            try fileManager.createDirectory(atPath: excludesDir, withIntermediateDirectories: true)
+        }
+
+        if !fileManager.fileExists(atPath: excludesPath) {
+            let excludesTemplate = """
+            .git/
+            .build/
+            .e2e.env
+            .e2e-trace.jsonl
+            .e2e-logs/
+            e2e-out/
+            """
+            try excludesTemplate.write(toFile: excludesPath, atomically: true, encoding: .utf8)
+            print("[e2e] created \(excludesPath)")
+        } else {
+            print("[e2e] kept existing \(excludesPath)")
+        }
+
+        print("[e2e] next: edit .e2e.env, then run `e2e exec -- echo ok`")
     }
 }
