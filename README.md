@@ -14,6 +14,8 @@
 Implemented command:
 
 - `e2e exec [options] -- <command...>`
+- `e2e init`
+- `e2e provision --script <path> [--env-file <path>] [--timeout-ssh <seconds>]`
 
 Examples:
 

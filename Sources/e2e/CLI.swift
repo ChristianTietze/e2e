@@ -7,6 +7,7 @@ struct CLI {
     enum ParsedCommand {
         case exec(ExecInvocation)
         case initCommand
+        case provision(ProvisionInvocation)
     }
 
     struct ExecOptions: Equatable {
@@ -19,6 +20,16 @@ struct CLI {
     struct ExecInvocation {
         let options: ExecOptions
         let guestCommand: [String]
+    }
+
+    struct ProvisionOptions: Equatable {
+        var envFile: String?
+        var timeoutSSH: Int?
+    }
+
+    struct ProvisionInvocation {
+        let options: ProvisionOptions
+        let scriptPath: String
     }
 
     struct UsageError: Error, LocalizedError {
@@ -44,6 +55,21 @@ struct CLI {
             case .initCommand:
                 try runInit()
                 return 0
+            case let .provision(invocation):
+                let config = try loadConfig(for: ExecOptions(
+                    noClearOut: false,
+                    printCommand: false,
+                    envFile: invocation.options.envFile,
+                    timeoutSSH: invocation.options.timeoutSSH
+                ))
+                let traceSink = makeTraceSink(config: config)
+                let guestCommand = try provisionGuestCommand(scriptPath: invocation.scriptPath, hostRoot: config.hostRoot)
+                return try await ExecCommand.run(
+                    guestCommand,
+                    config: config,
+                    clearGuestOut: false,
+                    traceSink: traceSink
+                )
             }
         } catch let error as UsageError {
             fputs("error: \(error.message)\n", stderr)
@@ -51,6 +77,7 @@ struct CLI {
             fputs("commands:\n", stderr)
             fputs("  exec [options] -- <command...>\n", stderr)
             fputs("  init\n", stderr)
+            fputs("  provision --script <path> [--env-file <path>] [--timeout-ssh <seconds>]\n", stderr)
             return error.exitCode
         } catch let error as ExecCommand.PhaseFailure {
             fputs("error: \(error)\n", stderr)
@@ -79,6 +106,9 @@ struct CLI {
                 throw UsageError(message: "init does not accept positional arguments")
             }
             return .initCommand
+        case "provision":
+            let invocation = try parseProvisionInvocation(arguments: Array(userArguments.dropFirst()))
+            return .provision(invocation)
         default:
             throw UsageError(message: "unknown command '\(command)'")
         }
@@ -132,6 +162,46 @@ struct CLI {
         }
 
         return options
+    }
+
+    private func parseProvisionInvocation(arguments: [String]) throws -> ProvisionInvocation {
+        var options = ProvisionOptions()
+        var scriptPath: String?
+        var index = 0
+        while index < arguments.count {
+            let arg = arguments[index]
+            switch arg {
+            case "--script":
+                guard index + 1 < arguments.count else {
+                    throw UsageError(message: "missing value for --script")
+                }
+                scriptPath = arguments[index + 1]
+                index += 2
+            case "--env-file":
+                guard index + 1 < arguments.count else {
+                    throw UsageError(message: "missing value for --env-file")
+                }
+                options.envFile = arguments[index + 1]
+                index += 2
+            case "--timeout-ssh":
+                guard index + 1 < arguments.count else {
+                    throw UsageError(message: "missing value for --timeout-ssh")
+                }
+                let rawValue = arguments[index + 1]
+                guard let seconds = Int(rawValue), seconds > 0 else {
+                    throw UsageError(message: "invalid --timeout-ssh '\(rawValue)'")
+                }
+                options.timeoutSSH = seconds
+                index += 2
+            default:
+                throw UsageError(message: "unknown provision option '\(arg)'")
+            }
+        }
+
+        guard let scriptPath, !scriptPath.isEmpty else {
+            throw UsageError(message: "missing required --script <path>")
+        }
+        return ProvisionInvocation(options: options, scriptPath: scriptPath)
     }
 
     private func loadConfig(for options: ExecOptions) throws -> E2EConfig {
@@ -228,5 +298,29 @@ struct CLI {
         }
 
         print("[e2e] next: edit .e2e.env, then run `e2e exec -- echo ok`")
+    }
+
+    func provisionGuestCommand(
+        scriptPath: String,
+        hostRoot: String,
+        currentDirectory: String = FileManager.default.currentDirectoryPath
+    ) throws -> [String] {
+        let cwdURL = URL(fileURLWithPath: currentDirectory, isDirectory: true)
+        let hostRootURL = URL(fileURLWithPath: hostRoot, relativeTo: cwdURL).standardizedFileURL
+        let scriptURL = URL(fileURLWithPath: scriptPath, relativeTo: cwdURL).standardizedFileURL
+
+        guard FileManager.default.fileExists(atPath: scriptURL.path) else {
+            throw UsageError(message: "provision script does not exist: \(scriptURL.path)")
+        }
+
+        let hostComponents = hostRootURL.pathComponents
+        let scriptComponents = scriptURL.pathComponents
+        guard scriptComponents.starts(with: hostComponents), scriptComponents.count > hostComponents.count else {
+            throw UsageError(message: "provision script must be inside E2E_HOST_ROOT")
+        }
+
+        let relativeComponents = scriptComponents.dropFirst(hostComponents.count)
+        let relativePath = relativeComponents.joined(separator: "/")
+        return ["bash", relativePath]
     }
 }

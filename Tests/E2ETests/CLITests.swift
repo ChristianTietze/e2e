@@ -32,6 +32,29 @@ struct CLISuite {
     }
 
     @Test
+    func `parses provision command`() throws {
+        let parsed = try cli.parse(arguments: [
+            "e2e",
+            "provision",
+            "--script",
+            "e2e/setup-guest.sh",
+            "--env-file",
+            ".custom.env",
+            "--timeout-ssh",
+            "12"
+        ])
+
+        switch parsed {
+        case let .provision(invocation):
+            #expect(invocation.scriptPath == "e2e/setup-guest.sh")
+            #expect(invocation.options.envFile == ".custom.env")
+            #expect(invocation.options.timeoutSSH == 12)
+        default:
+            Issue.record("expected .provision")
+        }
+    }
+
+    @Test
     func `parses supported exec options`() throws {
         let invocation = try cli.parseExecInvocation(arguments: [
             "--no-clear-out",
@@ -191,6 +214,42 @@ struct CLISuite {
         let updated = try String(contentsOfFile: ".e2e.env", encoding: .utf8)
         #expect(updated == "custom=true\n")
         #expect(!original.isEmpty)
+    }
+
+    @Test
+    func `provision command resolves script path relative to host root`() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("e2e-cli-provision-tests-\(UUID().uuidString)", isDirectory: true)
+        let hostRoot = tempDir.appendingPathComponent("repo", isDirectory: true)
+        let script = hostRoot.appendingPathComponent("e2e/setup-guest.sh")
+        try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "#!/usr/bin/env bash\necho ok\n".write(to: script, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let command = try cli.provisionGuestCommand(
+            scriptPath: script.path,
+            hostRoot: hostRoot.path
+        )
+
+        #expect(command == ["bash", "e2e/setup-guest.sh"])
+    }
+
+    @Test
+    func `provision command rejects script outside host root`() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("e2e-cli-provision-tests-\(UUID().uuidString)", isDirectory: true)
+        let hostRoot = tempDir.appendingPathComponent("repo", isDirectory: true)
+        let outsideScript = tempDir.appendingPathComponent("setup-guest.sh")
+        try FileManager.default.createDirectory(at: hostRoot, withIntermediateDirectories: true)
+        try "#!/usr/bin/env bash\n".write(to: outsideScript, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        #expect(throws: CLI.UsageError.self) {
+            _ = try cli.provisionGuestCommand(
+                scriptPath: outsideScript.path,
+                hostRoot: hostRoot.path
+            )
+        }
     }
 
     private func expectUsageError(_ body: () throws -> Void) {
