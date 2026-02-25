@@ -9,6 +9,7 @@ struct CLI {
         case initCommand
         case provision(ProvisionInvocation)
         case doctor(DoctorInvocation)
+        case config(ConfigInvocation)
     }
 
     struct ExecOptions: Equatable {
@@ -40,6 +41,15 @@ struct CLI {
 
     struct DoctorInvocation {
         let options: DoctorOptions
+    }
+
+    struct ConfigOptions: Equatable {
+        var envFile: String?
+    }
+
+    struct ConfigInvocation {
+        let options: ConfigOptions
+        let keyName: String?
     }
 
     struct UsageError: Error, LocalizedError {
@@ -94,6 +104,25 @@ struct CLI {
                     return 1
                 }
                 return await DoctorCommand.run(config: config)
+            case let .config(invocation):
+                let config: E2EConfig
+                do {
+                    if let envFile = invocation.options.envFile {
+                        config = try ConfigLoader.load(
+                            from: ProcessInfo.processInfo.environment,
+                            dotenvPath: envFile
+                        )
+                    } else {
+                        config = try ConfigLoader.load()
+                    }
+                } catch {
+                    DoctorCommand.reportConfigLoadFailure(error)
+                    return 1
+                }
+                if let exitCode = ConfigCommand.run(config: config, keyName: invocation.keyName) {
+                    return exitCode
+                }
+                throw UsageError(message: "unknown config key '\(invocation.keyName!)'")
             }
         } catch let error as UsageError {
             fputs("error: \(error.message)\n", stderr)
@@ -103,6 +132,7 @@ struct CLI {
             fputs("  init\n", stderr)
             fputs("  provision --script <path> [--env-file <path>] [--timeout-ssh <seconds>]\n", stderr)
             fputs("  doctor [--env-file <path>] [--timeout-ssh <seconds>]\n", stderr)
+            fputs("  config [--env-file <path>] [<key>]\n", stderr)
             return error.exitCode
         } catch let error as ExecCommand.PhaseFailure {
             fputs("error: \(error)\n", stderr)
@@ -137,6 +167,9 @@ struct CLI {
         case "doctor":
             let invocation = try parseDoctorInvocation(arguments: Array(userArguments.dropFirst()))
             return .doctor(invocation)
+        case "config":
+            let invocation = try parseConfigInvocation(arguments: Array(userArguments.dropFirst()))
+            return .config(invocation)
         default:
             throw UsageError(message: "unknown command '\(command)'")
         }
@@ -262,6 +295,33 @@ struct CLI {
             }
         }
         return DoctorInvocation(options: options)
+    }
+
+    func parseConfigInvocation(arguments: [String]) throws -> ConfigInvocation {
+        var options = ConfigOptions()
+        var keyName: String?
+        var index = 0
+        while index < arguments.count {
+            let arg = arguments[index]
+            switch arg {
+            case "--env-file":
+                guard index + 1 < arguments.count else {
+                    throw UsageError(message: "missing value for --env-file")
+                }
+                options.envFile = arguments[index + 1]
+                index += 2
+            default:
+                if arg.hasPrefix("-") {
+                    throw UsageError(message: "unknown config option '\(arg)'")
+                }
+                guard keyName == nil else {
+                    throw UsageError(message: "config accepts at most one positional argument")
+                }
+                keyName = arg
+                index += 1
+            }
+        }
+        return ConfigInvocation(options: options, keyName: keyName)
     }
 
     private func loadConfig(for options: ExecOptions) throws -> E2EConfig {

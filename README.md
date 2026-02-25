@@ -17,6 +17,7 @@
 e2e init                        # scaffold .e2e.env and e2e/excludes.rsync
 nano .e2e.env                   # fill in SSH host, paths, etc.
 e2e doctor                      # verify host, guest, and connectivity
+e2e config                      # inspect resolved configuration
 e2e exec -- make smoke          # sync, run, pull artifacts
 ```
 
@@ -64,6 +65,26 @@ Output uses `[x]` / `[ ]` prefixes with hints on failure:
 ```
 
 Exits `0` when all checks pass, `1` if any check fails.
+
+### `e2e config`
+
+```
+e2e config [--env-file <path>] [<key>]
+```
+
+Prints the resolved configuration after merging dotenv, environment variables, and defaults.
+
+- With no arguments, prints all `KEY=value` pairs (one per line).
+- With a key name, prints just the value for that key.
+
+Output goes to stdout so it's pipeable:
+
+```bash
+e2e config                              # all keys
+e2e config E2E_SSH_HOST                 # just the value
+HOST=$(e2e config E2E_SSH_HOST)         # capture in a variable
+e2e config --env-file .e2e.local        # use alternate env file
+```
 
 ### `e2e exec`
 

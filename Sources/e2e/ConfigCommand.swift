@@ -1,0 +1,34 @@
+enum ConfigCommand {
+    static let fields: [(key: String, value: @Sendable (E2EConfig) -> String)] = [
+        ("E2E_SSH_HOST", { $0.sshHost }),
+        ("E2E_SSH_USER", { $0.sshUser }),
+        ("E2E_SSH_PORT", { String($0.sshPort) }),
+        ("E2E_SSH_OPTS", { $0.sshOpts }),
+        ("E2E_HOST_ROOT", { $0.hostRoot }),
+        ("E2E_GUEST_ROOT", { $0.guestRoot }),
+        ("E2E_GUEST_OUT", { $0.guestOut }),
+        ("E2E_HOST_OUT", { $0.hostOut }),
+        ("E2E_RSYNC_OPTS", { $0.rsyncOpts }),
+        ("E2E_RSYNC_EXCLUDES", { $0.rsyncExcludes }),
+        ("E2E_RSYNC_EXCLUDE_FILE", { $0.rsyncExcludeFile }),
+        ("E2E_CLEAR_GUEST_OUT", { $0.clearGuestOut ? "1" : "0" }),
+        ("E2E_TIMEOUT_SSH", { String($0.timeoutSSH) }),
+        ("E2E_PRINT_COMMAND", { $0.printCommand ? "1" : "0" }),
+        ("E2E_TRACE_FILE", { $0.traceFile }),
+    ]
+
+    static func run(config: E2EConfig, keyName: String?, writer: (String) -> Void = { print($0) }) -> Int32? {
+        if let keyName {
+            guard let field = fields.first(where: { $0.key == keyName }) else {
+                return nil
+            }
+            writer(field.value(config))
+            return 0
+        }
+
+        for field in fields {
+            writer("\(field.key)=\(field.value(config))")
+        }
+        return 0
+    }
+}

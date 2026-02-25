@@ -168,6 +168,52 @@ struct CLISuite {
     }
 
     @Test
+    func `parses config command with no arguments`() throws {
+        let parsed = try cli.parse(arguments: ["e2e", "config"])
+
+        switch parsed {
+        case let .config(invocation):
+            #expect(invocation.keyName == nil)
+            #expect(invocation.options == CLI.ConfigOptions())
+        default:
+            Issue.record("expected .config")
+        }
+    }
+
+    @Test
+    func `parses config command with key name`() throws {
+        let parsed = try cli.parse(arguments: ["e2e", "config", "E2E_SSH_HOST"])
+
+        switch parsed {
+        case let .config(invocation):
+            #expect(invocation.keyName == "E2E_SSH_HOST")
+            #expect(invocation.options.envFile == nil)
+        default:
+            Issue.record("expected .config")
+        }
+    }
+
+    @Test
+    func `parses config command with --env-file`() throws {
+        let parsed = try cli.parse(arguments: ["e2e", "config", "--env-file", ".custom.env"])
+
+        switch parsed {
+        case let .config(invocation):
+            #expect(invocation.keyName == nil)
+            #expect(invocation.options.envFile == ".custom.env")
+        default:
+            Issue.record("expected .config")
+        }
+    }
+
+    @Test
+    func `rejects unknown config options`() {
+        expectUsageError {
+            _ = try cli.parse(arguments: ["e2e", "config", "--verbose"])
+        }
+    }
+
+    @Test
     func `applies exec overrides without dropping unrelated config fields`() {
         let baseConfig = E2EConfig(
             sshHost: "vm.local",
