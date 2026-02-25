@@ -25,7 +25,10 @@ let package = Package(
         ),
         .testTarget(
             name: "E2EIntegrationTests",
-            dependencies: ["e2e"],
+            dependencies: [
+                "e2e",
+                .product(name: "Subprocess", package: "swift-subprocess"),
+            ],
             resources: [
                 .copy("Fixtures/fake-bin/ssh"),
                 .copy("Fixtures/fake-bin/rsync"),

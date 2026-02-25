@@ -5,8 +5,8 @@ struct TraceGoldenTests {
     private let harness = EndToEndHarness()
 
     @Test
-    func `success flow trace sequence is stable`() throws {
-        let result = try harness.run(guestCommand: ["echo", "ok"])
+    func `success flow trace sequence is stable`() async throws {
+        let result = try await harness.run(guestCommand: ["echo", "ok"])
         let normalized = harness.normalizeTrace(result.traceEvents)
 
         #expect(normalized == [
@@ -40,8 +40,8 @@ struct TraceGoldenTests {
     }
 
     @Test
-    func `exec failure trace sequence is stable and still pulls`() throws {
-        let result = try harness.run(guestCommand: ["echo", "ok"], failPhase: "exec", failCode: 23)
+    func `exec failure trace sequence is stable and still pulls`() async throws {
+        let result = try await harness.run(guestCommand: ["echo", "ok"], failPhase: "exec", failCode: 23)
         let normalized = harness.normalizeTrace(result.traceEvents)
 
         #expect(normalized == [

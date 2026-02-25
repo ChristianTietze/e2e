@@ -1,5 +1,12 @@
 import Foundation
+import Subprocess
 @testable import e2e
+
+#if canImport(System)
+import System
+#else
+import SystemPackage
+#endif
 
 struct EndToEndHarness {
     struct FakeCall: Codable, Equatable {
@@ -30,7 +37,7 @@ struct EndToEndHarness {
         noClearOut: Bool = false,
         failPhase: String? = nil,
         failCode: Int32? = nil
-    ) throws -> Result {
+    ) async throws -> Result {
         let repoRoot = try repoRootURL()
         let binaryURL = try binaryURL(repoRoot: repoRoot)
 
@@ -57,16 +64,6 @@ struct EndToEndHarness {
         args.append("--")
         args.append(contentsOf: guestCommand)
 
-        let process = Process()
-        process.executableURL = binaryURL
-        process.arguments = args
-        process.currentDirectoryURL = repoRoot
-
-        let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
-
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "\(fakeBin.path):\(env["PATH"] ?? "")"
         env["E2E_SSH_HOST"] = "vm.local"
@@ -83,18 +80,32 @@ struct EndToEndHarness {
         if let failCode {
             env["FAKE_FAIL_CODE"] = String(failCode)
         }
-        process.environment = env
+        let subprocessEnvironment: [Environment.Key: String] = env.reduce(into: [:]) { partialResult, item in
+            partialResult[Environment.Key(rawValue: item.key)!] = item.value
+        }
 
-        try process.run()
-        process.waitUntilExit()
+        let runResult = try await Subprocess.run(
+            .path(FilePath(binaryURL.path)),
+            arguments: Arguments(args),
+            environment: .custom(subprocessEnvironment),
+            workingDirectory: FilePath(repoRoot.path),
+            input: .none,
+            output: .string(limit: 4 * 1024 * 1024),
+            error: .string(limit: 4 * 1024 * 1024)
+        )
 
-        let stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-        let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+        let exitCode: Int32
+        switch runResult.terminationStatus {
+        case .exited(let code):
+            exitCode = Int32(code)
+        case .unhandledException(let code):
+            exitCode = Int32(code)
+        }
 
         return Result(
-            exitCode: process.terminationStatus,
-            stdout: String(data: stdoutData, encoding: .utf8) ?? "",
-            stderr: String(data: stderrData, encoding: .utf8) ?? "",
+            exitCode: exitCode,
+            stdout: runResult.standardOutput ?? "",
+            stderr: runResult.standardError ?? "",
             fakeCalls: try parseJSONL(at: callsFile),
             traceEvents: try parseJSONL(at: traceFile)
         )
