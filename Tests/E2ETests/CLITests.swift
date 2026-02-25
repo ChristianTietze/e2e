@@ -104,8 +104,6 @@ struct CLISuite {
             rsyncExcludeFile: "e2e/excludes.rsync",
             clearGuestOut: true,
             timeoutSSH: 5,
-            logDir: "./.e2e-logs",
-            saveLog: true,
             printCommand: false
         )
 
@@ -119,7 +117,6 @@ struct CLISuite {
         #expect(updated.printCommand == true)
         #expect(updated.rsyncExcludeFile == "e2e/excludes.rsync")
         #expect(updated.rsyncExcludes == ".git,.build")
-        #expect(updated.saveLog == true)
     }
 
     private func expectUsageError(_ body: () throws -> Void) {

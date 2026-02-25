@@ -18,8 +18,6 @@ struct ConfigModelSuite {
             rsyncExcludes: ".git,.build",
             clearGuestOut: false,
             timeoutSSH: 15,
-            logDir: "/tmp/repo/.e2e-logs",
-            saveLog: true,
             printCommand: true
         )
 
@@ -31,8 +29,6 @@ struct ConfigModelSuite {
         #expect(config.rsyncExcludes == ".git,.build")
         #expect(config.clearGuestOut == false)
         #expect(config.timeoutSSH == 15)
-        #expect(config.logDir == "/tmp/repo/.e2e-logs")
-        #expect(config.saveLog == true)
         #expect(config.printCommand == true)
     }
 }

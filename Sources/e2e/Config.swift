@@ -14,8 +14,6 @@ struct E2EConfig {
     let rsyncExcludeFile: String
     let clearGuestOut: Bool
     let timeoutSSH: Int
-    let logDir: String
-    let saveLog: Bool
     let printCommand: Bool
     let traceFile: String
 
@@ -33,8 +31,6 @@ struct E2EConfig {
         rsyncExcludeFile: String = "",
         clearGuestOut: Bool = true,
         timeoutSSH: Int = 5,
-        logDir: String = "./.e2e-logs",
-        saveLog: Bool = false,
         printCommand: Bool = false,
         traceFile: String = ""
     ) {
@@ -51,8 +47,6 @@ struct E2EConfig {
         self.rsyncExcludeFile = rsyncExcludeFile
         self.clearGuestOut = clearGuestOut
         self.timeoutSSH = timeoutSSH
-        self.logDir = logDir
-        self.saveLog = saveLog
         self.printCommand = printCommand
         self.traceFile = traceFile
     }

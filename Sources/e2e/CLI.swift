@@ -151,8 +151,6 @@ struct CLI {
             rsyncExcludeFile: baseConfig.rsyncExcludeFile,
             clearGuestOut: options.noClearOut ? false : baseConfig.clearGuestOut,
             timeoutSSH: options.timeoutSSH ?? baseConfig.timeoutSSH,
-            logDir: baseConfig.logDir,
-            saveLog: baseConfig.saveLog,
             printCommand: options.printCommand ? true : baseConfig.printCommand,
             traceFile: baseConfig.traceFile
         )

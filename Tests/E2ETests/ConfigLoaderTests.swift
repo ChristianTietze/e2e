@@ -41,8 +41,6 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         #expect(config.rsyncExcludeFile == "")
         #expect(config.clearGuestOut == true)
         #expect(config.timeoutSSH == 5)
-        #expect(config.logDir == "./.e2e-logs")
-        #expect(config.saveLog == false)
         #expect(config.printCommand == false)
         #expect(config.traceFile == "")
     }
