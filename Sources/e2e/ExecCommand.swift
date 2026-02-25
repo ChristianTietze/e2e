@@ -59,6 +59,7 @@ enum ExecCommand {
             let guestExecCommand = SSHRsync.guestExecArgs(config: config, guestCommand: guestCommand)
             let guestPhaseStartedAt = Date()
             emit(.phaseStart, phase: .guestExec, traceSink: traceSink)
+            statusWriter("[e2e] \(phaseDisplayName(.guestExec))...")
             if config.printCommand {
                 statusWriter("[e2e] $ \(guestExecCommand.joined(separator: " "))")
             }
@@ -93,6 +94,7 @@ enum ExecCommand {
             let pullCommand = SSHRsync.rsyncGuestToHostArgs(config: config)
             let pullPhaseStartedAt = Date()
             emit(.phaseStart, phase: .pullGuestToHost, traceSink: traceSink)
+            statusWriter("[e2e] \(phaseDisplayName(.pullGuestToHost))...")
             if config.printCommand {
                 statusWriter("[e2e] $ \(pullCommand.joined(separator: " "))")
             }
@@ -167,6 +169,7 @@ enum ExecCommand {
     ) async throws {
         let phaseStartedAt = Date()
         emit(.phaseStart, phase: phase, traceSink: traceSink)
+        statusWriter("[e2e] \(phaseDisplayName(phase))...")
         if printCommand {
             statusWriter("[e2e] $ \(command.joined(separator: " "))")
         }

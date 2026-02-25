@@ -309,6 +309,30 @@ struct ExecOrchestrationSuite {
     }
 
     @Test
+    func `phase-start messages appear for all five phases`() async throws {
+        var statusLines: [String] = []
+        let runner: ExecCommand.Runner = { _ in 0 }
+        let writer: ExecCommand.StatusWriter = { statusLines.append($0) }
+
+        _ = try await ExecCommand.run(
+            ["echo", "ok"],
+            config: config,
+            clearGuestOut: true,
+            runner: runner,
+            statusWriter: writer
+        )
+
+        let phaseStarts = statusLines.filter { $0.hasSuffix("...") }
+        #expect(phaseStarts == [
+            "[e2e] preflight...",
+            "[e2e] sync host->guest...",
+            "[e2e] clear guest out...",
+            "[e2e] guest exec...",
+            "[e2e] pull artifacts...",
+        ])
+    }
+
+    @Test
     func `printCommand true prints dollar-prefixed commands for all phases`() async throws {
         let verboseConfig = E2EConfig(
             sshHost: "vm.local",
