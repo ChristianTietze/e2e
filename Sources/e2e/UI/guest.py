@@ -1,0 +1,173 @@
+"""One serialized guest operation. Detached XCTest reads immutable numbered requests."""
+import argparse
+import base64
+import fcntl
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+
+os.umask(0o077)
+root = Path("/tmp/e2e-ui-%d" % os.getuid())
+root.mkdir(exist_ok=True)
+if root.is_symlink() or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
+    sys.exit("Unsafe guest session directory")
+active = root / "active"
+payload = json.load(sys.stdin)
+action, *args = payload["args"]
+
+def capture(*cmd):
+    return subprocess.check_output(cmd, text=True).strip()
+
+def check():
+    if capture("stat", "-f", "%Su", "/dev/console") != capture("id", "-un"):
+        raise ValueError("SSH user must be signed in at the guest console")
+    runners = [p for p in capture("ps", "-axo", "comm=").splitlines()
+               if re.search(r"-Runner\.app/Contents/MacOS/.*-Runner$", p)]
+    if runners:
+        raise ValueError("Guest runner active: " + runners[0])
+    return capture("xcodebuild", "-version")
+
+def runner_state(session):
+    logfile = session / "log"
+    log = logfile.read_text(errors="replace") if logfile.exists() else ""
+    match = re.search(r"^E2E_OUTPUT (.+)$", log, re.M)
+    output = Path(match[1]) if match else None
+    alive = not (session / "ended").exists()
+    if alive:
+        pidfile = session / "pid"
+        alive = pidfile.exists() and subprocess.run(["kill", "-0", pidfile.read_text()], stderr=subprocess.DEVNULL).returncode == 0
+    return alive, output
+
+def start():
+    if active.exists():
+        raise ValueError("Existing session " + active.resolve().name + ": use status or stop")
+    version = check()
+    parser = argparse.ArgumentParser()
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--app")
+    group.add_argument("--bundle-id")
+    parser.add_argument("--idle", type=int, default=1800)
+    split = args.index("--") if "--" in args else len(args)
+    opts = parser.parse_args(args[:split])
+    if opts.idle < 1:
+        raise ValueError("idle must be positive")
+    bundle = opts.bundle_id
+    if opts.app:
+        app = Path(opts.app).resolve(strict=True)
+        bundle = plistlib.loads((app / "Contents/Info.plist").read_bytes())["CFBundleIdentifier"]
+        subprocess.run(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", "-f", app], check=True)
+    files = payload["files"]
+    digest = hashlib.sha256((version + json.dumps(files, sort_keys=True)).encode()).hexdigest()
+    cache = root / digest
+    cache.mkdir(exist_ok=True)
+    cmd = ["-scheme", "GuestDriverProof", "-destination", "platform=macOS,arch=arm64", "-derivedDataPath", str(cache / "Derived")]
+    if not (cache / "ready").exists():
+        for name, content in files.items():
+            path = cache / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content)
+        subprocess.run(["xcodebuild", "build-for-testing", *cmd], cwd=cache, stdout=sys.stderr, check=True)
+        (cache / "ready").touch()
+    session = root / uuid.uuid4().hex
+    session.mkdir()
+    (session / "config").write_text(json.dumps(dict(bundle=bundle, idle=opts.idle, args=args[split+1:])))
+    active.symlink_to(session)
+    with (session / "log").open("w") as log:
+        proc = subprocess.Popen(["/bin/sh", "-c", '"$@"; echo $? > "$ENDED"', "ui", "xcodebuild", "test-without-building", *cmd, "-parallel-testing-enabled", "NO", "-resultBundlePath", str(session / "run.xcresult")], cwd=cache, env=dict(os.environ, ENDED=str(session / "ended")), stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+        (session / "pid").write_text(str(proc.pid))
+    for _ in range(600):
+        alive, output = runner_state(session)
+        if output:
+            return {"session": session.name}
+        if not alive:
+            break
+        time.sleep(0.1)
+    raise ValueError("Startup incomplete; inspect " + str(session / "log"))
+
+def run():
+    if action == "start":
+        return start()
+    if action == "check":
+        return {"xcode": check()}
+    if not active.exists():
+        if action in ("status", "stop"):
+            return {"session": None}
+        raise ValueError("Start a guest session first")
+    session = active.resolve()
+    alive, output = runner_state(session)
+    step = max((int(p.name.split("-")[1]) for p in session.glob("request-*")), default=0)
+    def receipt(i):
+        path = output / ("result-%d" % i) if output else None
+        return json.loads(path.read_text()) if path and path.exists() else None
+    last = receipt(step)
+    if action == "_release":
+        if args != [session.name] or alive:
+            raise ValueError("Session changed; evidence retained")
+        active.unlink()
+        shutil.rmtree(session)
+        if output:
+            shutil.rmtree(output, ignore_errors=True)
+        return {"released": session.name}
+    if action == "status":
+        return dict(session=session.name, alive=alive, last=step, receipt=last, outcome=("unknown" if step and last is None else "observed"), log=str(session / "log"))
+    if action == "stop" and not alive:
+        return {"evidence": str(session), "session": session.name, "results": str(output) if output else None}
+    if action == "stop" and last and json.loads((session / ("request-%d" % step)).read_text()) == ["stop"]:
+        raise ValueError("Runner is shutting down; retry stop")
+    if not alive or (step and last is None):
+        raise ValueError("Runner ended or action unresolved; inspect status and guest log before retry")
+    if action in ("observe", "relaunch", "stop"):
+        valid = not args
+    elif action == "type":
+        valid = len(args) == 1
+    elif action == "key":
+        valid = len(args) == 1 and re.fullmatch(r"(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])", args[0])
+    elif action in ("read", "click"):
+        valid = len(args) == 2 and args[0] in ("--id", "--label")
+        if action == "click" and len(args) == 3 and args[0] == "--point":
+            valid = all(math.isfinite(float(v)) for v in args[1:])
+    else:
+        valid = False
+    if not valid:
+        raise ValueError("Invalid action arguments; see e2e ui --help")
+    step += 1
+    temp = session / "pending"
+    temp.write_text(json.dumps([action, *args]))
+    temp.rename(session / ("request-%d" % step))
+    for _ in range(600):
+        reply = receipt(step)
+        if reply:
+            reply.update(session=session.name, step=step)
+            png = output / ("window-%d.png" % step)
+            if png.exists():
+                reply["png"] = base64.b64encode(png.read_bytes()).decode()
+            if action == "stop":
+                for _ in range(300):
+                    if not runner_state(session)[0]:
+                        reply["evidence"] = str(session)
+                        reply["results"] = str(output)
+                        break
+                    time.sleep(.1)
+                if "evidence" not in reply:
+                    raise ValueError("Runner is still shutting down; retry stop")
+            return reply
+        if not runner_state(session)[0]:
+            break
+        time.sleep(.1)
+    raise ValueError("Action outcome unknown; inspect status before issuing another action")
+
+with (root / "lock").open("a") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    try:
+        print(json.dumps(run()))
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+        sys.exit(str(exc))

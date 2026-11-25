@@ -5,6 +5,7 @@ struct CLI {
     static let usageExitCode: Int32 = 2
 
     enum ParsedCommand {
+        case ui([String])
         case help
         case subcommandHelp(String)
         case exec(ExecInvocation)
@@ -72,6 +73,7 @@ struct CLI {
         usage: e2e <command>
 
         commands:
+          ui <action>                 drive a guest macOS application
           init                        scaffold .e2e.env and e2e/excludes.rsync
           doctor [options]            verify host, guest, and connectivity
           config [<key>]              print resolved configuration
@@ -135,6 +137,22 @@ struct CLI {
         do {
             let command = try parse(arguments: arguments)
             switch command {
+            case let .ui(arguments):
+                var args = arguments
+                var options = ExecOptions()
+                if args.first == "--env-file" {
+                    guard args.count >= 3 else { throw UsageError(message: "expected --env-file PATH ACTION") }
+                    options.envFile = args[1]
+                    args.removeFirst(2)
+                }
+                let config = try loadConfig(for: options)
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+                let resource = Bundle.module.resourceURL!.appendingPathComponent("UI/client.py")
+                process.arguments = [resource.path, config.hostOut] + Array(SSHRsync.sshArgs(config: config, remoteCommand: "").dropLast()) + ["--"] + args
+                try process.run()
+                process.waitUntilExit()
+                return process.terminationStatus
             case .help:
                 fputs(Self.usageBanner + "\n", stderr)
                 return 0
@@ -241,6 +259,12 @@ struct CLI {
         switch command {
         case "--help", "-h", "help":
             return .help
+        case "ui":
+            let args = Array(userArguments.dropFirst())
+            if args.isEmpty || args.first == "--help" || args.first == "-h" {
+                return .subcommandHelp("e2e ui [--env-file PATH] check | start (--bundle-id ID | --app GUEST_PATH) [--idle SECONDS] [-- ARGS...] | status | observe | click (--id ID | --label LABEL | --point X Y) | read (--id ID | --label LABEL) | type TEXT | key CHORD | relaunch | stop")
+            }
+            return .ui(args)
         case "exec":
             let rest = Array(userArguments.dropFirst())
             let beforeSeparator = rest.firstIndex(of: "--").map { Array(rest[..<$0]) } ?? rest

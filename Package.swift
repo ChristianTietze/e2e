@@ -18,7 +18,8 @@ let package = Package(
             name: "e2e",
             dependencies: [
                 .product(name: "Subprocess", package: "swift-subprocess"),
-            ]
+            ],
+            resources: [.copy("UI")]
         ),
         .testTarget(
             name: "E2ETests",

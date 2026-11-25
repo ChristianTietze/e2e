@@ -237,3 +237,13 @@ Example lines:
 {"kind":"process_exit","phase":null,"argv":null,"exitCode":0,"timestamp":"2026-02-24T23:24:01Z","note":null}
 ```
 
+
+### Interactive guest desktop
+
+From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com.apple.TextEdit`. Run `e2e ui key cmd+n`, `e2e ui type "Guest smoke check"`, then `e2e ui observe` to retrieve the tree and screenshot. Run `e2e ui stop` to collect the session archive. See `e2e ui --help` for selectors and commands. Set a session timeout with `start --idle SECONDS` (default 1800). Use `e2e ui --env-file PATH ACTION` when the project config lives elsewhere.
+
+The signed-in Apple Silicon guest needs Xcode with working UI testing and Python 3. Install from a checkout with `swift build -c release` and put the resulting executable **and its e2e_e2e.bundle** together on the host. The first start builds the bundled XCTest project on the guest. A later start reuses it. For local development invoke `swift run --package-path /path/to/e2e e2e ui --help`. Install the optional agent skill by linking `skills/guest-ui` into your agent skills directory.
+
+`start --app PATH -- ARG...` registers a guest app with LaunchServices and targets its bundle identifier. Use a distinct bundle identifier when multiple builds are registered. One active session per guest login is supported. External UI jobs can race the preflight check. Inspect `status` after an interruption, then verify any uncertain input before retrying. Screenshots and archives live under `E2E_HOST_OUT/ui`; preserve evidence you want to keep before another workflow clears that directory.
+
+For a repeatable TextEdit smoke run, execute `scripts/ui-smoke` from a configured project (optionally pass `--env-file PATH`). It opens a disposable document, verifies a unique typed marker in the accessibility tree and retrieves a PNG and session archive.

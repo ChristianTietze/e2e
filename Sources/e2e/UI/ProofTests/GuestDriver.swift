@@ -1,0 +1,63 @@
+import XCTest
+
+final class GuestDriver: XCTestCase {
+    @MainActor func testDriveGuestDesktop() throws {
+        let fm = FileManager.default
+        let active = URL(fileURLWithPath: "/tmp/e2e-ui-\(getuid())/active")
+        let directory = active.resolvingSymlinksInPath().standardizedFileURL
+        let data = try Data(contentsOf: directory.appendingPathComponent("config"))
+        struct Config: Decodable { let bundle: String; let args: [String]; let idle: Int }
+        let config = try JSONDecoder().decode(Config.self, from: data)
+        let app = XCUIApplication(bundleIdentifier: config.bundle)
+        app.launchArguments = config.args
+        app.launch()
+        let output = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: output, withIntermediateDirectories: true)
+        print("E2E_OUTPUT " + output.path)
+        var step = 1
+        while true {
+            let request = directory.appendingPathComponent("request-\(step)")
+            let deadline = Date().addingTimeInterval(Double(config.idle))
+            while !fm.fileExists(atPath: request.path) {
+                if Date() >= deadline { return }
+                Thread.sleep(forTimeInterval: 0.15)
+            }
+            let args = try JSONDecoder().decode([String].self, from: Data(contentsOf: request))
+            var reply = ["ok": "ok"]
+            switch args[0] {
+            case "stop": break
+            case "relaunch": app.terminate(); app.launch()
+            case "observe":
+                reply["ok"] = app.debugDescription
+                if app.windows.firstMatch.exists {
+                    try app.windows.firstMatch.screenshot().pngRepresentation.write(to: output.appendingPathComponent("window-\(step).png"))
+                }
+            case "type": app.typeText(args[1])
+            case "key":
+                let keys = args[1].components(separatedBy: "+")
+                var flags: XCUIElement.KeyModifierFlags = []
+                let modifiers: [String: XCUIElement.KeyModifierFlags] = ["cmd": .command, "shift": .shift, "opt": .option, "ctrl": .control]
+                for key in keys.dropLast() { flags.formUnion(modifiers[key]!) }
+                let named: [String: XCUIKeyboardKey] = ["return": .return, "escape": .escape, "tab": .tab, "delete": .delete]
+                let key = keys.last!
+                app.typeKey(named[key]?.rawValue ?? key, modifierFlags: flags)
+            default:
+                if args[1] == "--point" {
+                    let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                    origin.withOffset(CGVector(dx: Double(args[2])!, dy: Double(args[3])!)).click()
+                } else {
+                    let attribute = args[1] == "--id" ? "identifier" : "label"
+                    let matches = app.descendants(matching: .any).matching(NSPredicate(format: "%K == %@", attribute, args[2])).allElementsBoundByIndex
+                    if matches.count != 1 {
+                        reply = ["error": "Found \(matches.count) matches: " + matches.map { $0.debugDescription }.joined(separator: "\n")]
+                    } else if args[0] == "read" {
+                        reply["ok"] = matches[0].value.map { String(describing: $0) } ?? matches[0].label
+                    } else { matches[0].click() }
+                }
+            }
+            try JSONEncoder().encode(reply).write(to: output.appendingPathComponent("result-\(step)"), options: .atomic)
+            if args[0] == "stop" { return }
+            step += 1
+        }
+    }
+}
