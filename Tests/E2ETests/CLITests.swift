@@ -415,6 +415,25 @@ struct CLISuite {
     }
 
     @Test
+    func `dryRun renders each argument as one shell word`() {
+        let config = E2EConfig(
+            sshHost: "vm.local",
+            sshUser: "builder",
+            hostRoot: "/host/project",
+            guestRoot: "/guest/project",
+            guestOut: "/guest/project/out",
+            hostOut: "/host/out"
+        )
+        var lines: [String] = []
+        CLI.dryRun(guestCommand: ["echo", "ok"], config: config, writer: { lines.append($0) })
+
+        let ssh = "ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
+        #expect(lines.contains("[preflight] \(ssh) builder@vm.local 'echo ok'"))
+        #expect(lines.contains("[sync host->guest] rsync -az --delete --mkpath -e '\(ssh)' /host/project/ builder@vm.local:/guest/project/"))
+        #expect(lines.contains("[guest exec] \(ssh) builder@vm.local \"cd '/guest/project' && 'echo' 'ok'\""))
+    }
+
+    @Test
     func `dryRun skips clear when clearGuestOut is false`() {
         let config = E2EConfig(
             sshHost: "vm.local",

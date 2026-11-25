@@ -50,6 +50,22 @@ enum SSHRsync {
         ]
     }
 
+    /// Joins argv into one line that a POSIX shell splits back into the same argv.
+    static func render(_ argv: [String]) -> String {
+        argv.map(shellWord).joined(separator: " ")
+    }
+
+    private static func shellWord(_ value: String) -> String {
+        let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./_-")
+        if !value.isEmpty, value.unicodeScalars.allSatisfy(plain.contains) {
+            return value
+        }
+        if value.contains("'"), !value.contains(where: { "\"$`\\!".contains($0) }) {
+            return "\"\(value)\""
+        }
+        return shellQuote(value)
+    }
+
     private static func target(_ config: E2EConfig) -> String {
         "\(config.sshUser)@\(config.sshHost)"
     }

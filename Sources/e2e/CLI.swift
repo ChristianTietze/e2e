@@ -547,13 +547,13 @@ struct CLI {
         config: E2EConfig,
         writer: (String) -> Void = { fputs($0 + "\n", stderr) }
     ) {
-        writer("[preflight] \(SSHRsync.preflightArgs(config: config).joined(separator: " "))")
-        writer("[sync host->guest] \(SSHRsync.rsyncHostToGuestArgs(config: config).joined(separator: " "))")
+        writer("[preflight] \(SSHRsync.render(SSHRsync.preflightArgs(config: config)))")
+        writer("[sync host->guest] \(SSHRsync.render(SSHRsync.rsyncHostToGuestArgs(config: config)))")
         if config.clearGuestOut {
-            writer("[clear guest out] \(SSHRsync.clearGuestOutArgs(config: config).joined(separator: " "))")
+            writer("[clear guest out] \(SSHRsync.render(SSHRsync.clearGuestOutArgs(config: config)))")
         }
-        writer("[guest exec] \(SSHRsync.guestExecArgs(config: config, guestCommand: guestCommand).joined(separator: " "))")
-        writer("[pull artifacts] \(SSHRsync.rsyncGuestToHostArgs(config: config).joined(separator: " "))")
+        writer("[guest exec] \(SSHRsync.render(SSHRsync.guestExecArgs(config: config, guestCommand: guestCommand)))")
+        writer("[pull artifacts] \(SSHRsync.render(SSHRsync.rsyncGuestToHostArgs(config: config)))")
     }
 
     private func makeTraceSink(config: E2EConfig) -> any TraceSink {

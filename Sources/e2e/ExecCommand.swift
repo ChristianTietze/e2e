@@ -63,7 +63,7 @@ enum ExecCommand {
             emit(.phaseStart, phase: .guestExec, traceSink: traceSink)
             statusWriter("[e2e] \(phaseDisplayName(.guestExec))...")
             if config.printCommand {
-                statusWriter("[e2e] $ \(guestExecCommand.joined(separator: " "))")
+                statusWriter("[e2e] $ \(SSHRsync.render(guestExecCommand))")
             }
             emit(.commandStart, phase: .guestExec, argv: guestExecCommand, traceSink: traceSink)
 
@@ -98,7 +98,7 @@ enum ExecCommand {
             emit(.phaseStart, phase: .pullGuestToHost, traceSink: traceSink)
             statusWriter("[e2e] \(phaseDisplayName(.pullGuestToHost))...")
             if config.printCommand {
-                statusWriter("[e2e] $ \(pullCommand.joined(separator: " "))")
+                statusWriter("[e2e] $ \(SSHRsync.render(pullCommand))")
             }
             emit(.commandStart, phase: .pullGuestToHost, argv: pullCommand, traceSink: traceSink)
             do {
@@ -173,7 +173,7 @@ enum ExecCommand {
         emit(.phaseStart, phase: phase, traceSink: traceSink)
         statusWriter("[e2e] \(phaseDisplayName(phase))...")
         if printCommand {
-            statusWriter("[e2e] $ \(command.joined(separator: " "))")
+            statusWriter("[e2e] $ \(SSHRsync.render(command))")
         }
         emit(.commandStart, phase: phase, argv: command, traceSink: traceSink)
         let exitCode: Int32
