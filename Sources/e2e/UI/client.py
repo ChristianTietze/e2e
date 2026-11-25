@@ -38,15 +38,16 @@ if args[0] == "stop" and "evidence" in reply:
     folder = Path(sys.argv[1]) / "ui" / reply["session"]
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "session.tar.gz"
-    with tempfile.NamedTemporaryFile(dir=folder) as archive:
+    with tempfile.TemporaryDirectory(dir=folder) as staging:
+        pending = Path(staging) / path.name
         fetch = "tar czf - -C " + shlex.quote(reply["evidence"]) + " ."
         results = reply.pop("results", None)
         if results:
             guest_results = Path(results)
             fetch += " -C " + shlex.quote(str(guest_results.parent)) + " " + shlex.quote(guest_results.name)
-        subprocess.run(sys.argv[2:split] + [fetch], stdout=archive, check=True)
-        import shutil
-        shutil.copyfile(archive.name, path)
+        with pending.open("xb") as archive:
+            subprocess.run(sys.argv[2:split] + [fetch], stdout=archive, check=True)
+        pending.replace(path)
     subprocess.run(sys.argv[2:split] + [command], input=json.dumps({"args": ["_release", reply["session"]]}),
                    text=True, stdout=subprocess.DEVNULL, check=True)
     reply["evidence"] = str(path.resolve())
