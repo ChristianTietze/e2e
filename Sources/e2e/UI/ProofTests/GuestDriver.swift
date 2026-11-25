@@ -67,7 +67,10 @@ final class GuestDriver: XCTestCase {
                     let attribute = args[1] == "--id" ? "identifier" : "label"
                     let matches = app.descendants(matching: .any).matching(NSPredicate(format: "%K == %@", attribute, args[2])).allElementsBoundByIndex
                     if matches.count != 1 {
-                        reply = ["error": "Found \(matches.count) matches: " + matches.map { $0.debugDescription }.joined(separator: "\n")]
+                        let selector = "\(args[1]) \(String(reflecting: args[2]))"
+                        let hint = "Run observe --tree-only to find a unique identifier or label."
+                        let samples = matches.prefix(5).map { $0.debugDescription }
+                        reply = ["error": (["Found \(matches.count) matches for \(selector). \(hint)"] + samples).joined(separator: "\n")]
                     } else if args[0] == "read" {
                         reply["ok"] = matches[0].value.map { String(describing: $0) } ?? matches[0].label
                     } else { matches[0].click() }

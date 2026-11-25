@@ -19,6 +19,10 @@ try:
     ui("--session", session, "key", "cmd+n")
     marker = "ui-" + uuid.uuid4().hex[:10]
     ui("--session", session, "type", marker)
+    missing = subprocess.run([*cli, "--session", session, "read", "--id", marker],
+                             text=True, capture_output=True)
+    if missing.returncode != 1 or "observe --tree-only" not in json.loads(missing.stdout)["error"]:
+        sys.exit("Missing selector did not return a recovery hint")
     tree = ui("--session", session, "observe", "--tree-only")
     if marker not in tree["ok"] or "screenshot" in tree:
         sys.exit("Expected the typed marker and no screenshot in the tree-only reply")
