@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")/.."
+swift build -c release --product e2e
+products=$(swift build -c release --show-bin-path)
+
+bin="$HOME/.local/bin"
+releases="$HOME/.local/share/e2e-ui/releases"
+mkdir -p "$bin" "$releases"
+current=$(readlink "$bin/e2e" || true)
+case "$current" in
+    "$releases"/release.*/e2e)
+        if [ -x "$current" ] && cmp -s "$products/e2e" "$current" &&
+            diff -qr "$products/e2e_e2e.bundle" "$(dirname "$current")/e2e_e2e.bundle" >/dev/null; then
+            echo "Already current: $bin/e2e"
+            exit 0
+        fi
+        ;;
+esac
+
+# Publish the link only after both parts of the release are ready.
+release=$(mktemp -d "$releases/release.XXXXXXXX")
+cp -p "$products/e2e" "$release/e2e"
+cp -R "$products/e2e_e2e.bundle" "$release/"
+links=$(mktemp -d "$bin/.e2e.XXXXXXXX")
+trap 'rmdir "$links"' EXIT
+ln -s "$release/e2e" "$links/e2e"
+mv -fh "$links/e2e" "$bin/e2e"
+echo "Installed $bin/e2e"
