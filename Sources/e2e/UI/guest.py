@@ -126,6 +126,7 @@ def run():
         raise ValueError("Runner is shutting down; retry stop")
     if not alive or (step and last is None):
         raise ValueError("Runner ended or action unresolved; inspect status and guest log before retry")
+    request = [action, *args]
     if action in ("observe", "relaunch", "stop"):
         valid = not args
     elif action == "type":
@@ -135,14 +136,16 @@ def run():
     elif action in ("read", "click"):
         valid = len(args) == 2 and args[0] in ("--id", "--label")
         if action == "click" and len(args) == 3 and args[0] == "--point":
-            valid = all(math.isfinite(float(v)) for v in args[1:])
+            coordinates = [float(value) for value in args[1:]]
+            valid = all(map(math.isfinite, coordinates))
+            request = [action, "--point", *map(repr, coordinates)]
     else:
         valid = False
     if not valid:
         raise ValueError("Invalid action arguments; see e2e ui --help")
     step += 1
     temp = session / "pending"
-    temp.write_text(json.dumps([action, *args]))
+    temp.write_text(json.dumps(request))
     temp.rename(session / ("request-%d" % step))
     for _ in range(600):
         reply = receipt(step)

@@ -53,8 +53,13 @@ final class GuestDriver: XCTestCase {
                 app.typeKey(named[key]?.rawValue ?? key, modifierFlags: flags)
             default:
                 if args[1] == "--point" {
-                    let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-                    origin.withOffset(CGVector(dx: Double(args[2])!, dy: Double(args[3])!)).click()
+                    if args.count == 4, let x = Double(args[2]), let y = Double(args[3]),
+                       x.isFinite, y.isFinite {
+                        let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                        origin.withOffset(CGVector(dx: x, dy: y)).click()
+                    } else {
+                        reply = ["error": "Point coordinates must be finite numbers"]
+                    }
                 } else {
                     let attribute = args[1] == "--id" ? "identifier" : "label"
                     let matches = app.descendants(matching: .any).matching(NSPredicate(format: "%K == %@", attribute, args[2])).allElementsBoundByIndex
