@@ -73,7 +73,7 @@ final class GuestDriver: XCTestCase {
                         if matches.isEmpty && attribute == "label" {
                             hint += " --label compares the accessibility label, which observe prints as label:. A title: in the tree is not a label."
                         }
-                        let samples = matches.prefix(5).map { $0.debugDescription }
+                        let samples = Self.matchSummaries(app: app, predicate: predicate, total: matches.count)
                         reply = ["error": (["Found \(matches.count) matches for \(selector). \(hint)"] + samples).joined(separator: "\n")]
                     } else if args[0] == "read" {
                         reply["ok"] = matches[0].value.map { String(describing: $0) } ?? matches[0].label
@@ -84,5 +84,30 @@ final class GuestDriver: XCTestCase {
             if args[0] == "stop" { return }
             step += 1
         }
+    }
+
+    /// One line per match, at most five, each with its window title when the match lies in a window.
+    @MainActor private static func matchSummaries(app: XCUIApplication, predicate: NSPredicate, total: Int) -> [String] {
+        let limit = 5
+        var lines: [String] = []
+        for window in app.windows.allElementsBoundByIndex where lines.count < limit {
+            let title = window.title
+            for element in window.descendants(matching: .any).matching(predicate).allElementsBoundByIndex.prefix(limit - lines.count) {
+                lines.append("  \(elementLine(element)) (in window \(String(reflecting: title)))")
+            }
+        }
+        if lines.isEmpty {
+            lines = app.descendants(matching: .any).matching(predicate).allElementsBoundByIndex.prefix(limit).map { "  " + elementLine($0) }
+        }
+        if total > lines.count {
+            lines.append("  (\(total - lines.count) more not shown)")
+        }
+        return lines
+    }
+
+    @MainActor private static func elementLine(_ element: XCUIElement) -> String {
+        let first = element.debugDescription.split(separator: "\n").first.map(String.init) ?? ""
+        let line = first.hasPrefix("Attributes: ") ? String(first.dropFirst("Attributes: ".count)) : first
+        return line.count > 300 ? line.prefix(300) + "..." : line
     }
 }
