@@ -122,6 +122,13 @@ struct CLI {
           -e, --env-file <path>        dotenv file (default: .e2e.env)
         """
 
+    static let initUsage = """
+        usage: e2e init
+
+        Create .e2e.env and e2e/excludes.rsync in the current directory.
+        Existing files are kept.
+        """
+
     static let provisionUsage = """
         usage: e2e provision [options] --script <path>
 
@@ -270,7 +277,11 @@ struct CLI {
             let invocation = try parseExecInvocation(arguments: rest)
             return .exec(invocation)
         case "init":
-            guard userArguments.count == 1 else {
+            let rest = userArguments.dropFirst()
+            if rest.contains("--help") || rest.contains("-h") {
+                return .subcommandHelp(Self.initUsage)
+            }
+            guard rest.isEmpty else {
                 throw UsageError(message: "init does not accept positional arguments")
             }
             return .initCommand

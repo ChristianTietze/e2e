@@ -352,6 +352,32 @@ struct CLISuite {
         }
     }
 
+    @Test(arguments: [
+        ["init", "--help"], ["init", "-h"],
+        ["doctor", "--help"], ["config", "--help"], ["config", "set", "--help"],
+        ["exec", "--help"], ["provision", "-h"],
+        ["ui", "--help"], ["ui", "-h"],
+        ["ui", "check", "--help"], ["ui", "start", "--help"], ["ui", "status", "--help"],
+        ["ui", "observe", "--help"], ["ui", "click", "--help"], ["ui", "read", "--help"],
+        ["ui", "type", "--help"], ["ui", "key", "--help"], ["ui", "relaunch", "--help"],
+        ["ui", "stop", "--help"], ["ui", "abort", "-h"],
+    ])
+    func `every subcommand answers help with exit zero`(arguments: [String]) async {
+        let exitCode = await cli.run(arguments: ["e2e"] + arguments)
+        #expect(exitCode == 0)
+    }
+
+    @Test
+    func `init --help describes init`() throws {
+        let parsed = try cli.parse(arguments: ["e2e", "init", "--help"])
+        switch parsed {
+        case let .subcommandHelp(text):
+            #expect(text.contains("usage: e2e init"))
+        default:
+            Issue.record("expected .subcommandHelp")
+        }
+    }
+
     @Test
     func `parses --dry-run flag`() throws {
         let invocation = try cli.parseExecInvocation(arguments: ["--dry-run", "--", "echo", "ok"])
