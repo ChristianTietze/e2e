@@ -230,13 +230,10 @@ enum ConfigLoader {
         return FileManager.default.fileExists(atPath: defaultExcludeFile) ? defaultExcludeFile : ""
     }
 
+    /// Makes the path absolute and removes `.` and `..` lexically, so the result never depends on what exists on disk.
     private static func normalizeHostPath(_ path: String) -> String {
         let expandedPath = NSString(string: path).expandingTildeInPath
-        if expandedPath.hasPrefix("/") {
-            return URL(fileURLWithPath: expandedPath).standardizedFileURL.path
-        }
-
         let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
-        return URL(fileURLWithPath: expandedPath, relativeTo: currentDirectory).standardizedFileURL.path
+        return URL(fileURLWithPath: expandedPath, relativeTo: currentDirectory).absoluteURL.standardized.path
     }
 }
