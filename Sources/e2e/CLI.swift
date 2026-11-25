@@ -547,6 +547,7 @@ struct CLI {
         config: E2EConfig,
         writer: (String) -> Void = { fputs($0 + "\n", stderr) }
     ) {
+        writer("[e2e] dry run: nothing executed. These commands would run, in order:")
         writer("[preflight] \(SSHRsync.render(SSHRsync.preflightArgs(config: config)))")
         writer("[sync host->guest] \(SSHRsync.render(SSHRsync.rsyncHostToGuestArgs(config: config)))")
         if config.clearGuestOut {

@@ -406,12 +406,13 @@ struct CLISuite {
         var lines: [String] = []
         CLI.dryRun(guestCommand: ["echo", "ok"], config: config, writer: { lines.append($0) })
 
-        #expect(lines.count == 5)
-        #expect(lines[0].hasPrefix("[preflight]"))
-        #expect(lines[1].hasPrefix("[sync host->guest]"))
-        #expect(lines[2].hasPrefix("[clear guest out]"))
-        #expect(lines[3].hasPrefix("[guest exec]"))
-        #expect(lines[4].hasPrefix("[pull artifacts]"))
+        #expect(lines.count == 6)
+        #expect(lines[0] == "[e2e] dry run: nothing executed. These commands would run, in order:")
+        #expect(lines[1].hasPrefix("[preflight]"))
+        #expect(lines[2].hasPrefix("[sync host->guest]"))
+        #expect(lines[3].hasPrefix("[clear guest out]"))
+        #expect(lines[4].hasPrefix("[guest exec]"))
+        #expect(lines[5].hasPrefix("[pull artifacts]"))
     }
 
     @Test
@@ -447,7 +448,7 @@ struct CLISuite {
         var lines: [String] = []
         CLI.dryRun(guestCommand: ["echo", "ok"], config: config, writer: { lines.append($0) })
 
-        #expect(lines.count == 4)
+        #expect(lines.count == 5)
         #expect(!lines.contains(where: { $0.hasPrefix("[clear guest out]") }))
     }
 
