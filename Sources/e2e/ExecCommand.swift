@@ -12,9 +12,11 @@ enum ExecCommand {
         case pullGuestToHost
     }
 
-    struct PhaseFailure: Error, Equatable {
+    struct PhaseFailure: Error, Equatable, CustomStringConvertible {
         let phase: Phase
         let exitCode: Int32
+
+        var description: String { "\(phaseDisplayName(phase)) failed (exit \(exitCode))" }
     }
 
     static func run(

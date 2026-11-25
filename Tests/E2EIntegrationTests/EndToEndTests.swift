@@ -36,4 +36,13 @@ struct EndToEndTests {
         #expect(result.exitCode == 31)
         #expect(result.fakeCalls.map(\.phase) == ["preflight", "sync", "clear", "exec", "pull"])
     }
+
+    @Test
+    func `preflight failure names the phase and keeps its exit code`() async throws {
+        let result = try await harness.run(guestCommand: ["echo", "ok"], failPhase: "preflight", failCode: 255)
+
+        #expect(result.exitCode == 255)
+        #expect(result.stderr.contains("error: preflight failed (exit 255)\n"))
+        #expect(!result.stderr.contains("PhaseFailure"))
+    }
 }
