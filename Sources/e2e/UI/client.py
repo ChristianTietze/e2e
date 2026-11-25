@@ -5,14 +5,27 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+import uuid
 
 root = Path(__file__).parent
 split = sys.argv.index("--", 2)
 args = sys.argv[split + 1:]
-if args[0].startswith("_"):
+expected = None
+if args and args[0] == "--session":
+    if len(args) < 3 or not args[1] or args[1].startswith("-"):
+        sys.exit("Expected --session ID ACTION")
+    expected, args = args[1], args[2:]
+if not args or args[0].startswith(("_", "-")):
     sys.exit("Unknown UI command")
+if expected is not None and args[0] in ("start", "check"):
+    sys.exit(args[0] + " does not take --session")
 payload = {"args": args}
+if expected is not None:
+    payload["session"] = expected
 if args[0] == "start":
+    session = uuid.uuid4().hex
+    payload["session"] = session
+    print("Starting guest session " + session, file=sys.stderr, flush=True)
     files = {}
     for directory in ("GuestDriverProof.xcodeproj", "ProofApp", "ProofTests"):
         for path in sorted((root / directory).rglob("*")):

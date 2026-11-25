@@ -262,7 +262,18 @@ struct CLI {
         case "ui":
             let args = Array(userArguments.dropFirst())
             if args.isEmpty || args.first == "--help" || args.first == "-h" {
-                return .subcommandHelp("e2e ui [--env-file PATH] check | start (--bundle-id ID | --app GUEST_PATH) [--idle SECONDS] [-- ARGS...] | status | observe | click (--id ID | --label LABEL | --point X Y) | read (--id ID | --label LABEL) | type TEXT | key CHORD | relaunch | stop")
+                return .subcommandHelp("""
+                    e2e ui [--env-file PATH] check
+                    e2e ui [--env-file PATH] start (--bundle-id ID | --app GUEST_PATH) [--idle SECONDS] [-- ARGS...]
+                    e2e ui [--env-file PATH] status
+                    e2e ui [--env-file PATH] --session ID ACTION
+
+                    Session actions:
+                      status | observe | click (--id ID | --label LABEL | --point X Y)
+                      read (--id ID | --label LABEL) | type TEXT | key CHORD | relaunch | stop
+
+                    Use the ID from start. Bare status discovers the active session ID.
+                    """)
             }
             return .ui(args)
         case "exec":

@@ -37,7 +37,7 @@ else:
 
     def stop(self, fetch_exit):
         return subprocess.run(
-            [*self.client, str(fetch_exit), "--", "stop"], capture_output=True, text=True
+            [*self.client, str(fetch_exit), "--", "--session", "session", "stop"], capture_output=True, text=True
         )
 
     def test_reader_keeps_its_complete_archive_during_republication(self):

@@ -12,7 +12,6 @@ import shutil
 import subprocess
 import sys
 import time
-import uuid
 
 os.umask(0o077)
 root = Path("/tmp/e2e-ui-%d" % os.getuid())
@@ -46,9 +45,9 @@ def runner_state(session):
         alive = pidfile.exists() and subprocess.run(["kill", "-0", pidfile.read_text()], stderr=subprocess.DEVNULL).returncode == 0
     return alive, output
 
-def start():
+def start(expected):
     if active.exists():
-        raise ValueError("Existing session " + active.resolve().name + ": use status or stop")
+        raise ValueError("Existing session " + active.resolve().name + ": use status and coordinate with its owner")
     version = check()
     parser = argparse.ArgumentParser()
     group = parser.add_mutually_exclusive_group(required=True)
@@ -78,7 +77,7 @@ def start():
             path.write_text(content)
         subprocess.run(["xcodebuild", "build-for-testing", *cmd], cwd=cache, stdout=sys.stderr, check=True)
         (cache / "ready").touch()
-    session = root / uuid.uuid4().hex
+    session = root / expected
     session.mkdir()
     (session / "config").write_text(json.dumps(dict(target, idle=opts.idle, args=args[split+1:])))
     active.symlink_to(session)
@@ -92,18 +91,31 @@ def start():
         if not alive:
             break
         time.sleep(0.1)
-    raise ValueError("Startup incomplete; inspect " + str(session / "log"))
+    raise ValueError("Startup incomplete; inspect status for session " + session.name)
 
 def run():
-    if action == "start":
-        return start()
+    expected = payload.get("session")
+    if action == "_release":
+        expected = args[0] if len(args) == 1 else None
     if action == "check":
+        if expected is not None or args:
+            raise ValueError("check takes no arguments")
         return {"xcode": check()}
+    if action == "status" and args:
+        raise ValueError("Use e2e ui [--session ID] status")
+    if expected is None:
+        if action == "status":
+            return {"session": active.resolve().name if active.exists() else None}
+        raise ValueError("Expected a session ID; see e2e ui --help")
+    if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{32}", expected):
+        raise ValueError("Invalid session ID")
+    if action == "start":
+        return start(expected)
     if not active.exists():
-        if action in ("status", "stop"):
-            return {"session": None}
-        raise ValueError("Start a guest session first")
+        raise ValueError("Session " + expected + " is no longer active")
     session = active.resolve()
+    if session.name != expected:
+        raise ValueError("Expected session " + expected + " but active session is " + session.name)
     alive, output = runner_state(session)
     step = max((int(p.name.split("-")[1]) for p in session.glob("request-*")), default=0)
     def receipt(i):
@@ -111,7 +123,7 @@ def run():
         return json.loads(path.read_text()) if path and path.exists() else None
     last = receipt(step)
     if action == "_release":
-        if args != [session.name] or alive:
+        if alive:
             raise ValueError("Session changed; evidence retained")
         active.unlink()
         shutil.rmtree(session)
@@ -125,7 +137,7 @@ def run():
     if action == "stop" and last and json.loads((session / ("request-%d" % step)).read_text()) == ["stop"]:
         raise ValueError("Runner is shutting down; retry stop")
     if not alive or (step and last is None):
-        raise ValueError("Runner ended or action unresolved; inspect status and guest log before retry")
+        raise ValueError("Runner ended or action unresolved; inspect status for this session before retry")
     request = [action, *args]
     if action in ("observe", "relaunch", "stop"):
         valid = not args
@@ -167,7 +179,7 @@ def run():
         if not runner_state(session)[0]:
             break
         time.sleep(.1)
-    raise ValueError("Action outcome unknown; inspect status before issuing another action")
+    raise ValueError("Action outcome unknown; inspect status for this session before issuing another action")
 
 with (root / "lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)

@@ -14,12 +14,12 @@ def ui(*args):
     return json.loads(result)
 
 ui("check")
-ui("start", "--bundle-id", "com.apple.TextEdit")
+session = ui("start", "--bundle-id", "com.apple.TextEdit")["session"]
 try:
-    ui("key", "cmd+n")
+    ui("--session", session, "key", "cmd+n")
     marker = "ui-" + uuid.uuid4().hex[:10]
-    ui("type", marker)
-    observation = ui("observe")
+    ui("--session", session, "type", marker)
+    observation = ui("--session", session, "observe")
     if marker not in observation["ok"]:
         sys.exit("TextEdit tree did not contain the typed marker")
     screenshot = Path(observation["screenshot"])
@@ -27,4 +27,4 @@ try:
         sys.exit("Missing PNG")
     print(screenshot)
 finally:
-    print(ui("stop")["evidence"])
+    print(ui("--session", session, "stop")["evidence"])

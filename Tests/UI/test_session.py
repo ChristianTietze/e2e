@@ -1,0 +1,124 @@
+"""Run with python3 -m unittest discover -s Tests/UI."""
+from contextlib import redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+CLIENT = Path(__file__).resolve().parents[2] / "Sources/e2e/UI/client.py"
+OLD = "a" * 32
+CURRENT = "b" * 32
+
+
+def fake_ssh(guest_root, command):
+    python, option, source = shlex.split(command)
+    assert (python, option) == ("python3", "-c")
+    payload = sys.stdin.read()
+    disconnected_start = json.loads(payload)["args"][0] == "start"
+    sys.stdin = io.StringIO(payload)
+
+    def isolated_path(path, *parts):
+        if path == "/tmp/e2e-ui-%d" % os.getuid():
+            return guest_root
+        return Path(path, *parts)
+
+    guest = compile(source, "guest.py", "exec")
+    with patch("pathlib.Path", side_effect=isolated_path):
+        if disconnected_start:
+            with redirect_stdout(io.StringIO()):
+                exec(guest, {"__name__": "__main__"})
+            sys.exit(255)
+        exec(guest, {"__name__": "__main__"})
+
+
+class SessionTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.guest = self.root / "guest"
+
+    def ui(self, *args, env=None):
+        transport = [sys.executable, __file__, "--fake-ssh", str(self.guest)]
+        return subprocess.run(
+            [sys.executable, CLIENT, self.root / "output", *transport, "--", *args],
+            env=env, capture_output=True, text=True,
+        )
+
+    def test_only_matching_id_can_use_active_session(self):
+        session = self.guest / CURRENT
+        session.mkdir(parents=True, mode=0o700)
+        self.guest.chmod(0o700)
+        (self.guest / "active").symlink_to(session)
+        (session / "pid").write_text(str(os.getpid()))
+
+        discovery = self.ui("status")
+        self.assertEqual(discovery.returncode, 0, discovery.stderr)
+        self.assertEqual(json.loads(discovery.stdout), {"session": CURRENT})
+
+        actions = [
+            ("observe",), ("click", "--id", "target"), ("read", "--label", "Target"),
+            ("type", "text"), ("key", "a"), ("relaunch",), ("stop",),
+        ]
+        for action in actions:
+            with self.subTest(action=action):
+                bare = self.ui(*action)
+                self.assertEqual(bare.returncode, 1, bare.stderr)
+                self.assertIn("Expected a session ID", bare.stderr)
+
+        for action in [("status",), *actions]:
+            with self.subTest(action=action):
+                stale = self.ui("--session", OLD, *action)
+                self.assertEqual(stale.returncode, 1, stale.stderr)
+                self.assertEqual(stale.stderr.strip(), f"Expected session {OLD} but active session is {CURRENT}")
+
+        scoped = self.ui("--session", CURRENT, "status")
+        self.assertEqual(scoped.returncode, 0, scoped.stderr)
+        self.assertEqual(json.loads(scoped.stdout), {
+            "session": CURRENT, "alive": True, "last": 0, "receipt": None,
+            "outcome": "observed", "log": str(session / "log"),
+        })
+
+    def test_disconnected_start_can_identify_its_session(self):
+        tools = self.root / "bin"
+        tools.mkdir()
+        stubs = {
+            "stat": 'id -un',
+            "ps": ':',
+            "xcodebuild": '''case "$1" in
+    -version) echo "Fake Xcode" ;;
+    test-without-building) echo "E2E_OUTPUT $PWD" ;;
+esac''',
+        }
+        for name, body in stubs.items():
+            tool = tools / name
+            tool.write_text("#!/bin/sh\n" + body + "\n")
+            tool.chmod(0o700)
+
+        env = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"])
+        start = self.ui("start", "--bundle-id", "com.apple.TextEdit", env=env)
+        self.assertEqual(start.returncode, 255, start.stderr)
+        self.assertIn("Guest unreachable", start.stderr)
+        announced = start.stderr.splitlines()[0]
+        self.assertRegex(announced, r"^Starting guest session [0-9a-f]{32}$")
+        expected = announced.split()[-1]
+
+        discovery = self.ui("status")
+        self.assertEqual(discovery.returncode, 0, discovery.stderr)
+        self.assertEqual(json.loads(discovery.stdout), {"session": expected})
+        scoped = self.ui("--session", expected, "status")
+        self.assertEqual(scoped.returncode, 0, scoped.stderr)
+        self.assertEqual(json.loads(scoped.stdout)["session"], expected)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--fake-ssh"]:
+        fake_ssh(Path(sys.argv[2]), sys.argv[3])
+    else:
+        unittest.main()
