@@ -42,7 +42,7 @@ final class GuestDriver: XCTestCase {
             case "relaunch": app.terminate(); app.launch()
             case "observe":
                 reply["ok"] = app.debugDescription
-                if app.windows.firstMatch.exists {
+                if !args.contains("--tree-only"), app.windows.firstMatch.exists {
                     try app.windows.firstMatch.screenshot().pngRepresentation.write(to: output.appendingPathComponent("window-\(step).png"))
                 }
             case "type": app.typeText(args[1])

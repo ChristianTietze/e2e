@@ -19,6 +19,9 @@ try:
     ui("--session", session, "key", "cmd+n")
     marker = "ui-" + uuid.uuid4().hex[:10]
     ui("--session", session, "type", marker)
+    tree = ui("--session", session, "observe", "--tree-only")
+    if marker not in tree["ok"] or "screenshot" in tree:
+        sys.exit("Expected the typed marker and no screenshot in the tree-only reply")
     observation = ui("--session", session, "observe")
     if marker not in observation["ok"]:
         sys.exit("TextEdit tree did not contain the typed marker")

@@ -187,7 +187,9 @@ def run(lock_fd):
     if not alive or (step and last is None):
         raise ValueError("Runner ended or action unresolved; inspect status for this session before retry")
     request = [action, *args]
-    if action in ("observe", "relaunch", "stop"):
+    if action == "observe":
+        valid = args in ([], ["--tree-only"])
+    elif action in ("relaunch", "stop"):
         valid = not args
     elif action == "type":
         valid = len(args) == 1
@@ -212,7 +214,7 @@ def run(lock_fd):
         if reply:
             reply.update(session=session.name, step=step)
             png = output / ("window-%d.png" % step)
-            if png.exists():
+            if request == ["observe"] and png.exists():
                 reply["png"] = base64.b64encode(png.read_bytes()).decode()
             if action == "stop":
                 for _ in range(300):

@@ -6,6 +6,7 @@ private enum UIAction: String, CaseIterable {
     var usage: String {
         switch self {
         case .start: return "start (--bundle-id ID | --app GUEST_PATH) [--idle SECONDS] [-- ARGS...]"
+        case .observe: return "observe [--tree-only]"
         case .click: return "click (--id ID | --label LABEL | --point X Y)"
         case .read: return "read (--id ID | --label LABEL)"
         case .type: return "type TEXT"
@@ -78,7 +79,8 @@ extension CLI {
         let operands = Array(args)
         let valid: Bool
         switch action {
-        case .check, .status, .observe, .relaunch, .stop, .abort: valid = operands.isEmpty
+        case .observe: valid = operands.isEmpty || operands == ["--tree-only"]
+        case .check, .status, .relaunch, .stop, .abort: valid = operands.isEmpty
         case .type: valid = operands.count == 1
         case .key:
             valid = operands.count == 1 && operands[0].range(
