@@ -34,6 +34,22 @@ struct DoctorIntegrationTests {
         #expect(result.stderr.contains("align host and guest Xcode versions"))
     }
 
+    @Test
+    func `doctor skips guest checks when ssh is unreachable`() async throws {
+        let result = try await runDoctor(extraEnv: [
+            "FAKE_FAIL_PHASE": "preflight",
+            "FAKE_FAIL_CODE": "255",
+        ])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr.contains("[ ] ssh connectivity to guest"))
+        #expect(result.stderr.contains("[-] guest tool reachable: rsync (skipped: no SSH connection)"))
+        #expect(result.stderr.contains("[-] guest tool reachable: xcodebuild (skipped: no SSH connection)"))
+        #expect(result.stderr.contains("[-] guest tool reachable: mise (skipped: no SSH connection)"))
+        #expect(result.stderr.contains("[-] host/guest xcodebuild -version parity (skipped: no SSH connection)"))
+        #expect(!result.stderr.contains("in the guest"))
+    }
+
     private func runDoctor(extraEnv: [String: String] = [:]) async throws -> (exitCode: Int32, stderr: String) {
         let repoRoot = try repoRootURL()
         let binary = try binaryURL(repoRoot: repoRoot)

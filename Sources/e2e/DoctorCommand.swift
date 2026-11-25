@@ -51,40 +51,32 @@ enum DoctorCommand {
         }
 
         // e) guest tools reachable via SSH
-        let guestRsync = await safeRunOutput(
-            SSHRsync.sshArgs(config: config, remoteCommand: "rsync --version"),
-            outputRunner: outputRunner
-        )
-        if guestRsync.exitCode == 0 {
-            statusWriter("[x] guest tool reachable: rsync")
-        } else {
-            hasFailure = true
-            statusWriter("[ ] guest tool reachable: rsync")
-            statusWriter("    hint: install rsync in the guest and ensure it is available in non-interactive ssh sessions")
-        }
-
-        let guestXcode = await safeRunOutput(
-            SSHRsync.sshArgs(config: config, remoteCommand: "xcodebuild -version"),
-            outputRunner: outputRunner
-        )
-        if guestXcode.exitCode == 0 {
-            statusWriter("[x] guest tool reachable: xcodebuild")
-        } else {
-            hasFailure = true
-            statusWriter("[ ] guest tool reachable: xcodebuild")
-            statusWriter("    hint: install Xcode + command line tools in the guest and run `xcodebuild -version` over ssh")
-        }
-
-        let guestMise = await safeRunOutput(
-            SSHRsync.sshArgs(config: config, remoteCommand: "mise --version"),
-            outputRunner: outputRunner
-        )
-        if guestMise.exitCode == 0 {
-            statusWriter("[x] guest tool reachable: mise")
-        } else {
-            hasFailure = true
-            statusWriter("[ ] guest tool reachable: mise")
-            statusWriter("    hint: install mise in the guest and make sure ssh can resolve it in PATH")
+        let skippedNoSSH = "(skipped: no SSH connection)"
+        let guestTools = [
+            ("rsync", "rsync --version", "install rsync in the guest and ensure it is available in non-interactive ssh sessions"),
+            ("xcodebuild", "xcodebuild -version", "install Xcode + command line tools in the guest and run `xcodebuild -version` over ssh"),
+            ("mise", "mise --version", "install mise in the guest and make sure ssh can resolve it in PATH"),
+        ]
+        var guestXcode: ProcessRunner.CapturedResult?
+        for (tool, remoteCommand, hint) in guestTools {
+            guard sshPreflight == 0 else {
+                statusWriter("[-] guest tool reachable: \(tool) \(skippedNoSSH)")
+                continue
+            }
+            let result = await safeRunOutput(
+                SSHRsync.sshArgs(config: config, remoteCommand: remoteCommand),
+                outputRunner: outputRunner
+            )
+            if tool == "xcodebuild" {
+                guestXcode = result
+            }
+            if result.exitCode == 0 {
+                statusWriter("[x] guest tool reachable: \(tool)")
+            } else {
+                hasFailure = true
+                statusWriter("[ ] guest tool reachable: \(tool)")
+                statusWriter("    hint: \(hint)")
+            }
         }
 
         // f) host/guest Xcode version parity
@@ -95,7 +87,9 @@ enum DoctorCommand {
             statusWriter("    hint: run `xcodebuild -version` locally and fix host Xcode installation/selection")
         }
 
-        if hostXcode.exitCode == 0 && guestXcode.exitCode == 0 {
+        if sshPreflight != 0 {
+            statusWriter("[-] host/guest xcodebuild -version parity \(skippedNoSSH)")
+        } else if hostXcode.exitCode == 0, let guestXcode, guestXcode.exitCode == 0 {
             let hostVersion = normalizedVersionOutput(hostXcode.stdout)
             let guestVersion = normalizedVersionOutput(guestXcode.stdout)
             if hostVersion == guestVersion {
