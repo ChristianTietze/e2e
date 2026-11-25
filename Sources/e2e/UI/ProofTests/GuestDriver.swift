@@ -65,10 +65,14 @@ final class GuestDriver: XCTestCase {
                     }
                 } else {
                     let attribute = args[1] == "--id" ? "identifier" : "label"
-                    let matches = app.descendants(matching: .any).matching(NSPredicate(format: "%K == %@", attribute, args[2])).allElementsBoundByIndex
+                    let predicate = NSPredicate(format: "%K == %@", attribute, args[2])
+                    let matches = app.descendants(matching: .any).matching(predicate).allElementsBoundByIndex
                     if matches.count != 1 {
                         let selector = "\(args[1]) \(String(reflecting: args[2]))"
-                        let hint = "Run observe --tree-only to find a unique identifier or label."
+                        var hint = "Run observe --tree-only to find a unique identifier or label."
+                        if matches.isEmpty && attribute == "label" {
+                            hint += " --label compares the accessibility label, which observe prints as label:. A title: in the tree is not a label."
+                        }
                         let samples = matches.prefix(5).map { $0.debugDescription }
                         reply = ["error": (["Found \(matches.count) matches for \(selector). \(hint)"] + samples).joined(separator: "\n")]
                     } else if args[0] == "read" {
