@@ -32,6 +32,7 @@ if args[0] == "start":
             if path.is_file():
                 files[str(path.relative_to(root))] = path.read_text()
     payload["files"] = files
+    payload["supervisor"] = (root / "supervisor.py").read_text()
 command = "python3 -c " + shlex.quote((root / "guest.py").read_text())
 proc = subprocess.run(sys.argv[2:split] + [command], input=json.dumps(payload),
                       stdout=subprocess.PIPE, text=True)
@@ -46,7 +47,7 @@ if "png" in reply:
     path = output / ("window-%d.png" % reply["step"])
     path.write_bytes(base64.b64decode(reply.pop("png")))
     reply["screenshot"] = str(path.resolve())
-if args[0] == "stop" and "evidence" in reply:
+if args[0] in ("stop", "abort") and "evidence" in reply:
     import tempfile
     folder = Path(sys.argv[1]) / "ui" / reply["session"]
     folder.mkdir(parents=True, exist_ok=True)

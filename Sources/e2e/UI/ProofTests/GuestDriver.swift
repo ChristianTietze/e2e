@@ -13,6 +13,8 @@ final class GuestDriver: XCTestCase {
             let idle: Int
         }
         let config = try JSONDecoder().decode(Config.self, from: data)
+        let abort = directory.appendingPathComponent("abort")
+        if fm.fileExists(atPath: abort.path) { return }
         let app: XCUIApplication
         if let path = config.appPath {
             app = XCUIApplication(url: URL(fileURLWithPath: path, isDirectory: true))
@@ -29,9 +31,10 @@ final class GuestDriver: XCTestCase {
             let request = directory.appendingPathComponent("request-\(step)")
             let deadline = Date().addingTimeInterval(Double(config.idle))
             while !fm.fileExists(atPath: request.path) {
-                if Date() >= deadline { return }
+                if fm.fileExists(atPath: abort.path) || Date() >= deadline { return }
                 Thread.sleep(forTimeInterval: 0.15)
             }
+            if fm.fileExists(atPath: abort.path) { return }
             let args = try JSONDecoder().decode([String].self, from: Data(contentsOf: request))
             var reply = ["ok": "ok"]
             switch args[0] {

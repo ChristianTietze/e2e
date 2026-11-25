@@ -64,7 +64,7 @@ class SessionTests(unittest.TestCase):
 
         actions = [
             ("observe",), ("click", "--id", "target"), ("read", "--label", "Target"),
-            ("type", "text"), ("key", "a"), ("relaunch",), ("stop",),
+            ("type", "text"), ("key", "a"), ("relaunch",), ("stop",), ("abort",),
         ]
         for action in actions:
             with self.subTest(action=action):

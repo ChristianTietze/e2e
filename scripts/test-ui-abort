@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Exercise guest abort against real subprocesses without SSH, Xcode, or a desktop."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+driver = Path(__file__).resolve().parents[1] / "Sources/e2e/UI"
+
+def wait_for(condition):
+    deadline = time.monotonic() + 5
+    while not condition():
+        if time.monotonic() >= deadline:
+            raise AssertionError("Timed out waiting for fixture")
+        time.sleep(0.05)
+
+def gone(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+with tempfile.TemporaryDirectory() as temporary:
+    fixture = Path(temporary)
+    sessions = fixture / "sessions"
+    source = (driver / "guest.py").read_text().replace(
+        'Path("/tmp/e2e-ui-%d" % os.getuid())', f"Path({str(sessions)!r})",
+    )
+    env = dict(os.environ, PATH=f"{fixture}:{os.environ['PATH']}", UI_FIXTURE=temporary)
+
+    def executable(name, source):
+        path = fixture / name
+        path.write_text(f"#!{sys.executable}\n" + source)
+        path.chmod(0o700)
+
+    executable("stat", "import getpass\nprint(getpass.getuser())\n")
+    executable("id", "import getpass\nprint(getpass.getuser())\n")
+    executable("ps", "pass\n")
+    executable("xcodebuild", '''\
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+if sys.argv[1] == "-version":
+    print("Fixture Xcode")
+if sys.argv[1] != "test-without-building":
+    sys.exit(0)
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+child = subprocess.Popen(["/bin/sleep", "20"])
+directory = Path(sys.argv[sys.argv.index("-resultBundlePath") + 1]).parent
+output = Path(os.environ["UI_FIXTURE"]) / "results"
+output.mkdir()
+print("E2E_OUTPUT " + str(output), flush=True)
+for _ in range(200):
+    if (directory / "request-1").exists():
+        (directory / "received").write_text(str(child.pid))
+        break
+    time.sleep(0.05)
+child.wait()
+''')
+
+    def launch(*args, session=None, **extra):
+        payload = dict(args=args, **extra)
+        if session is not None:
+            payload["session"] = session
+        with tempfile.TemporaryFile(mode="w+") as request:
+            json.dump(payload, request)
+            request.seek(0)
+            return subprocess.Popen([sys.executable, "-c", source], stdin=request,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+
+    def invoke(*args, session=None, **extra):
+        with launch(*args, session=session, **extra) as command:
+            stdout, stderr = command.communicate(timeout=15)
+            return command.returncode, stdout, stderr
+
+    code, stdout, stderr = invoke("start", "--bundle-id", "fixture.test", session="f" * 32, files={},
+                                  supervisor=(driver / "supervisor.py").read_text())
+    assert code == 0, stderr
+    session = json.loads(stdout)["session"]
+    directory = sessions / session
+    unrelated = subprocess.Popen(["/bin/sleep", "20"], start_new_session=True)
+    try:
+        with launch("type", "do not replay", session=session) as pending:
+            received = directory / "received"
+            wait_for(received.exists)
+            child = int(received.read_text())
+            pending.terminate()
+            pending.wait(timeout=5)
+        code, _, _ = invoke("abort", session="0" * 32)
+        assert code != 0
+        assert not gone(child)
+        code, stdout, stderr = invoke("abort", session=session)
+        assert code == 0, stderr
+        reply = json.loads(stdout)
+        assert (reply["session"], reply["last"], reply["receipt"], reply["outcome"]) == (session, 1, None, "unknown"), reply
+        assert json.loads((Path(reply["evidence"]) / "request-1").read_text()) == ["type", "do not replay"]
+        assert gone(child) and unrelated.poll() is None
+        code, stdout, stderr = invoke("abort", session=session)
+        assert code == 0 and json.loads(stdout) == reply, (stdout, stderr)
+    finally:
+        unrelated.terminate()
+        unrelated.wait(timeout=5)
+
+print("Abort ended owned subprocesses and kept the unresolved request for collection.")

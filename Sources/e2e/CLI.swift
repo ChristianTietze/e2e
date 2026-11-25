@@ -270,7 +270,7 @@ struct CLI {
 
                     Session actions:
                       status | observe | click (--id ID | --label LABEL | --point X Y)
-                      read (--id ID | --label LABEL) | type TEXT | key CHORD | relaunch | stop
+                      read (--id ID | --label LABEL) | type TEXT | key CHORD | relaunch | stop | abort
 
                     Use the ID from start. Bare status discovers the active session ID.
                     """)

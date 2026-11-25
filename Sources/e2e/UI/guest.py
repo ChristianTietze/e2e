@@ -45,7 +45,41 @@ def runner_state(session):
         alive = pidfile.exists() and subprocess.run(["kill", "-0", pidfile.read_text()], stderr=subprocess.DEVNULL).returncode == 0
     return alive, output
 
-def start(expected):
+def abort_ready(session):
+    pidfile = session / "pid"
+    if pidfile.exists():
+        try:
+            os.killpg(int(pidfile.read_text()), 0)
+        except ProcessLookupError:
+            pass
+        else:
+            return False
+    cachefile = session / "cache"
+    # An older start could publish active before recording the group PID.
+    if not cachefile.exists() and not pidfile.exists():
+        result_bundle = str(root / session.name / "run.xcresult")
+        if any(result_bundle in line.split() for line in capture("ps", "-axww", "-o", "command=").splitlines()):
+            return False
+    derived = (Path(cachefile.read_text()).resolve() / "Derived") if cachefile.exists() else root.resolve()
+    for command in capture("ps", "-axo", "comm=").splitlines():
+        executable = Path(command.strip())
+        if executable.name == "ProofTests-Runner" and derived in executable.resolve().parents:
+            return False
+    return True
+
+def abort(session):
+    if args:
+        raise ValueError("Abort takes no action arguments; use e2e ui --session ID abort")
+    if not (session / "cache").exists() and not abort_ready(session):
+        raise ValueError("Legacy runner has no abort supervisor. End its process group in the guest, then retry abort. Evidence: " + str(session))
+    (session / "abort").touch(exist_ok=True)
+    for _ in range(100):
+        if abort_ready(session):
+            return
+        time.sleep(0.1)
+    raise ValueError("Session runner is still active. Inspect the guest process and retry abort. Evidence: " + str(session))
+
+def start(expected, lock_fd):
     if active.exists():
         raise ValueError("Existing session " + active.resolve().name + ": use status and coordinate with its owner")
     version = check()
@@ -80,20 +114,25 @@ def start(expected):
     session = root / expected
     session.mkdir()
     (session / "config").write_text(json.dumps(dict(target, idle=opts.idle, args=args[split+1:])))
-    active.symlink_to(session)
+    (session / "cache").write_text(str(cache))
     with (session / "log").open("w") as log:
-        proc = subprocess.Popen(["/bin/sh", "-c", '"$@"; echo $? > "$ENDED"', "ui", "xcodebuild", "test-without-building", *cmd, "-parallel-testing-enabled", "NO", "-resultBundlePath", str(session / "run.xcresult")], cwd=cache, env=dict(os.environ, ENDED=str(session / "ended")), stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
-        (session / "pid").write_text(str(proc.pid))
+        proc = subprocess.Popen(
+            [sys.executable, "-c", payload["supervisor"], str(session), str(lock_fd),
+             "xcodebuild", "test-without-building", *cmd, "-parallel-testing-enabled", "NO",
+             "-resultBundlePath", str(session / "run.xcresult")],
+            cwd=cache, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+            start_new_session=True, pass_fds=(lock_fd,),
+        )
     for _ in range(600):
-        alive, output = runner_state(session)
+        _, output = runner_state(session)
         if output:
             return {"session": session.name}
-        if not alive:
+        if proc.poll() is not None:
             break
         time.sleep(0.1)
     raise ValueError("Startup incomplete; inspect status for session " + session.name)
 
-def run():
+def run(lock_fd):
     expected = payload.get("session")
     if action == "_release":
         expected = args[0] if len(args) == 1 else None
@@ -110,13 +149,18 @@ def run():
     if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{32}", expected):
         raise ValueError("Invalid session ID")
     if action == "start":
-        return start(expected)
+        return start(expected, lock_fd)
     if not active.exists():
         raise ValueError("Session " + expected + " is no longer active")
     session = active.resolve()
     if session.name != expected:
         raise ValueError("Expected session " + expected + " but active session is " + session.name)
+    if action == "abort":
+        abort(session)
     alive, output = runner_state(session)
+    abort_requested = (session / "abort").exists()
+    if abort_requested:
+        alive = not abort_ready(session)
     step = max((int(p.name.split("-")[1]) for p in session.glob("request-*")), default=0)
     def receipt(i):
         path = output / ("result-%d" % i) if output else None
@@ -132,6 +176,10 @@ def run():
         return {"released": session.name}
     if action == "status":
         return dict(session=session.name, alive=alive, last=step, receipt=last, outcome=("unknown" if step and last is None else "observed"), log=str(session / "log"))
+    if action == "abort":
+        return dict(session=session.name, last=step, receipt=last, outcome=("unknown" if step and last is None else "observed"), evidence=str(session), results=str(output) if output else None)
+    if abort_requested:
+        raise ValueError("Abort requested; retry e2e ui --session " + session.name + " abort to collect evidence")
     if action == "stop" and not alive:
         return {"evidence": str(session), "session": session.name, "results": str(output) if output else None}
     if action == "stop" and last and json.loads((session / ("request-%d" % step)).read_text()) == ["stop"]:
@@ -184,6 +232,6 @@ def run():
 with (root / "lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     try:
-        print(json.dumps(run()))
+        print(json.dumps(run(lock.fileno())))
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         sys.exit(str(exc))
