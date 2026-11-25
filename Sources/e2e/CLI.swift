@@ -238,6 +238,9 @@ struct CLI {
             fputs("error: \(error.message)\n", stderr)
             fputs(Self.usageBanner + "\n", stderr)
             return error.exitCode
+        } catch let error as ConfigLoaderError {
+            DoctorCommand.reportConfigLoadFailure(error)
+            return 1
         } catch let error as ExecCommand.PhaseFailure {
             fputs("error: \(error)\n", stderr)
             return error.exitCode
