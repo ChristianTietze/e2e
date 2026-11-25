@@ -7,9 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-25
+
+### Added
+
+- Added `e2e ui` to drive a guest macOS app through a resumable XCTest session: `check`, `start` (`--bundle-id` or `--app`, `--idle`), `status`, `observe` (`--tree-only` skips the screenshot), `click` and `read` (`--id`, `--label`, `--point`), `type`, `key`, `relaunch`, `stop` and `abort`.
+- Added session archives with numbered requests, results, logs and screenshots under `E2E_HOST_OUT/ui`, published atomically on `stop` and `abort`.
+- Added `e2e ui --session ID status` to inspect the last receipt after a disconnect, and `abort` to stop a stalled session and collect its evidence.
+- Added `scripts/install-local` to install the CLI and its guest driver together, and the `install-e2e` and `guest-ui` agent skills.
+- Added `e2e init --help`; every subcommand and `ui` action now answers `--help`/`-h` with exit 0.
+- Added a dry-run banner stating that nothing was executed.
+
+### Changed
+
+- Dry-run and verbose output quote each argument, so a printed command can be pasted back into a shell (for example the rsync `-e 'ssh ...'` argument).
+- A failed phase now reports `error: preflight failed (exit 255)` instead of a raw `PhaseFailure` value. The exit code is unchanged.
+- `e2e doctor` reports guest tool and Xcode parity checks as skipped when SSH is unreachable, instead of hinting at missing guest tools.
+- Selector errors list up to five matches, one line each with their window title, instead of dumping each match's full tree and query chain.
+- A `--label` selector with no match explains that it compares the accessibility label, not the `title:` shown by `observe`.
+- VM commands report the configuration key that failed to load.
+
+### Fixed
+
+- Host paths are normalized lexically, so `E2E_HOST_ROOT` and `E2E_HOST_OUT` no longer differ in a `/private` prefix depending on whether the directory exists.
+- `--point` rejects non-finite coordinates before dispatch.
+- `start` launches the app at the requested bundle path.
+
+## [0.5.0] - 2026-02-27
+
 ### Added
 
 - Added `--dry-run` / `-n` for `e2e exec` to print each phase command without executing it.
+- Added per-subcommand `--help`.
+- Added short flag aliases.
+- Added phase-start status messages.
+- `e2e config` shows where each value came from.
+
+### Fixed
+
+- Fixed `--verbose` having no effect.
 
 ## [0.4.1] - 2026-02-25
 
