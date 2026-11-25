@@ -6,9 +6,19 @@ final class GuestDriver: XCTestCase {
         let active = URL(fileURLWithPath: "/tmp/e2e-ui-\(getuid())/active")
         let directory = active.resolvingSymlinksInPath().standardizedFileURL
         let data = try Data(contentsOf: directory.appendingPathComponent("config"))
-        struct Config: Decodable { let bundle: String; let args: [String]; let idle: Int }
+        struct Config: Decodable {
+            let appPath: String?
+            let bundle: String?
+            let args: [String]
+            let idle: Int
+        }
         let config = try JSONDecoder().decode(Config.self, from: data)
-        let app = XCUIApplication(bundleIdentifier: config.bundle)
+        let app: XCUIApplication
+        if let path = config.appPath {
+            app = XCUIApplication(url: URL(fileURLWithPath: path, isDirectory: true))
+        } else {
+            app = XCUIApplication(bundleIdentifier: try XCTUnwrap(config.bundle))
+        }
         app.launchArguments = config.args
         app.launch()
         let output = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

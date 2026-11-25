@@ -7,7 +7,6 @@ import json
 import math
 import os
 from pathlib import Path
-import plistlib
 import re
 import shutil
 import subprocess
@@ -60,11 +59,13 @@ def start():
     opts = parser.parse_args(args[:split])
     if opts.idle < 1:
         raise ValueError("idle must be positive")
-    bundle = opts.bundle_id
-    if opts.app:
+    if opts.app is not None:
         app = Path(opts.app).resolve(strict=True)
-        bundle = plistlib.loads((app / "Contents/Info.plist").read_bytes())["CFBundleIdentifier"]
-        subprocess.run(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", "-f", app], check=True)
+        if not (app / "Contents/Info.plist").is_file():
+            raise ValueError("Expected a macOS app bundle at " + str(app))
+        target = {"appPath": str(app)}
+    else:
+        target = {"bundle": opts.bundle_id}
     files = payload["files"]
     digest = hashlib.sha256((version + json.dumps(files, sort_keys=True)).encode()).hexdigest()
     cache = root / digest
@@ -79,7 +80,7 @@ def start():
         (cache / "ready").touch()
     session = root / uuid.uuid4().hex
     session.mkdir()
-    (session / "config").write_text(json.dumps(dict(bundle=bundle, idle=opts.idle, args=args[split+1:])))
+    (session / "config").write_text(json.dumps(dict(target, idle=opts.idle, args=args[split+1:])))
     active.symlink_to(session)
     with (session / "log").open("w") as log:
         proc = subprocess.Popen(["/bin/sh", "-c", '"$@"; echo $? > "$ENDED"', "ui", "xcodebuild", "test-without-building", *cmd, "-parallel-testing-enabled", "NO", "-resultBundlePath", str(session / "run.xcresult")], cwd=cache, env=dict(os.environ, ENDED=str(session / "ended")), stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
