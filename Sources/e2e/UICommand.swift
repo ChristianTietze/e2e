@@ -1,0 +1,102 @@
+import Foundation
+
+private enum UIAction: String, CaseIterable {
+    case check, start, status, observe, click, read, type, key, relaunch, stop, abort
+
+    var usage: String {
+        switch self {
+        case .start: return "start (--bundle-id ID | --app GUEST_PATH) [--idle SECONDS] [-- ARGS...]"
+        case .click: return "click (--id ID | --label LABEL | --point X Y)"
+        case .read: return "read (--id ID | --label LABEL)"
+        case .type: return "type TEXT"
+        case .key: return "key CHORD  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)"
+        default: return rawValue
+        }
+    }
+
+    var scope: String {
+        switch self {
+        case .check, .start: return ""
+        case .status: return "[--session ID] "
+        default: return "--session ID "
+        }
+    }
+
+    var synopsis: String { "e2e ui " + scope + usage }
+}
+
+extension CLI {
+    func parseUI(arguments: ArraySlice<String>) throws -> ParsedCommand {
+        var args = arguments
+        var options = ExecOptions()
+        var session: String?
+        while let flag = args.first, ["--env-file", "-e", "--timeout-ssh", "-t", "--session"].contains(flag) {
+            args = args.dropFirst()
+            guard let value = args.popFirst(), !value.isEmpty, !value.hasPrefix("-") else {
+                throw UsageError(message: "missing value for \(flag)")
+            }
+            switch flag {
+            case "--session": session = value
+            case "-e", "--env-file": options.envFile = value
+            default:
+                guard let seconds = Int(value), seconds > 0 else {
+                    throw UsageError(message: "invalid SSH timeout '\(value)'")
+                }
+                options.timeoutSSH = seconds
+            }
+        }
+
+        let helpFlags = ["--help", "-h"]
+        if args.first.map(helpFlags.contains) ?? true {
+            return .subcommandHelp("""
+                Use -e/--env-file PATH and -t/--timeout-ssh SECONDS before the action.
+                \(UIAction.allCases.map(\.synopsis).joined(separator: "\n"))
+
+                Bare status discovers the active session. Save the ID from start.
+                Scoped status returns the last numbered receipt. Inspect it after a disconnect before repeating input.
+                """)
+        }
+        let name = args.removeFirst()
+        guard let action = UIAction(rawValue: name) else {
+            throw UsageError(message: "unknown UI action or option '\(name)'")
+        }
+        // Text and launch arguments can contain literal help flags.
+        if action != .type || session == nil, args.count == 1, let flag = args.first, helpFlags.contains(flag) {
+            return .subcommandHelp(action.synopsis)
+        }
+        if let session {
+            guard action != .check, action != .start else {
+                throw UsageError(message: "\(name) does not take --session")
+            }
+            guard session.range(of: #"^[0-9a-f]{32}\z"#, options: .regularExpression) != nil else {
+                throw UsageError(message: "invalid session ID. Use the ID returned by start.")
+            }
+        } else if action != .check && action != .start && action != .status {
+            throw UsageError(message: "expected a session ID. Use \(action.synopsis)")
+        }
+
+        let operands = Array(args)
+        let valid: Bool
+        switch action {
+        case .check, .status, .observe, .relaunch, .stop, .abort: valid = operands.isEmpty
+        case .type: valid = operands.count == 1
+        case .key:
+            valid = operands.count == 1 && operands[0].range(
+                of: #"^(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])\z"#,
+                options: .regularExpression
+            ) != nil
+        case .click, .read:
+            if action == .click, operands.first == "--point" {
+                valid = operands.count == 3 && operands.dropFirst().allSatisfy { Double($0)?.isFinite == true }
+            } else {
+                valid = operands.count == 2 && ["--id", "--label"].contains(operands[0])
+            }
+        case .start:
+            // argparse on the guest owns the launch options and fixture separator.
+            valid = !operands.isEmpty
+        }
+        guard valid else { throw UsageError(message: "expected \(action.synopsis)") }
+        let prefix = session.map { ["--session", $0] } ?? []
+        return .ui(options, prefix + [name] + operands)
+    }
+}

@@ -5,7 +5,7 @@ struct CLI {
     static let usageExitCode: Int32 = 2
 
     enum ParsedCommand {
-        case ui([String])
+        case ui(ExecOptions, [String])
         case help
         case subcommandHelp(String)
         case exec(ExecInvocation)
@@ -137,14 +137,7 @@ struct CLI {
         do {
             let command = try parse(arguments: arguments)
             switch command {
-            case let .ui(arguments):
-                var args = arguments
-                var options = ExecOptions()
-                if args.first == "--env-file" {
-                    guard args.count >= 3 else { throw UsageError(message: "expected --env-file PATH ACTION") }
-                    options.envFile = args[1]
-                    args.removeFirst(2)
-                }
+            case let .ui(options, args):
                 let config = try loadConfig(for: options)
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
@@ -236,7 +229,11 @@ struct CLI {
             }
         } catch let error as UsageError {
             fputs("error: \(error.message)\n", stderr)
-            fputs(Self.usageBanner + "\n", stderr)
+            if arguments.dropFirst().first == "ui" {
+                fputs("Run `e2e ui --help` for usage.\n", stderr)
+            } else {
+                fputs(Self.usageBanner + "\n", stderr)
+            }
             return error.exitCode
         } catch let error as ConfigLoaderError {
             DoctorCommand.reportConfigLoadFailure(error)
@@ -263,22 +260,7 @@ struct CLI {
         case "--help", "-h", "help":
             return .help
         case "ui":
-            let args = Array(userArguments.dropFirst())
-            if args.isEmpty || args.first == "--help" || args.first == "-h" {
-                return .subcommandHelp("""
-                    e2e ui [--env-file PATH] check
-                    e2e ui [--env-file PATH] start (--bundle-id ID | --app GUEST_PATH) [--idle SECONDS] [-- ARGS...]
-                    e2e ui [--env-file PATH] status
-                    e2e ui [--env-file PATH] --session ID ACTION
-
-                    Session actions:
-                      status | observe | click (--id ID | --label LABEL | --point X Y)
-                      read (--id ID | --label LABEL) | type TEXT | key CHORD | relaunch | stop | abort
-
-                    Use the ID from start. Bare status discovers the active session ID.
-                    """)
-            }
-            return .ui(args)
+            return try parseUI(arguments: userArguments.dropFirst())
         case "exec":
             let rest = Array(userArguments.dropFirst())
             let beforeSeparator = rest.firstIndex(of: "--").map { Array(rest[..<$0]) } ?? rest
