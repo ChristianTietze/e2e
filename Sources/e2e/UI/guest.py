@@ -109,7 +109,8 @@ def start(expected, lock_fd):
             path = cache / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content)
-        subprocess.run(["xcodebuild", "build-for-testing", *cmd], cwd=cache, stdout=sys.stderr, check=True)
+        print("Building guest XCTest driver", file=sys.stderr, flush=True)
+        subprocess.run(["xcodebuild", "build-for-testing", "-quiet", *cmd], cwd=cache, stdout=sys.stderr, check=True)
         (cache / "ready").touch()
     session = root / expected
     session.mkdir()
