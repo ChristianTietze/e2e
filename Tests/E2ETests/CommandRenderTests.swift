@@ -154,6 +154,29 @@ struct CommandRenderSuite {
         ])
     }
 
+    @Test
+    func `a quoted ssh option value stays one ssh argument`() {
+        let config = Self.config(sshOpts: "-o 'ProxyCommand=ssh -W %h:%p jump'")
+
+        #expect(SSHRsync.preflightArgs(config: config) == [
+            "ssh", "-p", "2202", "-o", "ConnectTimeout=5", "-o", "ProxyCommand=ssh -W %h:%p jump", "builder@vm.local", "echo ok"
+        ])
+    }
+
+    @Test
+    func `a quoted ssh option value stays one argument in the rsync remote shell`() throws {
+        let config = Self.config(sshOpts: "-o 'ProxyCommand=ssh -W %h:%p jump'")
+        let args = SSHRsync.rsyncHostToGuestArgs(config: config)
+        let remoteShell = try #require(args.firstIndex(of: "-e").map { args[$0 + 1] })
+        let words = try shellWords(remoteShell)
+
+        withKnownIssue("the -e string joins option tokens with spaces, so rsync splits the quoted value apart") {
+            #expect(words == [
+                "ssh", "-p", "2202", "-o", "ConnectTimeout=5", "-o", "ProxyCommand=ssh -W %h:%p jump"
+            ])
+        }
+    }
+
     @Test(arguments: [
         ["rsync", "-e", "ssh -p 22", "/a b/", "u@h:/c/"],
         ["ssh", "u@h", "cd '/Users/builder/project'\''s' && 'echo' 'ok'"],
@@ -161,16 +184,20 @@ struct CommandRenderSuite {
         ["echo", ""],
     ])
     func `rendered command reads back as the same argv in sh`(argv: [String]) throws {
+        #expect(try shellWords(SSHRsync.render(argv)) == argv)
+    }
+
+    /// The words `/bin/sh` splits `line` into, quotes and escapes resolved.
+    private func shellWords(_ line: String) throws -> [String] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.currentDirectoryURL = URL(fileURLWithPath: "/")
-        process.arguments = ["-c", "printf '%s\\n' " + SSHRsync.render(argv)]
+        process.arguments = ["-c", "printf '%s\\n' " + line]
         let pipe = Pipe()
         process.standardOutput = pipe
         try process.run()
         process.waitUntilExit()
         let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-
-        #expect(output == argv.map { $0 + "\n" }.joined())
+        return Array(output.components(separatedBy: "\n").dropLast())
     }
 }
