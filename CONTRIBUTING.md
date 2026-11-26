@@ -2,112 +2,102 @@
 
 This project prioritizes correctness of orchestration behavior and deterministic testing.
 
+## Design rules
+
+These hold across every command. Change them only on purpose.
+
+- `exec` runs its phases in a fixed order: preflight, sync host->guest, clear guest out (optional), guest exec, pull artifacts. Config, preflight and sync failures stop the run before the guest command.
+- Pull runs after every guest command attempt, so failed runs still bring back their artifacts. The guest command's exit code wins. A pull failure decides the exit code only when the guest command exited `0`.
+- A failed phase exits with that phase command's own exit code (for example `255` from ssh). Usage errors exit `2`; config and internal errors exit `1`.
+- Spawn processes from argv arrays, never from a host shell string. The one remote shell string, `cd <guest root> && <command>`, quotes every part with `SSHRsync.shellQuote`.
+- SSH stays non-interactive: the default `E2E_SSH_OPTS` include `BatchMode=yes`, and nothing asks for host GUI input.
+- Treat the dotenv file as untrusted input: validate required keys and typed values, and normalize host paths lexically.
+- Tracing must never change command behavior; trace write failures are swallowed.
+- Out of scope: wrappers for `make`, `mise` or `xcodebuild`, VM creation or boot, and continuous sync. Projects bring their own commands.
+
 ## Stack and architecture
 
-- Language: Swift
-- Runtime process execution: `swift-subprocess` (`Subprocess` module) via `ProcessRunner`
-- CLI parsing: in-project parser in `CLI` for `exec`
-  - `exec` options include `--verbose`, `--env-file`, `--timeout-ssh`, and `--no-clear-out`
-- Config: `ConfigLoader` merges dotenv + env + option overrides
-- Orchestration: `ExecCommand` coordinates the phase pipeline
-- Command rendering: `SSHRsync` builds ssh/rsync argv deterministically
-- Tracing: `TraceEvent` + `TraceSink` with JSONL file sink
+- Swift package, macOS 13+, one dependency: `swift-subprocess` (`Subprocess` module), used by `ProcessRunner`.
+- Argument parsing is hand-written in `CLI` for every command; there is no argument-parser dependency.
+- `e2e ui` hands off to Python: the host client talks to a guest script over the configured SSH command, and the guest drives the app through a bundled XCTest project.
 
-Core source files:
+Source map:
 
-- `Sources/e2e/CLI.swift`
-- `Sources/e2e/Config.swift`
-- `Sources/e2e/ConfigLoader.swift`
-- `Sources/e2e/SSHRsync.swift`
-- `Sources/e2e/ExecCommand.swift`
-- `Sources/e2e/ProcessRunner.swift`
-- `Sources/e2e/Trace.swift`
+| File | Role |
+|---|---|
+| `Sources/e2e/main.swift` | entry point |
+| `Sources/e2e/CLI.swift` | parsing, usage texts, dispatch, `init`, `provision`, dry run |
+| `Sources/e2e/Config.swift` | `E2EConfig` value |
+| `Sources/e2e/ConfigLoader.swift` | dotenv parsing, env merge, defaults, validation |
+| `Sources/e2e/ConfigCommand.swift` | `e2e config` (values and their sources) |
+| `Sources/e2e/ConfigSetCommand.swift` | `e2e config set` (key/value and interactive) |
+| `Sources/e2e/DoctorCommand.swift` | `e2e doctor` checklist |
+| `Sources/e2e/ExecCommand.swift` | phase pipeline, exit semantics, status lines |
+| `Sources/e2e/SSHRsync.swift` | deterministic ssh/rsync argv rendering and quoting |
+| `Sources/e2e/ProcessRunner.swift` | subprocess execution |
+| `Sources/e2e/Trace.swift` | `TraceEvent`, `TraceSink`, JSONL file sink |
+| `Sources/e2e/UICommand.swift` | `e2e ui` action parsing and validation |
+| `Sources/e2e/UI/client.py` | host transport: sends one request over ssh, stores screenshots and session archives under `E2E_HOST_OUT/ui` |
+| `Sources/e2e/UI/guest.py` | one serialized guest operation per request; session state under `/tmp/e2e-ui-<uid>` |
+| `Sources/e2e/UI/supervisor.py` | owns and cancels the detached `xcodebuild` process group |
+| `Sources/e2e/UI/GuestDriverProof.xcodeproj`, `ProofApp/`, `ProofTests/` | XCTest driver that executes the numbered requests |
+
+The `UI` directory ships as a package resource. `scripts/install-local` installs the executable together with its resource bundle; a bare copy of the binary cannot run `e2e ui`.
 
 ## Development workflow
 
 Keep commits small and atomic.
 
-Typical loop:
+1. Write or update tests first (red).
+2. Implement the smallest fix or feature (green).
+3. Run the test commands below that cover the change.
+4. Commit only the verified files.
 
-1. Write or update tests first (red)
-2. Implement the smallest fix/feature (green)
-3. Run `swift test --package-path .`
-4. Commit only the verified files
+## Testing
 
-## Testing strategy
+| Command | Covers | Needs |
+|---|---|---|
+| `swift test --package-path .` | unit tests (`Tests/E2ETests`) and compiled-binary tests (`Tests/E2EIntegrationTests`) | nothing |
+| `python3 -m unittest discover -s Tests/UI` | UI client and guest session logic, archives | nothing |
+| `scripts/test-ui-cli` | built `e2e ui` binary in an unconfigured project: usage errors, help, exit codes | `swift build`; `E2E_BIN` overrides the binary |
+| `scripts/test-ui-abort` | guest abort against real subprocesses | nothing (no SSH or Xcode) |
+| `scripts/ui-smoke [--env-file PATH]` | TextEdit round trip: type, observe, stop, archive | a configured project and a signed-in guest |
 
-The test stack is intentionally layered:
+Swift test layers:
 
-1. Unit tests
-- Config parsing/defaults/precedence
-- Command rendering and quoting
-- Pipeline ordering and exit semantics
-- Trace emission semantics
+1. Unit tests: config parsing, defaults and precedence; command rendering and quoting; pipeline order and exit semantics; trace emission; CLI parsing; doctor checks.
+2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes and call order without a VM (`EndToEndTests`, `DoctorIntegrationTests`).
+3. Golden trace tests: stable JSONL event sequences for success and failure flows, ignoring timestamps (`TraceGoldenTests`).
 
-2. Compiled-binary end-to-end tests (fake commands)
-- Build/run real `e2e` binary
-- Replace `ssh` and `rsync` via `PATH` with fixture scripts
-- Verify exit behavior + call order without requiring a real VM
+### Fixture scripts
 
-3. Golden trace tests
-- Assert stable JSONL event sequences for key flows (success/failure)
-- Ignore volatile fields where needed (for example exact timestamps)
+`Tests/E2EIntegrationTests/Fixtures/fake-bin/ssh`, `rsync` and `xcodebuild`:
 
-Important test files:
-
-- `Tests/E2ETests/CommandRenderTests.swift`
-- `Tests/E2EIntegrationTests/EndToEndHarness.swift`
-- `Tests/E2EIntegrationTests/EndToEndTests.swift`
-- `Tests/E2ETests/TraceTests.swift`
-- `Tests/E2EIntegrationTests/TraceGoldenTests.swift`
+- log each invocation to `FAKE_CALLS_FILE` as JSONL,
+- infer the phase from the argv shape (see each script's docstring),
+- fail on demand with `FAKE_FAIL_PHASE` and `FAKE_FAIL_CODE`,
+- report versions from `FAKE_GUEST_XCODE_VERSION`, `FAKE_HOST_XCODE_VERSION`, `FAKE_GUEST_RSYNC_VERSION`, `FAKE_GUEST_MISE_VERSION`.
 
 ## JSONL trace contract
 
-A trace file is one JSON event per line.
+One JSON object per line. Absent values are omitted, not written as `null`, and key order is unspecified.
 
-Schema:
+- `kind`: `phase_start`, `phase_end`, `command_start`, `command_exit`, `command_error`, `process_exit`
+- `phase`: `preflight`, `sync_host_to_guest`, `clear_guest_out`, `guest_exec`, `pull_guest_to_host`
+- `argv`: `[string]`, on command events
+- `exitCode`: int
+- `durationMs`: int, on `phase_end` and `process_exit`
+- `timestamp`: number, seconds since 2001-01-01 UTC (Foundation's default `Date` encoding)
+- `note`: `failed` (non-zero exit), `error` (runner threw), `ignored_due_to_guest_failure` (pull failed after the guest command failed), or the error text on `command_error`
 
-- `kind` (string)
-  - `phase_start`
-  - `phase_end`
-  - `command_start`
-  - `command_exit`
-  - `command_error`
-  - `process_exit`
-- `phase` (nullable string)
-  - `preflight`
-  - `sync_host_to_guest`
-  - `clear_guest_out`
-  - `guest_exec`
-  - `pull_guest_to_host`
-- `argv` (nullable `[string]`)
-- `exitCode` (nullable int)
-- `timestamp` (ISO-8601 string)
-- `note` (nullable string)
+Ordering:
 
-Behavioral expectations:
-
-- `phase_start` precedes phase command events
-- phase command emits `command_start`, then one of:
-  - `command_exit` (normal)
-  - `command_error` (runner throw)
-- every started phase emits `phase_end`
-- each run emits exactly one `process_exit`
-
-## Fixture scripts (E2E tests)
-
-`Tests/E2EIntegrationTests/Fixtures/fake-bin/ssh` and `rsync`:
-
-- log invocations to `FAKE_CALLS_FILE` JSONL
-- infer phase from argv shape
-- can be forced to fail via:
-  - `FAKE_FAIL_PHASE`
-  - `FAKE_FAIL_CODE`
-
-These scripts allow deterministic E2E coverage in CI without VM dependencies.
+- `phase_start` precedes the phase's command events.
+- A phase command emits `command_start`, then `command_exit` or `command_error`.
+- Every started phase emits `phase_end`.
+- Each run emits exactly one `process_exit`.
 
 ## Style notes
 
 - Use Swift Testing suites with descriptive names and backticked test functions.
-- Keep command rendering deterministic (array-based argv assertions).
-- Do not let tracing failures affect command behavior.
+- Assert rendered commands as argv arrays.
