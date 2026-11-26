@@ -73,8 +73,7 @@ enum SSHRsync {
             .filter { !$0.isEmpty }
             .flatMap { ["--exclude", $0] }
 
-        let excludeFile = config.rsyncExcludeFile.trimmingCharacters(in: .whitespacesAndNewlines)
-        if excludeFile.isEmpty {
+        guard let excludeFile = config.rsyncExcludeFile else {
             return excludes
         }
         return excludes + ["--exclude-from", excludeFile]

@@ -249,8 +249,9 @@ enum ConfigLoader {
         return result.trimmingCharacters(in: .whitespaces)
     }
 
-    private static func rsyncExcludeFileValue(from values: [String: String], workingDirectory: URL) -> String {
-        if let configuredExcludeFile = values["E2E_RSYNC_EXCLUDE_FILE"], !configuredExcludeFile.isEmpty {
+    private static func rsyncExcludeFileValue(from values: [String: String], workingDirectory: URL) -> String? {
+        if let configuredExcludeFile = values["E2E_RSYNC_EXCLUDE_FILE"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !configuredExcludeFile.isEmpty {
             return configuredExcludeFile
         }
 
@@ -258,7 +259,7 @@ enum ConfigLoader {
         let defaultExcludeFileExists = FileManager.default.fileExists(
             atPath: workingDirectory.appendingPathComponent(defaultExcludeFile).path
         )
-        return defaultExcludeFileExists ? defaultExcludeFile : ""
+        return defaultExcludeFileExists ? defaultExcludeFile : nil
     }
 
     /// Makes the path absolute and removes `.` and `..` lexically, so the result never depends on what exists on disk.

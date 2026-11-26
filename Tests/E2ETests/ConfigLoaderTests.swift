@@ -167,14 +167,15 @@ struct ConfigLoaderRsyncExcludeFileSuite {
     }
 
     @Test(arguments: [
-        ([:], false, ""),
+        ([:], false, nil),
+        (["E2E_RSYNC_EXCLUDE_FILE": " "], false, nil),
         ([:], true, "e2e/excludes.rsync"),
-        (["E2E_RSYNC_EXCLUDE_FILE": "/tmp/custom.rsync"], true, "/tmp/custom.rsync"),
-    ] as [([String: String], Bool, String)])
+        (["E2E_RSYNC_EXCLUDE_FILE": " /tmp/custom.rsync\n"], true, "/tmp/custom.rsync"),
+    ] as [([String: String], Bool, String?)])
     func `uses the configured exclude file, else e2e/excludes.rsync when it exists`(
         overrides: [String: String],
         defaultFileExists: Bool,
-        expected: String
+        expected: String?
     ) throws {
         try withTemporaryDirectory { tempDir in
             if defaultFileExists {

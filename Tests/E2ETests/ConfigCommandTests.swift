@@ -49,7 +49,7 @@ struct ConfigCommandSuite {
         #expect(lines == ["vm.local"])
     }
 
-    @Test(arguments: ["E2E_TRACE_FILE"])
+    @Test(arguments: ["E2E_RSYNC_EXCLUDE_FILE", "E2E_TRACE_FILE"])
     func `an absent optional value prints as empty`(key: String) throws {
         var lines: [String] = []
         _ = ConfigCommand.run(config: try loadedConfig([key: ""]), keyName: key, writer: { lines.append($0) })
