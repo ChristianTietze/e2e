@@ -120,30 +120,53 @@ The main command. Syncs your project to the guest, runs a command there, and pul
 
 **Options:**
 
-| Flag                      | Default    | Description                                    |
-|---------------------------|------------|------------------------------------------------|
-| `--no-clear-out`          | clears     | skip clearing `E2E_GUEST_OUT` before execution |
-| `--verbose`               | off        | print the SSH command being executed           |
-| `--env-file <path>`       | `.e2e.env` | path to dotenv config file                     |
-| `--timeout-ssh <seconds>` | `5`        | SSH connection timeout                         |
+| Flag                                       | Default    | Description                                    |
+|--------------------------------------------|------------|------------------------------------------------|
+| `--no-clear-out`                           | clears     | skip clearing `E2E_GUEST_OUT` before execution |
+| `-v`, `-p`, `--verbose`, `--print-command` | off        | print each ssh/rsync command before running it |
+| `-n`, `--dry-run`                          | off        | print the commands of every phase, run nothing |
+| `-e`, `--env-file <path>`                  | `.e2e.env` | path to dotenv config file                     |
+| `-t`, `--timeout-ssh <seconds>`            | `5`        | SSH connection timeout                         |
 
 **Pipeline phases:**
 
-1. **Preflight** — SSH connectivity check (`ssh … "echo ok"`).
+1. **Preflight** — SSH connectivity check (`ssh … 'echo ok'`).
 2. **Sync host → guest** — `rsync` the project from `E2E_HOST_ROOT` to `E2E_GUEST_ROOT`.
 3. **Clear guest output** — `rm -rf` + `mkdir -p` on `E2E_GUEST_OUT` (unless `--no-clear-out`).
-4. **Guest exec** — runs your command via `ssh … "cd <guest_root> && <command>"`.
+4. **Guest exec** — runs your command via `ssh … "cd '<guest_root>' && '<arg>' '<arg>' …"`.
 5. **Pull guest → host** — `rsync` artifacts from `E2E_GUEST_OUT` to `E2E_HOST_OUT`.
+
+Each argument after `--` is quoted on its own, so shell syntax such as `&&`, pipes or globs reaches the guest as literal text. Wrap it in a shell when you need it: `e2e exec -- sh -c 'make build && make smoke'`.
 
 Pull always runs even if the guest command fails, so you still get test artifacts. If the guest command succeeded but pull fails, the pull exit code is returned. If the guest command failed, its exit code is returned regardless of pull outcome.
 
 Status lines go to stderr:
 
 ```
-[e2e] preflight completed in 0.42s
-[e2e] sync host->guest completed in 2.34s
-[e2e] guest_exec failed in 18.91s
-[e2e] pull guest->host completed in 0.87s
+[e2e] preflight...
+[e2e] preflight completed in 0.20s
+[e2e] sync host->guest...
+[e2e] sync host->guest completed in 0.19s
+[e2e] clear guest out...
+[e2e] clear guest out completed in 0.02s
+[e2e] guest exec...
+[e2e] guest exec completed in 0.02s
+[e2e] pull artifacts...
+[e2e] pull artifacts completed in 0.02s
+[e2e] total runtime 0.47s
+```
+
+The guest exec line reads `completed` whatever the command's exit code. A failed preflight, sync, clear or pull prints `failed after` and stops with `error: preflight failed (exit 255)`.
+
+`--dry-run` prints one line per phase, ready to paste into a shell:
+
+```
+[e2e] dry run: nothing executed. These commands would run, in order:
+[preflight] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local 'echo ok'
+[sync host->guest] rsync -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' /Users/me/project/ runner@vm.local:/Users/runner/work/project/
+[clear guest out] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local "rm -rf '/Users/runner/work/project/e2e-out' && mkdir -p '/Users/runner/work/project/e2e-out'"
+[guest exec] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local "cd '/Users/runner/work/project' && 'make' 'smoke'"
+[pull artifacts] rsync -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' runner@vm.local:/Users/runner/work/project/e2e-out/ /Users/me/project/e2e-out/
 ```
 
 **Examples:**
@@ -151,6 +174,7 @@ Status lines go to stderr:
 ```bash
 e2e exec -- make smoke
 e2e exec --no-clear-out --verbose -- make xctest
+e2e exec -n -- make smoke
 e2e exec --env-file .e2e.local --timeout-ssh 10 -- make smoke
 ```
 
