@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-26
+
+### Changed
+
+- **Breaking:** `E2E_TRACE_FILE` events write `timestamp` as an ISO-8601 string in UTC with milliseconds (`"2026-11-26T06:13:07.250Z"`). Earlier versions wrote a number of seconds since 2001-01-01, which tools reading Unix time misdate by 31 years. Trace consumers that parse `timestamp` as a number must parse the string instead; event order, the other fields and `durationMs` are unchanged.
+- README documents `exec`'s short flags, dry run, real status lines, per-argument quoting (wrap shell syntax in `sh -c`), exit codes as implemented, `doctor`'s skipped checks, and `e2e ui` alongside the other commands.
+- CONTRIBUTING describes the current architecture, every test entry point, the trace contract and the design rules the commands share.
+
+### Removed
+
+- Removed `SPEC.md`, the pre-implementation plan. Its rules that still hold now live in CONTRIBUTING; its open ideas are GitHub issues #9–#13.
+
 ## [0.6.0] - 2026-11-25
 
 ### Added
