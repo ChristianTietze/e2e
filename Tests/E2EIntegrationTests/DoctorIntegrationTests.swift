@@ -9,13 +9,23 @@ struct DoctorIntegrationTests {
     }
 
     @Test
-    func `doctor success returns zero`() async throws {
+    func `doctor passes every check against a healthy guest`() async throws {
         let result = try await e2e.run(["doctor"])
 
         #expect(result.exitCode == 0)
-        #expect(result.stderr.contains("[x] host tool present: ssh"))
-        #expect(result.stderr.contains("[x] guest tool reachable: mise"))
-        #expect(result.stderr.contains("[x] host/guest xcodebuild -version parity"))
+        #expect(result.stderr == """
+            [x] config loaded
+            [x] host tool present: ssh
+            [x] host tool present: rsync
+            [x] host tool present: xcodebuild
+            [x] host rsync supports --mkpath
+            [x] ssh connectivity to guest
+            [x] guest tool reachable: rsync
+            [x] guest tool reachable: xcodebuild
+            [x] guest tool reachable: mise
+            [x] host/guest xcodebuild -version parity
+
+            """)
     }
 
     @Test

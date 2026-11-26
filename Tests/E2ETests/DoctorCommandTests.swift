@@ -16,43 +16,6 @@ struct DoctorCommandSuite {
     )
 
     @Test
-    func `all checks passing returns zero`() async {
-        var lines: [String] = []
-
-        let exitCode = await DoctorCommand.run(
-            config: config,
-            environment: ["PATH": "/fake/bin"],
-            toolLookup: { tool, _ in ["ssh", "rsync", "xcodebuild"].contains(tool) },
-            exitRunner: { _ in 0 },
-            outputRunner: { command in
-                if command == ["xcodebuild", "-version"] {
-                    return ProcessRunner.CapturedResult(
-                        exitCode: 0,
-                        stdout: "Xcode 16.2\nBuild version 16C123\n",
-                        stderr: ""
-                    )
-                }
-
-                if command.last == "xcodebuild -version" {
-                    return ProcessRunner.CapturedResult(
-                        exitCode: 0,
-                        stdout: "Xcode 16.2\nBuild version 16C123\n",
-                        stderr: ""
-                    )
-                }
-
-                return ProcessRunner.CapturedResult(exitCode: 0, stdout: "ok\n", stderr: "")
-            },
-            statusWriter: { lines.append($0) }
-        )
-
-        #expect(exitCode == 0)
-        #expect(lines.contains("[x] host rsync supports --mkpath"))
-        #expect(lines.contains("[x] guest tool reachable: mise"))
-        #expect(lines.contains("[x] host/guest xcodebuild -version parity"))
-    }
-
-    @Test
     func `failing checks return one with targeted hints`() async {
         var lines: [String] = []
 
