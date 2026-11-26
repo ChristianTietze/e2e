@@ -179,6 +179,7 @@ struct EndToEndHarness {
         }
         let content = try String(contentsOf: url, encoding: .utf8)
         let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = TraceEvent.dateDecodingStrategy
         return try content
             .split(whereSeparator: \.isNewline)
             .filter { !$0.isEmpty }

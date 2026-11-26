@@ -45,9 +45,27 @@ struct NoopTraceSink: TraceSink {
     func emit(event _: TraceEvent) {}
 }
 
+extension TraceEvent {
+    /// Wire format of `timestamp`: ISO-8601 in UTC with milliseconds, e.g. `2026-11-26T06:13:07.250Z`.
+    static let timestampFormat = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+
+    static let dateEncodingStrategy = JSONEncoder.DateEncodingStrategy.custom { date, encoder in
+        var container = encoder.singleValueContainer()
+        try container.encode(date.formatted(timestampFormat))
+    }
+
+    static let dateDecodingStrategy = JSONDecoder.DateDecodingStrategy.custom { decoder in
+        try timestampFormat.parse(decoder.singleValueContainer().decode(String.self))
+    }
+}
+
 final class JSONLFileTraceSink: TraceSink {
     private let fileURL: URL
-    private let encoder = JSONEncoder()
+    private let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = TraceEvent.dateEncodingStrategy
+        return encoder
+    }()
     private let lock = NSLock()
 
     init(path: String) {

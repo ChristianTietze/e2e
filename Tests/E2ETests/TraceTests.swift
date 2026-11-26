@@ -28,6 +28,7 @@ struct TraceSuite {
         #expect(lines.count == 2)
 
         let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = TraceEvent.dateDecodingStrategy
         let decoded = try lines.map { line in
             try decoder.decode(TraceEvent.self, from: Data(line.utf8))
         }
@@ -36,6 +37,24 @@ struct TraceSuite {
         #expect(decoded[0].phase == "preflight")
         #expect(decoded[1].kind == .processExit)
         #expect(decoded[1].exitCode == 0)
+    }
+
+    @Test
+    func `JSONL sink writes timestamps as ISO-8601 UTC with milliseconds`() throws {
+        let fileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("jsonl")
+
+        let sink = JSONLFileTraceSink(path: fileURL.path)
+        sink.emit(event: TraceEvent(
+            kind: .processExit,
+            exitCode: 0,
+            timestamp: Date(timeIntervalSince1970: 1_795_673_587.25)
+        ))
+
+        let line = try String(contentsOf: fileURL, encoding: .utf8)
+        let object = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
+        #expect(object?["timestamp"] as? String == "2026-11-26T06:13:07.250Z")
     }
 
     @Test
