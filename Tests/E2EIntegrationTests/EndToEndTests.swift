@@ -79,15 +79,26 @@ struct EndToEndTests {
         #expect((result.stdout + result.stderr).contains(diagnostic))
     }
 
-    @Test
-    func `preflight failure names the phase and keeps its exit code`() async throws {
+    @Test(arguments: [
+        ("preflight", Int32(255), ["preflight"], "[e2e] preflight failed after", "error: preflight failed (exit 255)\n"),
+        ("sync", Int32(12), ["preflight", "sync"], "[e2e] sync host->guest failed after", "error: sync host->guest failed (exit 12)\n"),
+        ("clear", Int32(3), ["preflight", "sync", "clear"], "[e2e] clear guest out failed after", "error: clear guest out failed (exit 3)\n"),
+    ])
+    func `a failed phase before the guest command stops the run with its own exit code`(
+        failPhase: String,
+        failCode: Int32,
+        phases: [String],
+        statusLine: String,
+        errorLine: String
+    ) async throws {
         let result = try await e2e.run(
             ["exec", "--", "echo", "ok"],
-            environment: ["FAKE_FAIL_PHASE": "preflight", "FAKE_FAIL_CODE": "255"]
+            environment: ["FAKE_FAIL_PHASE": failPhase, "FAKE_FAIL_CODE": String(failCode)]
         )
 
-        #expect(result.exitCode == 255)
-        #expect(result.stderr.contains("error: preflight failed (exit 255)\n"))
-        #expect(!result.stderr.contains("PhaseFailure"))
+        #expect(result.exitCode == failCode)
+        #expect(result.phases == phases)
+        #expect(result.stderr.contains(statusLine))
+        #expect(result.stderr.hasSuffix(errorLine))
     }
 }
