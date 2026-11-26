@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `e2e config` prints `E2E_RSYNC_EXCLUDES` as the patterns rsync receives, joined by commas: `.git, .build,` prints as `.git,.build`.
+- rsync gets `--exclude-from` as an absolute path, resolved in the current directory, and `e2e config` and dry runs show it that way. This applies to a relative `E2E_RSYNC_EXCLUDE_FILE` and to the `e2e/excludes.rsync` found by default, which earlier versions passed as written. rsync reads the same file as before.
 - `e2e config` prints a relative `E2E_TRACE_FILE` as the absolute path it resolves to in the current directory, for example `/work/project/.e2e-trace.jsonl` for `.e2e-trace.jsonl`. The trace goes to the same file as before.
 
 ### Fixed

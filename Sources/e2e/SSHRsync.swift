@@ -68,7 +68,7 @@ enum SSHRsync {
         guard let excludeFile = config.rsyncExcludeFile else {
             return excludes
         }
-        return excludes + ["--exclude-from", excludeFile]
+        return excludes + ["--exclude-from", excludeFile.path]
     }
 
     private static func shellQuote(_ value: String) -> String {

@@ -18,6 +18,20 @@ struct ConfigEndToEndTests {
     }
 
     @Test
+    func `config shows the e2e/excludes.rsync it found as an absolute path`() async throws {
+        let excludes = e2e.hostRoot.appendingPathComponent("e2e/excludes.rsync")
+        try FileManager.default.createDirectory(at: excludes.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ".git/\n".write(to: excludes, atomically: true, encoding: .utf8)
+
+        let result = try await e2e.run(["config", "E2E_RSYNC_EXCLUDE_FILE"])
+
+        #expect(result.exitCode == 0)
+        let workingDirectory = try #require(realpath(e2e.hostRoot.path, nil))
+        defer { free(workingDirectory) }
+        #expect(result.stdout == "\(String(cString: workingDirectory))/e2e/excludes.rsync (default)\n")
+    }
+
+    @Test
     func `config rejects an unknown key as a usage error`() async throws {
         let result = try await e2e.run(["config", "E2E_BOGUS"])
 

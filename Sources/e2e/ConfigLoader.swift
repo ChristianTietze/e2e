@@ -64,7 +64,6 @@ enum ConfigLoader {
         dotenv: [String: String],
         workingDirectory: String = FileManager.default.currentDirectoryPath
     ) throws -> E2EConfig {
-        let workingDirectoryURL = URL(fileURLWithPath: workingDirectory, isDirectory: true)
         var merged = dotenv
         for (key, value) in env {
             merged[key] = value
@@ -88,7 +87,7 @@ enum ConfigLoader {
             hostOut: HostPath(hostOut, relativeTo: workingDirectory),
             rsyncOpts: ShellWords(parsing: merged["E2E_RSYNC_OPTS"] ?? "-az --delete --mkpath"),
             rsyncExcludes: excludePatterns(merged["E2E_RSYNC_EXCLUDES"] ?? ""),
-            rsyncExcludeFile: rsyncExcludeFileValue(from: merged, workingDirectory: workingDirectoryURL),
+            rsyncExcludeFile: rsyncExcludeFileValue(from: merged, workingDirectory: workingDirectory),
             clearGuestOut: try boolValue("E2E_CLEAR_GUEST_OUT", defaultValue: true, from: merged),
             timeoutSSH: try intValue("E2E_TIMEOUT_SSH", defaultValue: 5, from: merged),
             printCommand: try boolValue("E2E_PRINT_COMMAND", defaultValue: false, from: merged),
@@ -255,16 +254,13 @@ enum ConfigLoader {
             .filter { !$0.isEmpty }
     }
 
-    private static func rsyncExcludeFileValue(from values: [String: String], workingDirectory: URL) -> String? {
+    private static func rsyncExcludeFileValue(from values: [String: String], workingDirectory: String) -> HostPath? {
         if let configuredExcludeFile = values["E2E_RSYNC_EXCLUDE_FILE"]?.trimmingCharacters(in: .whitespacesAndNewlines),
            !configuredExcludeFile.isEmpty {
-            return configuredExcludeFile
+            return HostPath(configuredExcludeFile, relativeTo: workingDirectory)
         }
 
-        let defaultExcludeFile = "e2e/excludes.rsync"
-        let defaultExcludeFileExists = FileManager.default.fileExists(
-            atPath: workingDirectory.appendingPathComponent(defaultExcludeFile).path
-        )
-        return defaultExcludeFileExists ? defaultExcludeFile : nil
+        let defaultExcludeFile = HostPath("e2e/excludes.rsync", relativeTo: workingDirectory)
+        return FileManager.default.fileExists(atPath: defaultExcludeFile.path) ? defaultExcludeFile : nil
     }
 }

@@ -33,7 +33,7 @@ struct ConfigCommandSuite {
             "E2E_HOST_OUT=/host/out",
             "E2E_RSYNC_OPTS=-az --delete --mkpath",
             "E2E_RSYNC_EXCLUDES=.git,.build",
-            "E2E_RSYNC_EXCLUDE_FILE=e2e/excludes.rsync",
+            "E2E_RSYNC_EXCLUDE_FILE=/work/e2e/excludes.rsync",
             "E2E_CLEAR_GUEST_OUT=1",
             "E2E_TIMEOUT_SSH=10",
             "E2E_PRINT_COMMAND=0",

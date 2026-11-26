@@ -172,8 +172,9 @@ struct ConfigLoaderRsyncExcludeFileSuite {
     @Test(arguments: [
         ([:], false, nil),
         (["E2E_RSYNC_EXCLUDE_FILE": " "], false, nil),
-        ([:], true, "e2e/excludes.rsync"),
+        ([:], true, "/work/e2e/excludes.rsync"),
         (["E2E_RSYNC_EXCLUDE_FILE": " /tmp/custom.rsync\n"], true, "/tmp/custom.rsync"),
+        (["E2E_RSYNC_EXCLUDE_FILE": "rsync/../custom.rsync"], false, "/work/custom.rsync"),
     ] as [([String: String], Bool, String?)])
     func `uses the configured exclude file, else e2e/excludes.rsync when it exists`(
         overrides: [String: String],
@@ -188,7 +189,7 @@ struct ConfigLoaderRsyncExcludeFileSuite {
             }
 
             let config = try ConfigLoader.load(from: environment(overrides), workingDirectory: tempDir.path)
-            #expect(config.rsyncExcludeFile == expected)
+            #expect(config.rsyncExcludeFile?.path == expected?.replacingOccurrences(of: "/work", with: tempDir.path))
         }
     }
 }

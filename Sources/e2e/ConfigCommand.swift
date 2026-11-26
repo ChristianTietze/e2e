@@ -10,7 +10,7 @@ enum ConfigCommand {
         ("E2E_HOST_OUT", { $0.hostOut.path }),
         ("E2E_RSYNC_OPTS", { $0.rsyncOpts.line }),
         ("E2E_RSYNC_EXCLUDES", { $0.rsyncExcludes.joined(separator: ",") }),
-        ("E2E_RSYNC_EXCLUDE_FILE", { $0.rsyncExcludeFile ?? "" }),
+        ("E2E_RSYNC_EXCLUDE_FILE", { $0.rsyncExcludeFile?.path ?? "" }),
         ("E2E_CLEAR_GUEST_OUT", { $0.clearGuestOut ? "1" : "0" }),
         ("E2E_TIMEOUT_SSH", { String($0.timeoutSSH) }),
         ("E2E_PRINT_COMMAND", { $0.printCommand ? "1" : "0" }),
