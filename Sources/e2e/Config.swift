@@ -1,7 +1,5 @@
 struct E2EConfig {
-    let sshHost: String
-    let sshUser: String
-    let sshPort: Int
+    let ssh: SSHEndpoint
     let sshOpts: ShellWords
     let hostRoot: HostPath
     let guestRoot: GuestPath
@@ -11,7 +9,6 @@ struct E2EConfig {
     let rsyncExcludes: [String]
     let rsyncExcludeFile: HostPath?
     let clearGuestOut: Bool
-    let timeoutSSH: Int
     let printCommand: Bool
     let traceFile: HostPath?
 }

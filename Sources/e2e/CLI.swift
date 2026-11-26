@@ -524,9 +524,12 @@ struct CLI {
 
     func applyingExecOverrides(_ options: ExecOptions, to baseConfig: E2EConfig) -> E2EConfig {
         return E2EConfig(
-            sshHost: baseConfig.sshHost,
-            sshUser: baseConfig.sshUser,
-            sshPort: baseConfig.sshPort,
+            ssh: SSHEndpoint(
+                user: baseConfig.ssh.user,
+                host: baseConfig.ssh.host,
+                port: baseConfig.ssh.port,
+                connectTimeoutSeconds: options.timeoutSSH ?? baseConfig.ssh.connectTimeoutSeconds
+            ),
             sshOpts: baseConfig.sshOpts,
             hostRoot: baseConfig.hostRoot,
             guestRoot: baseConfig.guestRoot,
@@ -536,7 +539,6 @@ struct CLI {
             rsyncExcludes: baseConfig.rsyncExcludes,
             rsyncExcludeFile: baseConfig.rsyncExcludeFile,
             clearGuestOut: options.noClearOut ? false : baseConfig.clearGuestOut,
-            timeoutSSH: options.timeoutSSH ?? baseConfig.timeoutSSH,
             printCommand: options.printCommand ? true : baseConfig.printCommand,
             traceFile: baseConfig.traceFile
         )

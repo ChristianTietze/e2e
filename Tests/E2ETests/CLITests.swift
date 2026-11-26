@@ -168,7 +168,7 @@ struct CLISuite {
             try cli.runInit(baseDirectory: directory.path)
 
             let config = try ConfigLoader.load(from: [:], dotenvPath: envFile.path)
-            #expect(config.sshHost == "vm.local")
+            #expect(config.ssh.host == "vm.local")
             #expect(config.guestOut.path == "/Users/runner/work/project/e2e-out")
             let excludes = try String(contentsOf: excludesFile, encoding: .utf8).split(separator: "\n")
             #expect(excludes.contains(".e2e.env"))

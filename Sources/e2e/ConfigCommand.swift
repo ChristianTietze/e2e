@@ -32,9 +32,9 @@ enum ConfigCommand {
     /// The value `config` holds for `key`, written as `e2e config set` takes it; empty when absent.
     private static func value(of key: ConfigKey, in config: E2EConfig) -> String {
         switch key {
-        case .sshHost: config.sshHost
-        case .sshUser: config.sshUser
-        case .sshPort: String(config.sshPort)
+        case .sshHost: config.ssh.host
+        case .sshUser: config.ssh.user
+        case .sshPort: String(config.ssh.port)
         case .sshOpts: config.sshOpts.line
         case .hostRoot: config.hostRoot.path
         case .guestRoot: config.guestRoot.path
@@ -44,7 +44,7 @@ enum ConfigCommand {
         case .rsyncExcludes: config.rsyncExcludes.joined(separator: ",")
         case .rsyncExcludeFile: config.rsyncExcludeFile?.path ?? ""
         case .clearGuestOut: config.clearGuestOut ? "1" : "0"
-        case .timeoutSSH: String(config.timeoutSSH)
+        case .timeoutSSH: String(config.ssh.connectTimeoutSeconds)
         case .printCommand: config.printCommand ? "1" : "0"
         case .traceFile: config.traceFile?.path ?? ""
         }

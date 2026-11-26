@@ -78,9 +78,12 @@ enum ConfigLoader {
         let hostOut = try values.string(.hostOut)
 
         return E2EConfig(
-            sshHost: sshHost,
-            sshUser: sshUser,
-            sshPort: try values.integer(.sshPort),
+            ssh: SSHEndpoint(
+                user: sshUser,
+                host: sshHost,
+                port: try values.integer(.sshPort),
+                connectTimeoutSeconds: try values.integer(.timeoutSSH)
+            ),
             sshOpts: ShellWords(parsing: try values.string(.sshOpts)),
             hostRoot: HostPath(hostRoot, relativeTo: workingDirectory),
             guestRoot: GuestPath(path: guestRoot),
@@ -90,7 +93,6 @@ enum ConfigLoader {
             rsyncExcludes: excludePatterns(values.configured(.rsyncExcludes) ?? ""),
             rsyncExcludeFile: values.hostPath(.rsyncExcludeFile),
             clearGuestOut: try values.boolean(.clearGuestOut),
-            timeoutSSH: try values.integer(.timeoutSSH),
             printCommand: try values.boolean(.printCommand),
             traceFile: values.hostPath(.traceFile)
         )

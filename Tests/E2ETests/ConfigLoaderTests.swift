@@ -22,8 +22,8 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
     func `loads required keys from env`() throws {
         let config = try ConfigLoader.load(from: environment())
 
-        #expect(config.sshHost == "vm.local")
-        #expect(config.sshUser == "runner")
+        #expect(config.ssh.host == "vm.local")
+        #expect(config.ssh.user == "runner")
         #expect(config.hostRoot.path == "/host")
         #expect(config.guestRoot.path == "/guest")
         #expect(config.guestOut.path == "/guest/out")
@@ -34,12 +34,12 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
     func `applies documented defaults for optional values`() throws {
         let config = try ConfigLoader.load(from: environment())
 
-        #expect(config.sshPort == 22)
+        #expect(config.ssh.port == 22)
         #expect(config.sshOpts == ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"])
         #expect(config.rsyncOpts == ["-az", "--delete", "--mkpath"])
         #expect(config.rsyncExcludes == [])
         #expect(config.clearGuestOut == true)
-        #expect(config.timeoutSSH == 5)
+        #expect(config.ssh.connectTimeoutSeconds == 5)
         #expect(config.printCommand == false)
         #expect(config.traceFile == nil)
     }
@@ -54,7 +54,7 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
             "E2E_UNKNOWN": "ignored",
         ]))
 
-        #expect(config.sshPort == 2222)
+        #expect(config.ssh.port == 2222)
         #expect(config.clearGuestOut == false)
         #expect(config.printCommand == true)
         #expect(config.traceFile?.path == "/tmp/e2e-trace.jsonl")
@@ -69,7 +69,7 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
             "E2E_RSYNC_OPTS": "",
         ]))
 
-        #expect(config.sshPort == 22)
+        #expect(config.ssh.port == 22)
         #expect(config.clearGuestOut == true)
         #expect(config.sshOpts == [])
         #expect(config.rsyncOpts == [])
@@ -109,9 +109,9 @@ struct ConfigLoaderDotenvSuite {
             dotenv: environment(["E2E_SSH_HOST": "file-vm.local", "E2E_TIMEOUT_SSH": "8"])
         )
 
-        #expect(config.sshHost == "env-vm.local")
-        #expect(config.timeoutSSH == 12)
-        #expect(config.sshUser == "runner")
+        #expect(config.ssh.host == "env-vm.local")
+        #expect(config.ssh.connectTimeoutSeconds == 12)
+        #expect(config.ssh.user == "runner")
     }
 
     @Test
@@ -125,7 +125,7 @@ struct ConfigLoaderDotenvSuite {
             var env = environment()
             env["E2E_SSH_HOST"] = nil
             let config = try ConfigLoader.load(from: env, dotenvPath: "custom.env", workingDirectory: tempDir.path)
-            #expect(config.sshHost == "custom-vm.local")
+            #expect(config.ssh.host == "custom-vm.local")
         }
     }
 
@@ -146,8 +146,8 @@ struct ConfigLoaderDotenvSuite {
             """.write(to: dotenvPath, atomically: true, encoding: .utf8)
 
             let config = try ConfigLoader.load(from: [:], dotenvPath: ".e2e.env", workingDirectory: tempDir.path)
-            #expect(config.sshHost == "vm.local")
-            #expect(config.sshUser == "runner user")
+            #expect(config.ssh.host == "vm.local")
+            #expect(config.ssh.user == "runner user")
             #expect(config.hostRoot.path == "/host/path")
             #expect(config.guestRoot.path == "/guest/path")
             #expect(config.guestOut.path == "/guest/path/out # literal hash")

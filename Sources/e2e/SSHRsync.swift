@@ -2,11 +2,11 @@ import Foundation
 
 enum SSHRsync {
     static func preflightArgs(config: E2EConfig) -> [String] {
-        sshPrefix(config) + [target(config), "echo ok"]
+        sshPrefix(config) + [config.ssh.destination, "echo ok"]
     }
 
     static func sshArgs(config: E2EConfig, remoteCommand: String) -> [String] {
-        sshPrefix(config) + [target(config), remoteCommand]
+        sshPrefix(config) + [config.ssh.destination, remoteCommand]
     }
 
     static func rsyncHostToGuestArgs(config: E2EConfig) -> [String] {
@@ -19,14 +19,14 @@ enum SSHRsync {
             "-e",
             rsyncRemoteShell(config),
             RsyncEndpoint.host(config.hostRoot).argument,
-            RsyncEndpoint.guest(config.guestRoot, destination: target(config)).argument,
+            RsyncEndpoint.guest(config.guestRoot, on: config.ssh).argument,
         ])
         return args
     }
 
     static func clearGuestOutArgs(config: E2EConfig) -> [String] {
         sshPrefix(config) + [
-            target(config),
+            config.ssh.destination,
             "rm -rf \(shellQuote(config.guestOut.path)) && mkdir -p \(shellQuote(config.guestOut.path))"
         ]
     }
@@ -36,7 +36,7 @@ enum SSHRsync {
         let remote = renderedCommand.isEmpty
             ? "cd \(shellQuote(config.guestRoot.path))"
             : "cd \(shellQuote(config.guestRoot.path)) && \(renderedCommand)"
-        return sshPrefix(config) + [target(config), remote]
+        return sshPrefix(config) + [config.ssh.destination, remote]
     }
 
     static func rsyncGuestToHostArgs(config: E2EConfig) -> [String] {
@@ -45,17 +45,13 @@ enum SSHRsync {
         ] + config.rsyncOpts.words + rsyncExcludeArgs(config) + [
             "-e",
             rsyncRemoteShell(config),
-            RsyncEndpoint.guest(config.guestOut, destination: target(config)).argument,
+            RsyncEndpoint.guest(config.guestOut, on: config.ssh).argument,
             RsyncEndpoint.host(config.hostOut).argument,
         ]
     }
 
-    private static func target(_ config: E2EConfig) -> String {
-        "\(config.sshUser)@\(config.sshHost)"
-    }
-
     private static func sshPrefix(_ config: E2EConfig) -> [String] {
-        ["ssh", "-p", String(config.sshPort), "-o", "ConnectTimeout=\(config.timeoutSSH)"] + config.sshOpts.words
+        ["ssh"] + config.ssh.options + config.sshOpts.words
     }
 
     private static func rsyncRemoteShell(_ config: E2EConfig) -> String {
