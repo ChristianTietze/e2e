@@ -19,6 +19,19 @@ struct DoctorIntegrationTests {
     }
 
     @Test
+    func `doctor reports a config load failure and checks nothing else`() async throws {
+        let result = try await e2e.run(["doctor"], environment: ["E2E_SSH_HOST": ""])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr == """
+            [ ] config loaded
+                hint: set E2E_SSH_HOST in env or --env-file and rerun `e2e doctor`
+
+            """)
+        #expect(result.phases == [])
+    }
+
+    @Test
     func `doctor fails when guest xcode version mismatches`() async throws {
         let result = try await e2e.run(["doctor"], environment: [
             "FAKE_GUEST_XCODE_VERSION": "Xcode 16.3\nBuild version 16D111"

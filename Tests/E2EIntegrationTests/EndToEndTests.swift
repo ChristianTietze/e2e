@@ -27,6 +27,33 @@ struct EndToEndTests {
     }
 
     @Test
+    func `verbose prints each command before running it`() async throws {
+        let result = try await e2e.run(["exec", "-v", "--", "echo", "ok"])
+
+        #expect(result.exitCode == 0)
+        #expect(result.stderr.contains("""
+            [e2e] guest exec...
+            [e2e] $ ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+            runner@vm.local "cd '/guest/work' && 'echo' 'ok'"
+
+            """))
+    }
+
+    @Test
+    func `dry run prints the commands and runs none`() async throws {
+        let result = try await e2e.run(["exec", "-n", "--no-clear-out", "--", "echo", "ok"])
+
+        #expect(result.exitCode == 0)
+        #expect(result.phases == [])
+        #expect(result.traceEvents.isEmpty)
+        #expect(result.stderr.contains("""
+            [sync host->guest] rsync -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' \
+            \(e2e.hostRoot.path)/ runner@vm.local:/guest/work/
+            [guest exec] ssh
+            """))
+    }
+
+    @Test
     func `guest failure returns guest code and still pulls`() async throws {
         let result = try await e2e.run(
             ["exec", "--", "echo", "ok"],

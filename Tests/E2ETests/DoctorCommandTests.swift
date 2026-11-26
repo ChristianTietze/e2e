@@ -85,17 +85,4 @@ struct DoctorCommandSuite {
         #expect(lines.contains("[ ] guest tool reachable: mise"))
         #expect(lines.contains("[ ] host/guest xcodebuild -version parity"))
     }
-
-    @Test
-    func `config load failure hints missing required key`() {
-        var lines: [String] = []
-
-        DoctorCommand.reportConfigLoadFailure(
-            ConfigLoaderError.missingRequiredKey("E2E_SSH_HOST"),
-            statusWriter: { lines.append($0) }
-        )
-
-        #expect(lines.contains("[ ] config loaded"))
-        #expect(lines.contains(where: { $0.contains("set E2E_SSH_HOST") }))
-    }
 }
