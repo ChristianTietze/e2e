@@ -10,13 +10,39 @@ struct TraceEvent: Codable, Equatable {
         case processExit = "process_exit"
     }
 
+    /// How a phase ended other than cleanly, or why its command errored.
+    enum Note: Equatable, Encodable {
+        /// The command exited non-zero.
+        case failed
+        /// The runner threw instead of returning an exit code.
+        case error
+        /// The pull failed after the guest command had, so the guest's exit code stands.
+        case ignoredDueToGuestFailure
+        /// What the runner threw, on `command_error`.
+        case errorText(String)
+
+        var wireValue: String {
+            switch self {
+            case .failed: "failed"
+            case .error: "error"
+            case .ignoredDueToGuestFailure: "ignored_due_to_guest_failure"
+            case let .errorText(text): text
+            }
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(wireValue)
+        }
+    }
+
     let kind: Kind
     let phase: ExecCommand.Phase?
     let argv: [String]?
     let exitCode: Int32?
     let durationMs: Int64?
     let timestamp: Date
-    let note: String?
+    let note: Note?
 
     init(
         kind: Kind,
@@ -25,7 +51,7 @@ struct TraceEvent: Codable, Equatable {
         exitCode: Int32? = nil,
         durationMs: Int64? = nil,
         timestamp: Date = Date(),
-        note: String? = nil
+        note: Note? = nil
     ) {
         self.kind = kind
         self.phase = phase
@@ -34,6 +60,32 @@ struct TraceEvent: Codable, Equatable {
         self.durationMs = durationMs
         self.timestamp = timestamp
         self.note = note
+    }
+}
+
+extension TraceEvent {
+    /// Reads `note` as error text on `command_error` and as one of the fixed notes on every other kind.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let kind = try container.decode(Kind.self, forKey: .kind)
+        let note: Note? = try container.decodeIfPresent(String.self, forKey: .note).map { text in
+            if kind == .commandError {
+                return .errorText(text)
+            }
+            guard let note = [Note.failed, .error, .ignoredDueToGuestFailure].first(where: { $0.wireValue == text }) else {
+                throw DecodingError.dataCorruptedError(forKey: .note, in: container, debugDescription: "unknown note '\(text)'")
+            }
+            return note
+        }
+        self.init(
+            kind: kind,
+            phase: try container.decodeIfPresent(ExecCommand.Phase.self, forKey: .phase),
+            argv: try container.decodeIfPresent([String].self, forKey: .argv),
+            exitCode: try container.decodeIfPresent(Int32.self, forKey: .exitCode),
+            durationMs: try container.decodeIfPresent(Int64.self, forKey: .durationMs),
+            timestamp: try container.decode(Date.self, forKey: .timestamp),
+            note: note
+        )
     }
 }
 

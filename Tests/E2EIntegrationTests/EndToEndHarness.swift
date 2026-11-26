@@ -58,7 +58,7 @@ final class EndToEndHarness {
 
         var normalizedTrace: [NormalizedTraceEvent] {
             traceEvents.map {
-                NormalizedTraceEvent(kind: $0.kind.rawValue, phase: $0.phase?.rawValue, exitCode: $0.exitCode, note: $0.note)
+                NormalizedTraceEvent(kind: $0.kind.rawValue, phase: $0.phase?.rawValue, exitCode: $0.exitCode, note: $0.note?.wireValue)
             }
         }
     }

@@ -92,16 +92,16 @@ enum ExecCommand {
                     phase: .guestExec,
                     exitCode: exitCode,
                     durationMs: phaseDurationMs,
-                    note: exitCode == 0 ? nil : "failed",
+                    note: exitCode == 0 ? nil : .failed,
                     traceSink: traceSink
                 )
                 statusWriter("[e2e] guest exec completed in \(formatDuration(ms: phaseDurationMs))")
             } catch {
                 guestExitCode = nil
                 guestExecError = error
-                emit(.commandError, phase: .guestExec, argv: guestExecCommand, note: "\(error)", traceSink: traceSink)
+                emit(.commandError, phase: .guestExec, argv: guestExecCommand, note: .errorText("\(error)"), traceSink: traceSink)
                 let phaseDurationMs = durationMs(since: guestPhaseStartedAt)
-                emit(.phaseEnd, phase: .guestExec, durationMs: phaseDurationMs, note: "error", traceSink: traceSink)
+                emit(.phaseEnd, phase: .guestExec, durationMs: phaseDurationMs, note: .error, traceSink: traceSink)
                 statusWriter("[e2e] guest exec errored after \(formatDuration(ms: phaseDurationMs))")
             }
 
@@ -123,13 +123,13 @@ enum ExecCommand {
                         phase: .pullGuestToHost,
                         exitCode: pullExitCode,
                         durationMs: pullPhaseDurationMs,
-                        note: "failed",
+                        note: .failed,
                         traceSink: traceSink
                     )
                     statusWriter("[e2e] pull artifacts failed after \(formatDuration(ms: pullPhaseDurationMs))")
                     throw PhaseFailure(phase: .pullGuestToHost, exitCode: pullExitCode)
                 }
-                let note = (pullExitCode != 0 && guestExitCode != 0) ? "ignored_due_to_guest_failure" : nil
+                let note: TraceEvent.Note? = (pullExitCode != 0 && guestExitCode != 0) ? .ignoredDueToGuestFailure : nil
                 emit(
                     .phaseEnd,
                     phase: .pullGuestToHost,
@@ -140,10 +140,10 @@ enum ExecCommand {
                 )
                 statusWriter("[e2e] pull artifacts completed in \(formatDuration(ms: pullPhaseDurationMs))")
             } catch {
-                emit(.commandError, phase: .pullGuestToHost, argv: pullCommand, note: "\(error)", traceSink: traceSink)
+                emit(.commandError, phase: .pullGuestToHost, argv: pullCommand, note: .errorText("\(error)"), traceSink: traceSink)
                 let pullPhaseDurationMs = durationMs(since: pullPhaseStartedAt)
                 if guestExitCode == 0 {
-                    emit(.phaseEnd, phase: .pullGuestToHost, durationMs: pullPhaseDurationMs, note: "error", traceSink: traceSink)
+                    emit(.phaseEnd, phase: .pullGuestToHost, durationMs: pullPhaseDurationMs, note: .error, traceSink: traceSink)
                     statusWriter("[e2e] pull artifacts errored after \(formatDuration(ms: pullPhaseDurationMs))")
                     throw error
                 }
@@ -151,7 +151,7 @@ enum ExecCommand {
                     .phaseEnd,
                     phase: .pullGuestToHost,
                     durationMs: pullPhaseDurationMs,
-                    note: "ignored_due_to_guest_failure",
+                    note: .ignoredDueToGuestFailure,
                     traceSink: traceSink
                 )
                 statusWriter("[e2e] pull artifacts error ignored after \(formatDuration(ms: pullPhaseDurationMs))")
@@ -192,16 +192,16 @@ enum ExecCommand {
         do {
             exitCode = try await runner(command)
         } catch {
-            emit(.commandError, phase: phase, argv: command, note: "\(error)", traceSink: traceSink)
+            emit(.commandError, phase: phase, argv: command, note: .errorText("\(error)"), traceSink: traceSink)
             let phaseDurationMs = durationMs(since: phaseStartedAt)
-            emit(.phaseEnd, phase: phase, durationMs: phaseDurationMs, note: "error", traceSink: traceSink)
+            emit(.phaseEnd, phase: phase, durationMs: phaseDurationMs, note: .error, traceSink: traceSink)
             statusWriter("[e2e] \(phase.displayName) errored after \(formatDuration(ms: phaseDurationMs))")
             throw error
         }
         emit(.commandExit, phase: phase, argv: command, exitCode: exitCode, traceSink: traceSink)
         let phaseDurationMs = durationMs(since: phaseStartedAt)
         guard exitCode == 0 else {
-            emit(.phaseEnd, phase: phase, exitCode: exitCode, durationMs: phaseDurationMs, note: "failed", traceSink: traceSink)
+            emit(.phaseEnd, phase: phase, exitCode: exitCode, durationMs: phaseDurationMs, note: .failed, traceSink: traceSink)
             statusWriter("[e2e] \(phase.displayName) failed after \(formatDuration(ms: phaseDurationMs))")
             throw PhaseFailure(phase: phase, exitCode: exitCode)
         }
@@ -222,7 +222,7 @@ enum ExecCommand {
         argv: [String]? = nil,
         exitCode: Int32? = nil,
         durationMs: Int64? = nil,
-        note: String? = nil,
+        note: TraceEvent.Note? = nil,
         traceSink: any TraceSink
     ) {
         traceSink.emit(event: TraceEvent(
