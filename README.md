@@ -9,6 +9,7 @@
 - Keep host mouse/keyboard free while XCUITests run in the guest.
 - Reuse your existing project commands (`make`, `xcodebuild`, scripts).
 - Get deterministic orchestration: sync -> run -> pull artifacts.
+- Drive a guest app by hand or from an agent (`e2e ui`): click, type, read the accessibility tree, take screenshots.
 - Capture machine-readable JSONL traces for debugging and regression tests.
 
 ## Install or update locally
@@ -201,6 +202,34 @@ Under the hood this is `e2e exec` with:
 e2e provision --script setup/bootstrap.sh
 ```
 
+### `e2e ui`
+
+```
+e2e ui check
+e2e ui start (--bundle-id ID | --app GUEST_PATH) [--idle SECONDS] [-- ARGS...]
+e2e ui [--session ID] status
+e2e ui --session ID observe [--tree-only]
+e2e ui --session ID click (--id ID | --label LABEL | --point X Y)
+e2e ui --session ID read (--id ID | --label LABEL)
+e2e ui --session ID type TEXT
+e2e ui --session ID key CHORD  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)
+e2e ui --session ID relaunch
+e2e ui --session ID stop
+e2e ui --session ID abort
+```
+
+Drives a native app on the guest desktop through a resumable XCTest session. Every action except `check`, `start` and bare `status` needs the session ID that `start` returns. Put `-e`/`--env-file` and `-t`/`--timeout-ssh` before the action. Replies are JSON on stdout.
+
+From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com.apple.TextEdit`. Save the session ID returned by start. With that ID in `SID`, run `e2e ui --session "$SID" key cmd+n`, `e2e ui --session "$SID" type "Guest smoke check"`, then `e2e ui --session "$SID" observe` to retrieve the tree and screenshot. Run `e2e ui --session "$SID" stop` to collect the session archive. Use `observe --tree-only` to return the accessibility tree without capturing or transferring a PNG. Run `e2e ui click --help` for selector syntax or `e2e ui --help` for all actions. Set a session timeout with `start --idle SECONDS` (default 1800). Use `e2e ui --env-file PATH ACTION` when the project config lives elsewhere.
+
+The signed-in Apple Silicon guest needs Xcode with working UI testing and Python 3. The first start builds the bundled XCTest project on the guest. A later start reuses it. For local development invoke `swift run --package-path /path/to/e2e e2e ui --help`. Install the optional agent skill by linking `skills/guest-ui` into your agent skills directory.
+
+`start --app PATH -- ARG...` targets the app bundle at the given path in the guest, including when multiple builds share a bundle identifier. One active session per guest login is supported. Update every host that uses the guest login. Older clients send their own guest handler and can issue commands without a session ID. External UI jobs can race the preflight check. Bare `e2e ui status` reports the active session ID or null. If start disconnects before returning, compare that ID with the one start printed to stderr before connecting. For your session, run `e2e ui --session "$SID" status` after an interruption and verify any uncertain input before retrying. Screenshots and archives live under `E2E_HOST_OUT/ui`; preserve evidence you want to keep before another workflow clears that directory.
+
+For a repeatable TextEdit smoke run, execute `scripts/ui-smoke` from a configured project (optionally pass `--env-file PATH`). It opens a disposable document, verifies a unique typed marker in the accessibility tree and retrieves a PNG and session archive.
+
+If an action remains unresolved and `stop` cannot finish, use `e2e ui --session ID abort` with the ID returned by your `start`. Abort asks the session's XCTest job to stop, then ends its process group if needed. It collects the session archive, including logs, numbered requests and any results available when the runner exits. An `unknown` outcome means the last request has no receipt. Verify its effect in the app before repeating it. If a runner survives outside the session's process group, or a session started with an earlier driver is still running, identify and end that session's runner in the guest and retry abort to collect evidence.
+
 ## Exit codes
 
 | Code     | Meaning                                                      |
@@ -274,15 +303,3 @@ A run whose preflight cannot reach the guest:
 {"kind":"phase_end","phase":"preflight","exitCode":255,"durationMs":24,"timestamp":817365787.00344,"note":"failed"}
 {"kind":"process_exit","exitCode":255,"durationMs":24,"timestamp":817365787.003567}
 ```
-
-### Interactive guest desktop
-
-From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com.apple.TextEdit`. Save the session ID returned by start. With that ID in `SID`, run `e2e ui --session "$SID" key cmd+n`, `e2e ui --session "$SID" type "Guest smoke check"`, then `e2e ui --session "$SID" observe` to retrieve the tree and screenshot. Run `e2e ui --session "$SID" stop` to collect the session archive. Use `observe --tree-only` to return the accessibility tree without capturing or transferring a PNG. Run `e2e ui click --help` for selector syntax or `e2e ui --help` for all actions. Set a session timeout with `start --idle SECONDS` (default 1800). Use `e2e ui --env-file PATH ACTION` when the project config lives elsewhere.
-
-The signed-in Apple Silicon guest needs Xcode with working UI testing and Python 3. The first start builds the bundled XCTest project on the guest. A later start reuses it. For local development invoke `swift run --package-path /path/to/e2e e2e ui --help`. Install the optional agent skill by linking `skills/guest-ui` into your agent skills directory.
-
-`start --app PATH -- ARG...` targets the app bundle at the given path in the guest, including when multiple builds share a bundle identifier. One active session per guest login is supported. Update every host that uses the guest login. Older clients send their own guest handler and can issue commands without a session ID. External UI jobs can race the preflight check. Bare `e2e ui status` reports the active session ID or null. If start disconnects before returning, compare that ID with the one start printed to stderr before connecting. For your session, run `e2e ui --session "$SID" status` after an interruption and verify any uncertain input before retrying. Screenshots and archives live under `E2E_HOST_OUT/ui`; preserve evidence you want to keep before another workflow clears that directory.
-
-For a repeatable TextEdit smoke run, execute `scripts/ui-smoke` from a configured project (optionally pass `--env-file PATH`). It opens a disposable document, verifies a unique typed marker in the accessibility tree and retrieves a PNG and session archive.
-
-If an action remains unresolved and `stop` cannot finish, use `e2e ui --session ID abort` with the ID returned by your `start`. Abort asks the session's XCTest job to stop, then ends its process group if needed. It collects the session archive, including logs, numbered requests and any results available when the runner exits. An `unknown` outcome means the last request has no receipt. Verify its effect in the app before repeating it. If a runner survives outside the session's process group, or a session started with an earlier driver is still running, identify and end that session's runner in the guest and retry abort to collect evidence.
