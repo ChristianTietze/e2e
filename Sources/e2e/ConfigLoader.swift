@@ -87,7 +87,7 @@ enum ConfigLoader {
             guestOut: guestOut,
             hostOut: normalizeHostPath(hostOut, workingDirectory: workingDirectoryURL),
             rsyncOpts: ShellWords(parsing: merged["E2E_RSYNC_OPTS"] ?? "-az --delete --mkpath"),
-            rsyncExcludes: merged["E2E_RSYNC_EXCLUDES"] ?? "",
+            rsyncExcludes: excludePatterns(merged["E2E_RSYNC_EXCLUDES"] ?? ""),
             rsyncExcludeFile: rsyncExcludeFileValue(from: merged, workingDirectory: workingDirectoryURL),
             clearGuestOut: try boolValue("E2E_CLEAR_GUEST_OUT", defaultValue: true, from: merged),
             timeoutSSH: try intValue("E2E_TIMEOUT_SSH", defaultValue: 5, from: merged),
@@ -247,6 +247,12 @@ enum ConfigLoader {
         }
 
         return result.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func excludePatterns(_ list: String) -> [String] {
+        list.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
     }
 
     private static func rsyncExcludeFileValue(from values: [String: String], workingDirectory: URL) -> String? {

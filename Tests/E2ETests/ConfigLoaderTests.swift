@@ -37,7 +37,7 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         #expect(config.sshPort == 22)
         #expect(config.sshOpts == ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"])
         #expect(config.rsyncOpts == ["-az", "--delete", "--mkpath"])
-        #expect(config.rsyncExcludes == "")
+        #expect(config.rsyncExcludes == [])
         #expect(config.clearGuestOut == true)
         #expect(config.timeoutSSH == 5)
         #expect(config.printCommand == false)
@@ -159,11 +159,14 @@ struct ConfigLoaderDotenvSuite {
 
 @Suite("Config Loader: Rsync Excludes")
 struct ConfigLoaderRsyncExcludeFileSuite {
-    @Test
-    func `maps E2E_RSYNC_EXCLUDES to inline excludes`() throws {
-        let config = try ConfigLoader.load(from: environment(["E2E_RSYNC_EXCLUDES": ".git,.build"]))
+    @Test(arguments: [
+        (".git,.build", [".git", ".build"]),
+        (" .git , .build,, DerivedData ,", [".git", ".build", "DerivedData"]),
+    ])
+    func `splits E2E_RSYNC_EXCLUDES into trimmed patterns`(list: String, patterns: [String]) throws {
+        let config = try ConfigLoader.load(from: environment(["E2E_RSYNC_EXCLUDES": list]))
 
-        #expect(config.rsyncExcludes == ".git,.build")
+        #expect(config.rsyncExcludes == patterns)
     }
 
     @Test(arguments: [

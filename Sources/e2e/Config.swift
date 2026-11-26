@@ -8,7 +8,7 @@ struct E2EConfig {
     let guestOut: String
     let hostOut: String
     let rsyncOpts: ShellWords
-    let rsyncExcludes: String
+    let rsyncExcludes: [String]
     let rsyncExcludeFile: String?
     let clearGuestOut: Bool
     let timeoutSSH: Int

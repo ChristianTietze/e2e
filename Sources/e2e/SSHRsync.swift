@@ -67,11 +67,7 @@ enum SSHRsync {
     }
 
     private static func rsyncExcludeArgs(_ config: E2EConfig) -> [String] {
-        let excludes = config.rsyncExcludes
-            .split(separator: ",", omittingEmptySubsequences: false)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .flatMap { ["--exclude", $0] }
+        let excludes = config.rsyncExcludes.flatMap { ["--exclude", $0] }
 
         guard let excludeFile = config.rsyncExcludeFile else {
             return excludes
