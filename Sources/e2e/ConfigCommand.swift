@@ -1,22 +1,4 @@
 enum ConfigCommand {
-    static let fields: [(key: String, value: @Sendable (E2EConfig) -> String)] = [
-        ("E2E_SSH_HOST", { $0.sshHost }),
-        ("E2E_SSH_USER", { $0.sshUser }),
-        ("E2E_SSH_PORT", { String($0.sshPort) }),
-        ("E2E_SSH_OPTS", { $0.sshOpts.line }),
-        ("E2E_HOST_ROOT", { $0.hostRoot.path }),
-        ("E2E_GUEST_ROOT", { $0.guestRoot.path }),
-        ("E2E_GUEST_OUT", { $0.guestOut.path }),
-        ("E2E_HOST_OUT", { $0.hostOut.path }),
-        ("E2E_RSYNC_OPTS", { $0.rsyncOpts.line }),
-        ("E2E_RSYNC_EXCLUDES", { $0.rsyncExcludes.joined(separator: ",") }),
-        ("E2E_RSYNC_EXCLUDE_FILE", { $0.rsyncExcludeFile?.path ?? "" }),
-        ("E2E_CLEAR_GUEST_OUT", { $0.clearGuestOut ? "1" : "0" }),
-        ("E2E_TIMEOUT_SSH", { String($0.timeoutSSH) }),
-        ("E2E_PRINT_COMMAND", { $0.printCommand ? "1" : "0" }),
-        ("E2E_TRACE_FILE", { $0.traceFile?.path ?? "" }),
-    ]
-
     static func run(
         config: E2EConfig,
         keyName: String?,
@@ -24,34 +6,55 @@ enum ConfigCommand {
         writer: (String) -> Void = { print($0) }
     ) -> Int32? {
         if let keyName {
-            guard let field = fields.first(where: { $0.key == keyName }) else {
+            guard let key = ConfigKey(rawValue: keyName) else {
                 return nil
             }
-            let value = field.value(config)
+            let value = value(of: key, in: config)
             if let sources {
-                writer("\(value) \(sourceAnnotation(key: field.key, sources: sources))")
+                writer("\(value) \(sourceAnnotation(key: key, sources: sources))")
             } else {
                 writer(value)
             }
             return 0
         }
 
-        for field in fields {
-            let value = field.value(config)
+        for key in ConfigKey.allCases {
+            let value = value(of: key, in: config)
             if let sources {
-                writer("\(field.key)=\(value) \(sourceAnnotation(key: field.key, sources: sources))")
+                writer("\(key.rawValue)=\(value) \(sourceAnnotation(key: key, sources: sources))")
             } else {
-                writer("\(field.key)=\(value)")
+                writer("\(key.rawValue)=\(value)")
             }
         }
         return 0
     }
 
-    private static func sourceAnnotation(key: String, sources: ConfigSources) -> String {
-        if sources.environment[key] != nil {
+    /// The value `config` holds for `key`, written as `e2e config set` takes it; empty when absent.
+    private static func value(of key: ConfigKey, in config: E2EConfig) -> String {
+        switch key {
+        case .sshHost: config.sshHost
+        case .sshUser: config.sshUser
+        case .sshPort: String(config.sshPort)
+        case .sshOpts: config.sshOpts.line
+        case .hostRoot: config.hostRoot.path
+        case .guestRoot: config.guestRoot.path
+        case .guestOut: config.guestOut.path
+        case .hostOut: config.hostOut.path
+        case .rsyncOpts: config.rsyncOpts.line
+        case .rsyncExcludes: config.rsyncExcludes.joined(separator: ",")
+        case .rsyncExcludeFile: config.rsyncExcludeFile?.path ?? ""
+        case .clearGuestOut: config.clearGuestOut ? "1" : "0"
+        case .timeoutSSH: String(config.timeoutSSH)
+        case .printCommand: config.printCommand ? "1" : "0"
+        case .traceFile: config.traceFile?.path ?? ""
+        }
+    }
+
+    private static func sourceAnnotation(key: ConfigKey, sources: ConfigSources) -> String {
+        if sources.environment[key.rawValue] != nil {
             return "(from environment)"
         }
-        if sources.dotenv[key] != nil {
+        if sources.dotenv[key.rawValue] != nil {
             return "(from \(sources.dotenvPath))"
         }
         return "(default)"
