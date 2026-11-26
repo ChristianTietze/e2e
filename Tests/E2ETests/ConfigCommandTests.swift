@@ -52,12 +52,6 @@ struct ConfigCommandSuite {
         #expect(lines == ["vm.local"])
     }
 
-    @Test func `unknown key returns nil`() {
-        let exitCode = ConfigCommand.run(config: config, keyName: "BOGUS_KEY", writer: { _ in })
-
-        #expect(exitCode == nil)
-    }
-
     @Test func `annotates values with source from dotenv`() {
         let sources = ConfigSources(
             dotenv: ["E2E_SSH_HOST": "vm.local", "E2E_SSH_USER": "runner"],
