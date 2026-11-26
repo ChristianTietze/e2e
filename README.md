@@ -276,6 +276,8 @@ If an action remains unresolved and `stop` cannot finish, use `e2e ui --session 
 | `E2E_PRINT_COMMAND`      | `0`                                                    | print SSH commands being executed (`0`/`1`) |
 | `E2E_TRACE_FILE`         | —                                                      | path to JSONL trace file                 |
 
+`E2E_SSH_OPTS` and `E2E_RSYNC_OPTS` are split into words the way a shell splits them, without expanding anything, so quote a value that contains spaces: `E2E_SSH_OPTS="-o 'ProxyCommand=ssh -W %h:%p jump'"`. Each word reaches ssh unchanged, in the rsync phases too.
+
 ## JSONL tracing
 
 Set `E2E_TRACE_FILE` to capture structured events:

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A quoted `E2E_SSH_OPTS` value now reaches ssh as one argument in the sync and pull phases too. rsync split `-o 'ProxyCommand=ssh -W %h:%p jump'` into four ssh arguments, and refused to start ssh for a value containing an apostrophe.
+
 ## [0.7.0] - 2026-11-26
 
 ### Changed

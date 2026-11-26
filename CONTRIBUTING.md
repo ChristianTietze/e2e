@@ -9,7 +9,8 @@ These hold across every command. Change them only on purpose.
 - `exec` runs its phases in a fixed order: preflight, sync host->guest, clear guest out (optional), guest exec, pull artifacts. Config, preflight and sync failures stop the run before the guest command.
 - Pull runs after every guest command attempt, so failed runs still bring back their artifacts. The guest command's exit code wins. A pull failure decides the exit code only when the guest command exited `0`.
 - A failed phase exits with that phase command's own exit code (for example `255` from ssh). Usage errors exit `2`; config and internal errors exit `1`.
-- Spawn processes from argv arrays, never from a host shell string. The one remote shell string, `cd <guest root> && <command>`, quotes every part with `SSHRsync.shellQuote`.
+- Spawn processes from argv arrays, never from a host shell string. Two strings are split by another program, so each is quoted by that program's rules: the guest shell gets `cd <guest root> && <command>` with every part quoted by `SSHRsync.shellQuote`, and rsync gets its `-e` ssh command as `RsyncWords`, quoted by [rsync's own `--rsh` rules](https://download.samba.org/pub/rsync/rsync.1#opt--rsh), not a shell's.
+- Parse option strings from config into `ShellWords` once, in `ConfigLoader`.
 - SSH stays non-interactive: the default `E2E_SSH_OPTS` include `BatchMode=yes`, and nothing asks for host GUI input.
 - Treat the dotenv file as untrusted input: validate required keys and typed values, and normalize host paths lexically.
 - Tracing must never change command behavior; trace write failures are swallowed.
@@ -33,7 +34,9 @@ Source map:
 | `Sources/e2e/ConfigSetCommand.swift` | `e2e config set` (key/value and interactive) |
 | `Sources/e2e/DoctorCommand.swift` | `e2e doctor` checklist |
 | `Sources/e2e/ExecCommand.swift` | phase pipeline, exit semantics, status lines |
-| `Sources/e2e/SSHRsync.swift` | deterministic ssh/rsync argv rendering and quoting |
+| `Sources/e2e/SSHRsync.swift` | deterministic ssh/rsync argv rendering |
+| `Sources/e2e/ShellWords.swift` | splitting option strings and rendering argv as a POSIX shell line |
+| `Sources/e2e/RsyncWords.swift` | rendering words as rsync's `-e` command string |
 | `Sources/e2e/ProcessRunner.swift` | subprocess execution |
 | `Sources/e2e/Trace.swift` | `TraceEvent`, `TraceSink`, JSONL file sink |
 | `Sources/e2e/UICommand.swift` | `e2e ui` action parsing and validation |
