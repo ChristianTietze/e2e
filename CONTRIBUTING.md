@@ -59,21 +59,20 @@ Keep commits small and atomic.
 |---|---|---|
 | `swift test --package-path .` | unit tests (`Tests/E2ETests`) and compiled-binary tests (`Tests/E2EIntegrationTests`) | nothing |
 | `python3 -m unittest discover -s Tests/UI` | UI client and guest session logic, archives | nothing |
-| `scripts/test-ui-cli` | built `e2e ui` binary in an unconfigured project: usage errors, help, exit codes | `swift build`; `E2E_BIN` overrides the binary |
 | `scripts/test-ui-abort` | guest abort against real subprocesses | nothing (no SSH or Xcode) |
 | `scripts/ui-smoke [--env-file PATH]` | TextEdit round trip: type, observe, stop, archive | a configured project and a signed-in guest |
 
 Swift test layers:
 
 1. Unit tests: config parsing, defaults and precedence; command rendering and quoting; pipeline order and exit semantics; trace emission; CLI parsing; doctor checks.
-2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes and call order without a VM (`EndToEndTests`, `DoctorIntegrationTests`).
+2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a VM (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`).
 3. Golden trace tests: stable JSONL event sequences for success and failure flows, ignoring timestamps (`TraceGoldenTests`).
 
 ### Fixture scripts
 
 `Tests/E2EIntegrationTests/Fixtures/fake-bin/ssh`, `rsync` and `xcodebuild`:
 
-- log each invocation to `FAKE_CALLS_FILE` as JSONL,
+- log each invocation to `FAKE_CALLS_FILE` as JSONL, including the request `e2e ui` sends to the guest,
 - infer the phase from the argv shape (see each script's docstring),
 - fail on demand with `FAKE_FAIL_PHASE` and `FAKE_FAIL_CODE`,
 - report versions from `FAKE_GUEST_XCODE_VERSION`, `FAKE_HOST_XCODE_VERSION`, `FAKE_GUEST_RSYNC_VERSION`, `FAKE_GUEST_MISE_VERSION`,

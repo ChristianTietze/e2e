@@ -6,6 +6,7 @@ How it is used:
 - The E2E harness prepends this script to PATH, so `e2e` calls this instead of real ssh.
 - Every invocation is appended to `FAKE_CALLS_FILE` as one JSON line:
   {"tool":"ssh","phase":"...","argv":[...]}
+  ui calls also log the guest request read from stdin: "request": {"args": [...], "session": ...}
 
 Phase inference:
 - preflight: last argv item is exactly "echo ok"
@@ -45,10 +46,15 @@ def main() -> int:
     phase = infer_phase(argv)
     remote_command = argv[-1] if argv else ""
 
+    record = {"tool": "ssh", "phase": phase, "argv": argv}
+    if phase == "ui":
+        request = json.load(sys.stdin)
+        record["request"] = {"args": request["args"], "session": request.get("session")}
+
     calls_file = os.environ.get("FAKE_CALLS_FILE")
     if calls_file:
         with open(calls_file, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"tool": "ssh", "phase": phase, "argv": argv}) + "\n")
+            f.write(json.dumps(record) + "\n")
 
     if os.environ.get("FAKE_FAIL_PHASE", "") == phase:
         return int(os.environ.get("FAKE_FAIL_CODE", "1"))

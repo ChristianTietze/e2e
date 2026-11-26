@@ -92,21 +92,6 @@ struct EndToEndTests {
     }
 
     @Test(arguments: [
-        (["FAKE_UI_REPLY": #"{"session": "s", "error": "No active session"}"#], Int32(1), #""error": "No active session""#),
-        (["FAKE_FAIL_PHASE": "ui", "FAKE_FAIL_CODE": "255"], Int32(255), "Guest unreachable."),
-    ])
-    func `ui exits one for a guest error and forwards ssh failures`(
-        environment: [String: String],
-        exitCode: Int32,
-        diagnostic: String
-    ) async throws {
-        let result = try await e2e.run(["ui", "status"], environment: environment)
-
-        #expect(result.exitCode == exitCode)
-        #expect((result.stdout + result.stderr).contains(diagnostic))
-    }
-
-    @Test(arguments: [
         ("preflight", Int32(255), ["preflight"], "[e2e] preflight failed after", "error: preflight failed (exit 255)\n"),
         ("sync", Int32(12), ["preflight", "sync"], "[e2e] sync host->guest failed after", "error: sync host->guest failed (exit 12)\n"),
         ("clear", Int32(3), ["preflight", "sync", "clear"], "[e2e] clear guest out failed after", "error: clear guest out failed (exit 3)\n"),

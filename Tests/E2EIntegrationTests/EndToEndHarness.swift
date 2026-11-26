@@ -14,9 +14,15 @@ import SystemPackage
 /// Inherited `E2E_*` and `FAKE_*` variables are dropped so the developer's shell cannot leak into a run.
 final class EndToEndHarness {
     struct FakeCall: Codable, Equatable {
+        struct UIRequest: Codable, Equatable {
+            let args: [String]
+            let session: String?
+        }
+
         let tool: String
         let phase: String
         let argv: [String]
+        let request: UIRequest?
 
         /// The ssh command line this call reaches the guest with: ssh's options before the target, or rsync's `-e`.
         /// Nil for calls that stay on the host.
