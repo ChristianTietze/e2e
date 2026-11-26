@@ -13,36 +13,58 @@ struct ConfigSources {
 }
 
 enum ConfigLoader {
-    static func load(dotenvPath: String = ".e2e.env") throws -> E2EConfig {
-        let dotenvValues = loadDotenvFile(at: dotenvPath)
-        return try load(from: ProcessInfo.processInfo.environment, dotenv: dotenvValues)
+    static func load(
+        dotenvPath: String = ".e2e.env",
+        workingDirectory: String = FileManager.default.currentDirectoryPath
+    ) throws -> E2EConfig {
+        try load(from: ProcessInfo.processInfo.environment, dotenvPath: dotenvPath, workingDirectory: workingDirectory)
     }
 
-    static func load(from env: [String: String], dotenvPath: String) throws -> E2EConfig {
-        let dotenvValues = loadDotenvFile(at: dotenvPath)
-        return try load(from: env, dotenv: dotenvValues)
+    static func load(
+        from env: [String: String],
+        dotenvPath: String,
+        workingDirectory: String = FileManager.default.currentDirectoryPath
+    ) throws -> E2EConfig {
+        let dotenvValues = loadDotenvFile(at: dotenvPath, workingDirectory: workingDirectory)
+        return try load(from: env, dotenv: dotenvValues, workingDirectory: workingDirectory)
     }
 
-    static func loadWithSources(dotenvPath: String = ".e2e.env") throws -> (E2EConfig, ConfigSources) {
-        let env = ProcessInfo.processInfo.environment
-        let dotenvValues = loadDotenvFile(at: dotenvPath)
-        let config = try load(from: env, dotenv: dotenvValues)
+    static func loadWithSources(
+        dotenvPath: String = ".e2e.env",
+        workingDirectory: String = FileManager.default.currentDirectoryPath
+    ) throws -> (E2EConfig, ConfigSources) {
+        try loadWithSources(
+            from: ProcessInfo.processInfo.environment,
+            dotenvPath: dotenvPath,
+            workingDirectory: workingDirectory
+        )
+    }
+
+    static func loadWithSources(
+        from env: [String: String],
+        dotenvPath: String,
+        workingDirectory: String = FileManager.default.currentDirectoryPath
+    ) throws -> (E2EConfig, ConfigSources) {
+        let dotenvValues = loadDotenvFile(at: dotenvPath, workingDirectory: workingDirectory)
+        let config = try load(from: env, dotenv: dotenvValues, workingDirectory: workingDirectory)
         let sources = ConfigSources(dotenv: dotenvValues, environment: env, dotenvPath: dotenvPath)
         return (config, sources)
     }
 
-    static func loadWithSources(from env: [String: String], dotenvPath: String) throws -> (E2EConfig, ConfigSources) {
-        let dotenvValues = loadDotenvFile(at: dotenvPath)
-        let config = try load(from: env, dotenv: dotenvValues)
-        let sources = ConfigSources(dotenv: dotenvValues, environment: env, dotenvPath: dotenvPath)
-        return (config, sources)
+    static func load(
+        from env: [String: String],
+        workingDirectory: String = FileManager.default.currentDirectoryPath
+    ) throws -> E2EConfig {
+        try load(from: env, dotenv: [:], workingDirectory: workingDirectory)
     }
 
-    static func load(from env: [String: String]) throws -> E2EConfig {
-        try load(from: env, dotenv: [:])
-    }
-
-    static func load(from env: [String: String], dotenv: [String: String]) throws -> E2EConfig {
+    /// Relative paths in the values, and the default exclude file lookup, resolve against `workingDirectory`.
+    static func load(
+        from env: [String: String],
+        dotenv: [String: String],
+        workingDirectory: String = FileManager.default.currentDirectoryPath
+    ) throws -> E2EConfig {
+        let workingDirectoryURL = URL(fileURLWithPath: workingDirectory, isDirectory: true)
         var merged = dotenv
         for (key, value) in env {
             merged[key] = value
@@ -55,20 +77,18 @@ enum ConfigLoader {
         let guestOut = try required("E2E_GUEST_OUT", from: merged)
         let hostOut = try required("E2E_HOST_OUT", from: merged)
 
-        let normalizedHostRoot = normalizeHostPath(hostRoot)
-
         return E2EConfig(
             sshHost: sshHost,
             sshUser: sshUser,
             sshPort: try intValue("E2E_SSH_PORT", defaultValue: 22, from: merged),
             sshOpts: ShellWords(parsing: merged["E2E_SSH_OPTS"] ?? "-o BatchMode=yes -o StrictHostKeyChecking=accept-new"),
-            hostRoot: normalizedHostRoot,
+            hostRoot: normalizeHostPath(hostRoot, workingDirectory: workingDirectoryURL),
             guestRoot: guestRoot,
             guestOut: guestOut,
-            hostOut: normalizeHostPath(hostOut),
+            hostOut: normalizeHostPath(hostOut, workingDirectory: workingDirectoryURL),
             rsyncOpts: ShellWords(parsing: merged["E2E_RSYNC_OPTS"] ?? "-az --delete --mkpath"),
             rsyncExcludes: merged["E2E_RSYNC_EXCLUDES"] ?? "",
-            rsyncExcludeFile: rsyncExcludeFileValue(from: merged),
+            rsyncExcludeFile: rsyncExcludeFileValue(from: merged, workingDirectory: workingDirectoryURL),
             clearGuestOut: try boolValue("E2E_CLEAR_GUEST_OUT", defaultValue: true, from: merged),
             timeoutSSH: try intValue("E2E_TIMEOUT_SSH", defaultValue: 5, from: merged),
             printCommand: try boolValue("E2E_PRINT_COMMAND", defaultValue: false, from: merged),
@@ -108,7 +128,8 @@ enum ConfigLoader {
         }
     }
 
-    private static func loadDotenvFile(at path: String) -> [String: String] {
+    private static func loadDotenvFile(at path: String, workingDirectory: String) -> [String: String] {
+        let path = URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: workingDirectory, isDirectory: true)).path
         guard FileManager.default.fileExists(atPath: path),
               let content = try? String(contentsOfFile: path, encoding: .utf8)
         else {
@@ -221,19 +242,21 @@ enum ConfigLoader {
         return result.trimmingCharacters(in: .whitespaces)
     }
 
-    private static func rsyncExcludeFileValue(from values: [String: String]) -> String {
+    private static func rsyncExcludeFileValue(from values: [String: String], workingDirectory: URL) -> String {
         if let configuredExcludeFile = values["E2E_RSYNC_EXCLUDE_FILE"], !configuredExcludeFile.isEmpty {
             return configuredExcludeFile
         }
 
         let defaultExcludeFile = "e2e/excludes.rsync"
-        return FileManager.default.fileExists(atPath: defaultExcludeFile) ? defaultExcludeFile : ""
+        let defaultExcludeFileExists = FileManager.default.fileExists(
+            atPath: workingDirectory.appendingPathComponent(defaultExcludeFile).path
+        )
+        return defaultExcludeFileExists ? defaultExcludeFile : ""
     }
 
     /// Makes the path absolute and removes `.` and `..` lexically, so the result never depends on what exists on disk.
-    private static func normalizeHostPath(_ path: String) -> String {
+    private static func normalizeHostPath(_ path: String, workingDirectory: URL) -> String {
         let expandedPath = NSString(string: path).expandingTildeInPath
-        let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
-        return URL(fileURLWithPath: expandedPath, relativeTo: currentDirectory).absoluteURL.standardized.path
+        return URL(fileURLWithPath: expandedPath, relativeTo: workingDirectory).absoluteURL.standardized.path
     }
 }
