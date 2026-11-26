@@ -13,7 +13,7 @@ enum SSHRsync {
         var args: [String] = [
             "rsync",
         ]
-        args.append(contentsOf: optionTokens(config.rsyncOpts))
+        args.append(contentsOf: config.rsyncOpts.words)
         args.append(contentsOf: rsyncExcludeArgs(config))
         args.append(contentsOf: [
             "-e",
@@ -42,28 +42,12 @@ enum SSHRsync {
     static func rsyncGuestToHostArgs(config: E2EConfig) -> [String] {
         [
             "rsync",
-        ] + optionTokens(config.rsyncOpts) + rsyncExcludeArgs(config) + [
+        ] + config.rsyncOpts.words + rsyncExcludeArgs(config) + [
             "-e",
             rsyncRemoteShell(config),
             "\(target(config)):\(withTrailingSlash(config.guestOut))",
             withTrailingSlash(config.hostOut)
         ]
-    }
-
-    /// Joins argv into one line that a POSIX shell splits back into the same argv.
-    static func render(_ argv: [String]) -> String {
-        argv.map(shellWord).joined(separator: " ")
-    }
-
-    private static func shellWord(_ value: String) -> String {
-        let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./_-")
-        if !value.isEmpty, value.unicodeScalars.allSatisfy(plain.contains) {
-            return value
-        }
-        if value.contains("'"), !value.contains(where: { "\"$`\\!".contains($0) }) {
-            return "\"\(value)\""
-        }
-        return shellQuote(value)
     }
 
     private static func target(_ config: E2EConfig) -> String {
@@ -75,11 +59,11 @@ enum SSHRsync {
     }
 
     private static func sshPrefix(_ config: E2EConfig) -> [String] {
-        ["ssh", "-p", String(config.sshPort), "-o", "ConnectTimeout=\(config.timeoutSSH)"] + optionTokens(config.sshOpts)
+        ["ssh", "-p", String(config.sshPort), "-o", "ConnectTimeout=\(config.timeoutSSH)"] + config.sshOpts.words
     }
 
     private static func rsyncRemoteShell(_ config: E2EConfig) -> String {
-        (["ssh", "-p", String(config.sshPort), "-o", "ConnectTimeout=\(config.timeoutSSH)"] + optionTokens(config.sshOpts)).joined(separator: " ")
+        (["ssh", "-p", String(config.sshPort), "-o", "ConnectTimeout=\(config.timeoutSSH)"] + config.sshOpts.words).joined(separator: " ")
     }
 
     private static func rsyncExcludeArgs(_ config: E2EConfig) -> [String] {
@@ -94,52 +78,6 @@ enum SSHRsync {
             return excludes
         }
         return excludes + ["--exclude-from", excludeFile]
-    }
-
-    private static func optionTokens(_ raw: String) -> [String] {
-        var tokens: [String] = []
-        var current = ""
-        var inSingle = false
-        var inDouble = false
-        var escaping = false
-
-        for char in raw {
-            if escaping {
-                current.append(char)
-                escaping = false
-                continue
-            }
-
-            if char == "\\" && !inSingle {
-                escaping = true
-                continue
-            }
-
-            if char == "'" && !inDouble {
-                inSingle.toggle()
-                continue
-            }
-
-            if char == "\"" && !inSingle {
-                inDouble.toggle()
-                continue
-            }
-
-            if char.isWhitespace && !inSingle && !inDouble {
-                if !current.isEmpty {
-                    tokens.append(current)
-                    current.removeAll(keepingCapacity: true)
-                }
-                continue
-            }
-
-            current.append(char)
-        }
-
-        if !current.isEmpty {
-            tokens.append(current)
-        }
-        return tokens
     }
 
     private static func shellQuote(_ value: String) -> String {

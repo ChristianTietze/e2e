@@ -8,7 +8,7 @@ struct CommandRenderSuite {
     private let excludeFileConfig = config(rsyncExcludeFile: "e2e/excludes.rsync")
 
     private static func config(
-        sshOpts: String = "-o BatchMode=yes -o StrictHostKeyChecking=no",
+        sshOpts: ShellWords = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no"],
         rsyncExcludes: String = "",
         rsyncExcludeFile: String = ""
     ) -> E2EConfig {
@@ -21,7 +21,7 @@ struct CommandRenderSuite {
             guestRoot: "/Users/builder/project's",
             guestOut: "/Users/builder/project's/out",
             hostOut: "/host/out",
-            rsyncOpts: "-az --delete --mkpath --checksum",
+            rsyncOpts: ["-az", "--delete", "--mkpath", "--checksum"],
             rsyncExcludes: rsyncExcludes,
             rsyncExcludeFile: rsyncExcludeFile
         )
@@ -156,7 +156,7 @@ struct CommandRenderSuite {
 
     @Test
     func `a quoted ssh option value stays one ssh argument`() {
-        let config = Self.config(sshOpts: "-o 'ProxyCommand=ssh -W %h:%p jump'")
+        let config = Self.config(sshOpts: ["-o", "ProxyCommand=ssh -W %h:%p jump"])
 
         #expect(SSHRsync.preflightArgs(config: config) == [
             "ssh", "-p", "2202", "-o", "ConnectTimeout=5", "-o", "ProxyCommand=ssh -W %h:%p jump", "builder@vm.local", "echo ok"
@@ -165,7 +165,7 @@ struct CommandRenderSuite {
 
     @Test
     func `a quoted ssh option value stays one argument in the rsync remote shell`() throws {
-        let config = Self.config(sshOpts: "-o 'ProxyCommand=ssh -W %h:%p jump'")
+        let config = Self.config(sshOpts: ["-o", "ProxyCommand=ssh -W %h:%p jump"])
         let args = SSHRsync.rsyncHostToGuestArgs(config: config)
         let remoteShell = try #require(args.firstIndex(of: "-e").map { args[$0 + 1] })
         let words = try shellWords(remoteShell)
@@ -184,7 +184,7 @@ struct CommandRenderSuite {
         ["echo", ""],
     ])
     func `rendered command reads back as the same argv in sh`(argv: [String]) throws {
-        #expect(try shellWords(SSHRsync.render(argv)) == argv)
+        #expect(try shellWords(ShellWords(argv).line) == argv)
     }
 
     /// The words `/bin/sh` splits `line` into, quotes and escapes resolved.

@@ -4,12 +4,12 @@ struct E2EConfig {
     let sshHost: String
     let sshUser: String
     let sshPort: Int
-    let sshOpts: String
+    let sshOpts: ShellWords
     let hostRoot: String
     let guestRoot: String
     let guestOut: String
     let hostOut: String
-    let rsyncOpts: String
+    let rsyncOpts: ShellWords
     let rsyncExcludes: String
     let rsyncExcludeFile: String
     let clearGuestOut: Bool
@@ -21,12 +21,12 @@ struct E2EConfig {
         sshHost: String,
         sshUser: String,
         sshPort: Int = 22,
-        sshOpts: String = "-o BatchMode=yes -o StrictHostKeyChecking=accept-new",
+        sshOpts: ShellWords = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"],
         hostRoot: String,
         guestRoot: String,
         guestOut: String,
         hostOut: String,
-        rsyncOpts: String = "-az --delete --mkpath",
+        rsyncOpts: ShellWords = ["-az", "--delete", "--mkpath"],
         rsyncExcludes: String = "",
         rsyncExcludeFile: String = "",
         clearGuestOut: Bool = true,

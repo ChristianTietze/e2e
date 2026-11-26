@@ -8,7 +8,7 @@ struct DoctorCommandSuite {
         sshHost: "vm.local",
         sshUser: "runner",
         sshPort: 22,
-        sshOpts: "-o BatchMode=yes",
+        sshOpts: ["-o", "BatchMode=yes"],
         hostRoot: "/tmp/host",
         guestRoot: "/guest/work",
         guestOut: "/guest/work/out",
