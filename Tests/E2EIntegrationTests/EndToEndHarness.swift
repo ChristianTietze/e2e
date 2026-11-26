@@ -17,6 +17,21 @@ final class EndToEndHarness {
         let tool: String
         let phase: String
         let argv: [String]
+
+        /// The ssh command line this call reaches the guest with: ssh's options before the target, or rsync's `-e`.
+        /// Nil for calls that stay on the host.
+        var remoteShell: String? {
+            switch tool {
+            case "ssh":
+                guard let target = argv.firstIndex(of: "runner@vm.local") else { return nil }
+                return (["ssh"] + argv[..<target]).joined(separator: " ")
+            case "rsync":
+                guard let flag = argv.firstIndex(of: "-e"), flag + 1 < argv.count else { return nil }
+                return argv[flag + 1]
+            default:
+                return nil
+            }
+        }
     }
 
     struct NormalizedTraceEvent: Equatable {
