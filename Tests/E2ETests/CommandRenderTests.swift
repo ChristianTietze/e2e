@@ -163,17 +163,23 @@ struct CommandRenderSuite {
         ])
     }
 
-    @Test
-    func `a quoted ssh option value stays one argument in the rsync remote shell`() throws {
-        let config = Self.config(sshOpts: ["-o", "ProxyCommand=ssh -W %h:%p jump"])
-        let args = SSHRsync.rsyncHostToGuestArgs(config: config)
+    @Test(arguments: [
+        "ProxyCommand=ssh -W %h:%p jump",
+        "User=it's",
+        #"RemoteCommand=echo "hi""#,
+        #"IdentityFile=C:\keys\vm"#,
+        "SetEnv=A=1\tB=2",
+        #"LocalCommand=echo 'it''s' "x y""#,
+    ])
+    func `rsync passes every ssh option word to ssh unchanged`(value: String) throws {
+        let args = SSHRsync.rsyncHostToGuestArgs(config: Self.config(sshOpts: ["-o", value]))
         let remoteShell = try #require(args.firstIndex(of: "-e").map { args[$0 + 1] })
-        let words = try shellWords(remoteShell)
+        let rsyncs = Self.installedRsyncs()
+        try #require(!rsyncs.isEmpty)
 
-        withKnownIssue("the -e string joins option tokens with spaces, so rsync splits the quoted value apart") {
-            #expect(words == [
-                "ssh", "-p", "2202", "-o", "ConnectTimeout=5", "-o", "ProxyCommand=ssh -W %h:%p jump"
-            ])
+        for rsync in rsyncs {
+            let received = try sshArguments(rsync: rsync, remoteShell: remoteShell)
+            #expect(received.map { Array($0.prefix(6)) } == ["-p", "2202", "-o", "ConnectTimeout=5", "-o", value], "\(rsync)")
         }
     }
 
@@ -185,6 +191,42 @@ struct CommandRenderSuite {
     ])
     func `rendered command reads back as the same argv in sh`(argv: [String]) throws {
         #expect(try shellWords(ShellWords(argv).line) == argv)
+    }
+
+    /// macOS's openrsync and the rsync first on `PATH`, when installed.
+    private static func installedRsyncs() -> [String] {
+        let onPath = (ProcessInfo.processInfo.environment["PATH"] ?? "")
+            .split(separator: ":")
+            .map { "\($0)/rsync" }
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+        return Array(Set(["/usr/bin/rsync", onPath].compactMap { $0 }))
+            .filter { FileManager.default.isExecutableFile(atPath: $0) }
+            .sorted()
+    }
+
+    /// The arguments `rsync` passes to `ssh` when it runs `remoteShell`, recorded by a stand-in `ssh` on `PATH`; `nil` when rsync never starts it.
+    private func sshArguments(rsync: String, remoteShell: String) throws -> [String]? {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let ssh = directory.appendingPathComponent("ssh")
+        try "#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$0.argv\"\nexit 1\n".write(to: ssh, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ssh.path)
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: rsync)
+        process.currentDirectoryURL = directory
+        process.arguments = ["-e", remoteShell, directory.path + "/", "u@h:/unused/"]
+        process.environment = ["PATH": directory.path + ":/usr/bin:/bin"]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+
+        guard let recorded = try? String(contentsOf: directory.appendingPathComponent("ssh.argv"), encoding: .utf8) else {
+            return nil
+        }
+        return recorded.split(separator: "\0", omittingEmptySubsequences: false).dropLast().map(String.init)
     }
 
     /// The words `/bin/sh` splits `line` into, quotes and escapes resolved.
