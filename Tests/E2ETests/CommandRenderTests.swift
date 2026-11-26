@@ -4,27 +4,22 @@ import Testing
 
 @Suite("Command Rendering")
 struct CommandRenderSuite {
-    private let inlineExcludeConfig = config(rsyncExcludes: ".git, .build, DerivedData")
-    private let excludeFileConfig = config(rsyncExcludeFile: "e2e/excludes.rsync")
+    private let inlineExcludeConfig: E2EConfig
+    private let excludeFileConfig: E2EConfig
 
-    private static func config(
-        sshOpts: ShellWords = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no"],
-        rsyncExcludes: String = "",
-        rsyncExcludeFile: String = ""
-    ) -> E2EConfig {
-        E2EConfig(
-            sshHost: "vm.local",
-            sshUser: "builder",
-            sshPort: 2202,
-            sshOpts: sshOpts,
-            hostRoot: "/host/project",
-            guestRoot: "/Users/builder/project's",
-            guestOut: "/Users/builder/project's/out",
-            hostOut: "/host/out",
-            rsyncOpts: ["-az", "--delete", "--mkpath", "--checksum"],
-            rsyncExcludes: rsyncExcludes,
-            rsyncExcludeFile: rsyncExcludeFile
-        )
+    init() throws {
+        inlineExcludeConfig = try Self.config(["E2E_RSYNC_EXCLUDES": ".git, .build, DerivedData"])
+        excludeFileConfig = try Self.config(["E2E_RSYNC_EXCLUDE_FILE": "e2e/excludes.rsync"])
+    }
+
+    private static func config(_ overrides: [String: String] = [:]) throws -> E2EConfig {
+        try loadedConfig([
+            "E2E_SSH_PORT": "2202",
+            "E2E_SSH_OPTS": "-o BatchMode=yes -o StrictHostKeyChecking=no",
+            "E2E_GUEST_ROOT": "/Users/builder/project's",
+            "E2E_GUEST_OUT": "/Users/builder/project's/out",
+            "E2E_RSYNC_OPTS": "-az --delete --mkpath --checksum",
+        ].merging(overrides) { _, override in override })
     }
 
     @Test
@@ -155,8 +150,8 @@ struct CommandRenderSuite {
     }
 
     @Test
-    func `a quoted ssh option value stays one ssh argument`() {
-        let config = Self.config(sshOpts: ["-o", "ProxyCommand=ssh -W %h:%p jump"])
+    func `a quoted ssh option value stays one ssh argument`() throws {
+        let config = try Self.config(["E2E_SSH_OPTS": "-o 'ProxyCommand=ssh -W %h:%p jump'"])
 
         #expect(SSHRsync.preflightArgs(config: config) == [
             "ssh", "-p", "2202", "-o", "ConnectTimeout=5", "-o", "ProxyCommand=ssh -W %h:%p jump", "builder@vm.local", "echo ok"
@@ -164,15 +159,15 @@ struct CommandRenderSuite {
     }
 
     @Test(arguments: [
-        "ProxyCommand=ssh -W %h:%p jump",
-        "User=it's",
-        #"RemoteCommand=echo "hi""#,
-        #"IdentityFile=C:\keys\vm"#,
-        "SetEnv=A=1\tB=2",
-        #"LocalCommand=echo 'it''s' "x y""#,
+        ("-o 'ProxyCommand=ssh -W %h:%p jump'", "ProxyCommand=ssh -W %h:%p jump"),
+        (#"-o "User=it's""#, "User=it's"),
+        (#"-o 'RemoteCommand=echo "hi"'"#, #"RemoteCommand=echo "hi""#),
+        (#"-o 'IdentityFile=C:\keys\vm'"#, #"IdentityFile=C:\keys\vm"#),
+        ("-o 'SetEnv=A=1\tB=2'", "SetEnv=A=1\tB=2"),
+        (#"-o LocalCommand=echo\ \'it\'\'s\'\ \"x\ y\""#, #"LocalCommand=echo 'it''s' "x y""#),
     ])
-    func `rsync passes every ssh option word to ssh unchanged`(value: String) throws {
-        let args = SSHRsync.rsyncHostToGuestArgs(config: Self.config(sshOpts: ["-o", value]))
+    func `rsync passes every ssh option word to ssh unchanged`(sshOpts: String, value: String) throws {
+        let args = SSHRsync.rsyncHostToGuestArgs(config: try Self.config(["E2E_SSH_OPTS": sshOpts]))
         let remoteShell = try #require(args.firstIndex(of: "-e").map { args[$0 + 1] })
         let rsyncs = Self.installedRsyncs()
         try #require(!rsyncs.isEmpty)

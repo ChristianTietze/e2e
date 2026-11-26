@@ -4,23 +4,12 @@ import Testing
 
 @Suite("Doctor Command")
 struct DoctorCommandSuite {
-    private let config = E2EConfig(
-        sshHost: "vm.local",
-        sshUser: "runner",
-        sshPort: 22,
-        sshOpts: ["-o", "BatchMode=yes"],
-        hostRoot: "/tmp/host",
-        guestRoot: "/guest/work",
-        guestOut: "/guest/work/out",
-        hostOut: "/tmp/out"
-    )
-
     @Test
-    func `failing checks return one with targeted hints`() async {
+    func `failing checks return one with targeted hints`() async throws {
         var lines: [String] = []
 
         let exitCode = await DoctorCommand.run(
-            config: config,
+            config: try loadedConfig(),
             environment: ["PATH": "/fake/bin"],
             toolLookup: { tool, _ in tool != "xcodebuild" },
             exitRunner: { _ in 0 },

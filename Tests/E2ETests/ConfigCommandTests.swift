@@ -3,23 +3,19 @@ import Testing
 
 @Suite("Config Command")
 struct ConfigCommandSuite {
-    private let config = E2EConfig(
-        sshHost: "vm.local",
-        sshUser: "runner",
-        sshPort: 2222,
-        sshOpts: ["-o", "BatchMode=yes"],
-        hostRoot: "/host/project",
-        guestRoot: "/guest/project",
-        guestOut: "/guest/project/out",
-        hostOut: "/host/out",
-        rsyncOpts: ["-az", "--delete", "--mkpath"],
-        rsyncExcludes: ".git,.build",
-        rsyncExcludeFile: "e2e/excludes.rsync",
-        clearGuestOut: true,
-        timeoutSSH: 10,
-        printCommand: false,
-        traceFile: ".e2e-trace.jsonl"
-    )
+    private let config: E2EConfig
+
+    init() throws {
+        config = try loadedConfig([
+            "E2E_SSH_USER": "runner",
+            "E2E_SSH_PORT": "2222",
+            "E2E_SSH_OPTS": "-o BatchMode=yes",
+            "E2E_RSYNC_EXCLUDES": ".git,.build",
+            "E2E_RSYNC_EXCLUDE_FILE": "e2e/excludes.rsync",
+            "E2E_TIMEOUT_SSH": "10",
+            "E2E_TRACE_FILE": ".e2e-trace.jsonl",
+        ])
+    }
 
     @Test func `prints all keys in env format`() {
         var lines: [String] = []

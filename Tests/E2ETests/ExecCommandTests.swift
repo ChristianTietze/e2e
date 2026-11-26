@@ -41,16 +41,8 @@ struct ExecCommandSuite {
         guest: Int32?,
         pull: Int32?,
         printCommand: Bool = false
-    ) async -> (exitCode: Result<Int32, any Error>, recorder: Recorder) {
-        let config = E2EConfig(
-            sshHost: "vm.local",
-            sshUser: "builder",
-            hostRoot: "/host/project",
-            guestRoot: "/guest/project",
-            guestOut: "/guest/project/out",
-            hostOut: "/host/out",
-            printCommand: printCommand
-        )
+    ) async throws -> (exitCode: Result<Int32, any Error>, recorder: Recorder) {
+        let config = try loadedConfig(["E2E_PRINT_COMMAND": printCommand ? "1" : "0"])
         let recorder = Recorder()
         let runner: ExecCommand.Runner = { argv in
             recorder.lastArguments.append(argv.last ?? "")
@@ -79,7 +71,7 @@ struct ExecCommandSuite {
 
     @Test(arguments: [Int32(31), nil])
     func `a failed pull is ignored when the guest command failed`(pull: Int32?) async throws {
-        let (exitCode, recorder) = await runExec(guest: 11, pull: pull)
+        let (exitCode, recorder) = try await runExec(guest: 11, pull: pull)
 
         #expect(try exitCode.get() == 11)
         #expect(recorder.trace.last == "process_exit - 11 -")
@@ -87,8 +79,8 @@ struct ExecCommandSuite {
     }
 
     @Test
-    func `a guest exec that throws still pulls, then exits one`() async {
-        let (exitCode, recorder) = await runExec(guest: nil, pull: 0)
+    func `a guest exec that throws still pulls, then exits one`() async throws {
+        let (exitCode, recorder) = try await runExec(guest: nil, pull: 0)
 
         #expect(throws: SpawnError.self) { try exitCode.get() }
         #expect(recorder.lastArguments.suffix(2) == ["cd '/guest/project' && 'run-tests'", "/host/out/"])
@@ -106,8 +98,8 @@ struct ExecCommandSuite {
     }
 
     @Test
-    func `a pull that throws after guest success fails the run`() async {
-        let (exitCode, recorder) = await runExec(guest: 0, pull: nil)
+    func `a pull that throws after guest success fails the run`() async throws {
+        let (exitCode, recorder) = try await runExec(guest: 0, pull: nil)
 
         #expect(throws: SpawnError.self) { try exitCode.get() }
         #expect(recorder.trace.suffix(3) == [
@@ -119,7 +111,7 @@ struct ExecCommandSuite {
 
     @Test
     func `status lines name each phase and report guest exec as completed whatever its exit code`() async throws {
-        let (exitCode, recorder) = await runExec(guest: 23, pull: 0)
+        let (exitCode, recorder) = try await runExec(guest: 23, pull: 0)
 
         #expect(try exitCode.get() == 23)
         #expect(recorder.statusShape == [
@@ -139,7 +131,7 @@ struct ExecCommandSuite {
 
     @Test
     func `print command shows each command after its phase starts`() async throws {
-        let (_, recorder) = await runExec(guest: 0, pull: 0, printCommand: true)
+        let (_, recorder) = try await runExec(guest: 0, pull: 0, printCommand: true)
 
         #expect(recorder.statusShape.filter { !$0.contains(" in Ns") && !$0.contains("runtime") } == [
             "[e2e] preflight...",
