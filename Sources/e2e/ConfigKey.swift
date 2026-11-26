@@ -32,7 +32,7 @@ enum ConfigKey: String, CaseIterable {
         case value(String)
         /// The file at this path relative to the working directory if it exists, else no value.
         case fileIfExists(String)
-        case none
+        case absent
     }
 
     var valueKind: ValueKind {
@@ -69,7 +69,7 @@ enum ConfigKey: String, CaseIterable {
         case .printCommand:
             .value("0")
         case .rsyncExcludes, .traceFile:
-            .none
+            .absent
         }
     }
 
