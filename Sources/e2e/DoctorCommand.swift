@@ -158,11 +158,11 @@ enum DoctorCommand {
         case let configError as ConfigLoaderError:
             switch configError {
             case let .missingRequiredKey(key):
-                return "set \(key) in env or --env-file and rerun `e2e doctor`"
+                return "set \(key.rawValue) in env or --env-file and rerun `e2e doctor`"
             case let .invalidInteger(key, value):
-                return "set \(key) to a valid integer (current: '\(value)') and rerun `e2e doctor`"
+                return "set \(key.rawValue) to a valid integer (current: '\(value)') and rerun `e2e doctor`"
             case let .invalidBoolean(key, value):
-                return "set \(key) to 1/0 or true/false (current: '\(value)') and rerun `e2e doctor`"
+                return "set \(key.rawValue) to 1/0 or true/false (current: '\(value)') and rerun `e2e doctor`"
             }
         case let usageError as CLI.UsageError:
             if usageError.message.hasPrefix("E2E_HOST_ROOT does not exist") {

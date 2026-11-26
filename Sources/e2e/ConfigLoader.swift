@@ -1,9 +1,9 @@
 import Foundation
 
 enum ConfigLoaderError: Error, Equatable {
-    case missingRequiredKey(String)
-    case invalidInteger(key: String, value: String)
-    case invalidBoolean(key: String, value: String)
+    case missingRequiredKey(ConfigKey)
+    case invalidInteger(key: ConfigKey, value: String)
+    case invalidBoolean(key: ConfigKey, value: String)
 }
 
 struct ConfigSources {
@@ -68,69 +68,76 @@ enum ConfigLoader {
         for (key, value) in env {
             merged[key] = value
         }
+        let values = ConfiguredValues(values: merged, workingDirectory: workingDirectory)
 
-        let sshHost = try required("E2E_SSH_HOST", from: merged)
-        let sshUser = try required("E2E_SSH_USER", from: merged)
-        let hostRoot = try required("E2E_HOST_ROOT", from: merged)
-        let guestRoot = try required("E2E_GUEST_ROOT", from: merged)
-        let guestOut = try required("E2E_GUEST_OUT", from: merged)
-        let hostOut = try required("E2E_HOST_OUT", from: merged)
+        let sshHost = try values.string(.sshHost)
+        let sshUser = try values.string(.sshUser)
+        let hostRoot = try values.string(.hostRoot)
+        let guestRoot = try values.string(.guestRoot)
+        let guestOut = try values.string(.guestOut)
+        let hostOut = try values.string(.hostOut)
 
         return E2EConfig(
             sshHost: sshHost,
             sshUser: sshUser,
-            sshPort: try intValue("E2E_SSH_PORT", defaultValue: 22, from: merged),
-            sshOpts: ShellWords(parsing: merged["E2E_SSH_OPTS"] ?? "-o BatchMode=yes -o StrictHostKeyChecking=accept-new"),
+            sshPort: try values.integer(.sshPort),
+            sshOpts: ShellWords(parsing: try values.string(.sshOpts)),
             hostRoot: HostPath(hostRoot, relativeTo: workingDirectory),
             guestRoot: GuestPath(path: guestRoot),
             guestOut: GuestPath(path: guestOut),
             hostOut: HostPath(hostOut, relativeTo: workingDirectory),
-            rsyncOpts: ShellWords(parsing: merged["E2E_RSYNC_OPTS"] ?? "-az --delete --mkpath"),
-            rsyncExcludes: excludePatterns(merged["E2E_RSYNC_EXCLUDES"] ?? ""),
-            rsyncExcludeFile: rsyncExcludeFileValue(from: merged, workingDirectory: workingDirectory),
-            clearGuestOut: try boolValue("E2E_CLEAR_GUEST_OUT", defaultValue: true, from: merged),
-            timeoutSSH: try intValue("E2E_TIMEOUT_SSH", defaultValue: 5, from: merged),
-            printCommand: try boolValue("E2E_PRINT_COMMAND", defaultValue: false, from: merged),
-            traceFile: nonEmpty("E2E_TRACE_FILE", from: merged).map { HostPath($0, relativeTo: workingDirectory) }
+            rsyncOpts: ShellWords(parsing: try values.string(.rsyncOpts)),
+            rsyncExcludes: excludePatterns(values.configured(.rsyncExcludes) ?? ""),
+            rsyncExcludeFile: values.hostPath(.rsyncExcludeFile),
+            clearGuestOut: try values.boolean(.clearGuestOut),
+            timeoutSSH: try values.integer(.timeoutSSH),
+            printCommand: try values.boolean(.printCommand),
+            traceFile: values.hostPath(.traceFile)
         )
     }
 
-    private static func required(_ key: String, from values: [String: String]) throws -> String {
-        guard let value = values[key], !value.isEmpty else {
-            throw ConfigLoaderError.missingRequiredKey(key)
-        }
-        return value
-    }
+    /// The merged dotenv and environment values, read by key with each key's default.
+    private struct ConfiguredValues {
+        let values: [String: String]
+        let workingDirectory: String
 
-    private static func nonEmpty(_ key: String, from values: [String: String]) -> String? {
-        guard let value = values[key], !value.isEmpty else {
-            return nil
+        /// The value set for `key`, unless it is empty and not a word list.
+        func configured(_ key: ConfigKey) -> String? {
+            guard let value = values[key.rawValue], !value.isEmpty || key.valueKind == .words else {
+                return nil
+            }
+            return value
         }
-        return value
-    }
 
-    private static func intValue(_ key: String, defaultValue: Int, from values: [String: String]) throws -> Int {
-        guard let rawValue = values[key], !rawValue.isEmpty else {
-            return defaultValue
-        }
-        guard let parsed = Int(rawValue) else {
-            throw ConfigLoaderError.invalidInteger(key: key, value: rawValue)
-        }
-        return parsed
-    }
-
-    private static func boolValue(_ key: String, defaultValue: Bool, from values: [String: String]) throws -> Bool {
-        guard let rawValue = values[key], !rawValue.isEmpty else {
+        /// The configured value, else the default value; throws for a required key without one.
+        func string(_ key: ConfigKey) throws(ConfigLoaderError) -> String {
+            if let value = configured(key) {
+                return value
+            }
+            guard case let .value(defaultValue) = key.defaultValue else {
+                throw .missingRequiredKey(key)
+            }
             return defaultValue
         }
 
-        switch rawValue.lowercased() {
-        case "1", "true":
-            return true
-        case "0", "false":
-            return false
-        default:
-            throw ConfigLoaderError.invalidBoolean(key: key, value: rawValue)
+        func integer(_ key: ConfigKey) throws(ConfigLoaderError) -> Int {
+            try key.integer(string(key))
+        }
+
+        func boolean(_ key: ConfigKey) throws(ConfigLoaderError) -> Bool {
+            try key.boolean(string(key))
+        }
+
+        /// The configured path trimmed of surrounding whitespace, else the default file when it exists.
+        func hostPath(_ key: ConfigKey) -> HostPath? {
+            if let path = configured(key)?.trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty {
+                return HostPath(path, relativeTo: workingDirectory)
+            }
+            guard case let .fileIfExists(path) = key.defaultValue else {
+                return nil
+            }
+            let defaultFile = HostPath(path, relativeTo: workingDirectory)
+            return FileManager.default.fileExists(atPath: defaultFile.path) ? defaultFile : nil
         }
     }
 
@@ -252,15 +259,5 @@ enum ConfigLoader {
         list.split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-    }
-
-    private static func rsyncExcludeFileValue(from values: [String: String], workingDirectory: String) -> HostPath? {
-        if let configuredExcludeFile = values["E2E_RSYNC_EXCLUDE_FILE"]?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !configuredExcludeFile.isEmpty {
-            return HostPath(configuredExcludeFile, relativeTo: workingDirectory)
-        }
-
-        let defaultExcludeFile = HostPath("e2e/excludes.rsync", relativeTo: workingDirectory)
-        return FileManager.default.fileExists(atPath: defaultExcludeFile.path) ? defaultExcludeFile : nil
     }
 }

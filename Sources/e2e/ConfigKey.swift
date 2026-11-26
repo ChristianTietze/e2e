@@ -18,19 +18,93 @@ enum ConfigKey: String, CaseIterable {
 
     enum ValueKind {
         case text
+        /// Option words split like a shell line; an empty value means no words, not the default.
+        case words
         case integer
         case boolean
     }
 
+    /// What loading takes for a key that is unset, or set to an empty value other than empty words.
+    enum Default {
+        /// Nothing: loading fails.
+        case required
+        /// This value, read as if configured.
+        case value(String)
+        /// The file at this path relative to the working directory if it exists, else no value.
+        case fileIfExists(String)
+        case none
+    }
+
     var valueKind: ValueKind {
         switch self {
+        case .sshOpts, .rsyncOpts:
+            .words
         case .sshPort, .timeoutSSH:
             .integer
         case .clearGuestOut, .printCommand:
             .boolean
-        case .sshHost, .sshUser, .sshOpts, .hostRoot, .guestRoot, .guestOut, .hostOut,
-             .rsyncOpts, .rsyncExcludes, .rsyncExcludeFile, .traceFile:
+        case .sshHost, .sshUser, .hostRoot, .guestRoot, .guestOut, .hostOut, .rsyncExcludes, .rsyncExcludeFile, .traceFile:
             .text
+        }
+    }
+
+    var defaultValue: Default {
+        switch self {
+        case .sshHost, .sshUser, .hostRoot, .guestRoot, .guestOut, .hostOut:
+            .required
+        case .sshPort:
+            .value("22")
+        case .sshOpts:
+            .value("-o BatchMode=yes -o StrictHostKeyChecking=accept-new")
+        case .rsyncOpts:
+            .value("-az --delete --mkpath")
+        case .rsyncExcludeFile:
+            .fileIfExists("e2e/excludes.rsync")
+        case .clearGuestOut:
+            .value("1")
+        case .timeoutSSH:
+            .value("5")
+        case .printCommand:
+            .value("0")
+        case .rsyncExcludes, .traceFile:
+            .none
+        }
+    }
+
+    /// `raw` read as this key's integer.
+    func integer(_ raw: String) throws(ConfigLoaderError) -> Int {
+        guard let value = Int(raw) else {
+            throw .invalidInteger(key: self, value: raw)
+        }
+        return value
+    }
+
+    /// `raw` read as this key's boolean: `1`, `0`, `true` or `false` in any case.
+    func boolean(_ raw: String) throws(ConfigLoaderError) -> Bool {
+        switch raw.lowercased() {
+        case "1", "true":
+            return true
+        case "0", "false":
+            return false
+        default:
+            throw .invalidBoolean(key: self, value: raw)
+        }
+    }
+
+    /// The error loading `raw` as this key's value would raise, or nil when it loads.
+    func validationError(for raw: String) -> ConfigLoaderError? {
+        do throws(ConfigLoaderError) {
+            switch valueKind {
+            case .text, .words:
+                break
+            case .integer:
+                _ = try integer(raw)
+            case .boolean:
+                _ = try boolean(raw)
+            }
+            return nil
+        } catch {
+            return error
         }
     }
 }

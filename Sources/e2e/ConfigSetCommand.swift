@@ -5,21 +5,13 @@ enum ConfigSetCommand {
         guard let configKey = ConfigKey(rawValue: key) else {
             return "unknown key '\(key)'"
         }
-        switch configKey.valueKind {
-        case .text:
+        switch configKey.validationError(for: value) {
+        case .invalidInteger?:
+            return "'\(key)' requires an integer value"
+        case .invalidBoolean?:
+            return "'\(key)' requires a boolean value (0, 1, true, false)"
+        case .missingRequiredKey?, nil:
             return nil
-        case .integer:
-            guard Int(value) != nil else {
-                return "'\(key)' requires an integer value"
-            }
-            return nil
-        case .boolean:
-            switch value.lowercased() {
-            case "0", "1", "true", "false":
-                return nil
-            default:
-                return "'\(key)' requires a boolean value (0, 1, true, false)"
-            }
         }
     }
 

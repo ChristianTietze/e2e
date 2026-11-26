@@ -60,6 +60,21 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         #expect(config.traceFile?.path == "/tmp/e2e-trace.jsonl")
     }
 
+    @Test
+    func `an empty value takes the default, except that empty options mean no options`() throws {
+        let config = try ConfigLoader.load(from: environment([
+            "E2E_SSH_PORT": "",
+            "E2E_CLEAR_GUEST_OUT": "",
+            "E2E_SSH_OPTS": "",
+            "E2E_RSYNC_OPTS": "",
+        ]))
+
+        #expect(config.sshPort == 22)
+        #expect(config.clearGuestOut == true)
+        #expect(config.sshOpts == [])
+        #expect(config.rsyncOpts == [])
+    }
+
     @Test(arguments: [
         ("-o 'ProxyCommand=ssh -W %h:%p jump'", ["-o", "ProxyCommand=ssh -W %h:%p jump"]),
         (#"-o "User=it's""#, ["-o", "User=it's"]),
@@ -73,9 +88,9 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
     }
 
     @Test(arguments: [
-        (["E2E_SSH_USER": ""], ConfigLoaderError.missingRequiredKey("E2E_SSH_USER")),
-        (["E2E_TIMEOUT_SSH": "not-int"], .invalidInteger(key: "E2E_TIMEOUT_SSH", value: "not-int")),
-        (["E2E_PRINT_COMMAND": "truthy"], .invalidBoolean(key: "E2E_PRINT_COMMAND", value: "truthy")),
+        (["E2E_SSH_USER": ""], ConfigLoaderError.missingRequiredKey(.sshUser)),
+        (["E2E_TIMEOUT_SSH": "not-int"], .invalidInteger(key: .timeoutSSH, value: "not-int")),
+        (["E2E_PRINT_COMMAND": "truthy"], .invalidBoolean(key: .printCommand, value: "truthy")),
     ])
     func `rejects missing and malformed values by key`(overrides: [String: String], expected: ConfigLoaderError) {
         let error = #expect(throws: ConfigLoaderError.self) {
