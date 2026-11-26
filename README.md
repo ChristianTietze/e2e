@@ -255,25 +255,25 @@ Set `E2E_TRACE_FILE` to capture structured events:
 E2E_TRACE_FILE=.e2e-trace.jsonl e2e exec -- make smoke
 ```
 
-Each line is a JSON object with this shape:
+Each line is one JSON object. Fields without a value are left out, and key order is unspecified.
 
 - `kind`: `phase_start | phase_end | command_start | command_exit | command_error | process_exit`
-- `phase`: optional phase name (`preflight`, `sync_host_to_guest`, `clear_guest_out`, `guest_exec`, `pull_guest_to_host`)
-- `argv`: optional command argv array
-- `exitCode`: optional integer
-- `durationMs`: optional integer duration in milliseconds (present for `phase_end` and `process_exit`)
-- `timestamp`: ISO-8601 timestamp
-- `note`: optional string
+- `phase`: phase name (`preflight`, `sync_host_to_guest`, `clear_guest_out`, `guest_exec`, `pull_guest_to_host`); absent on `process_exit`
+- `argv`: command argv array, on command events
+- `exitCode`: integer
+- `durationMs`: integer duration in milliseconds, on `phase_end` and `process_exit`
+- `timestamp`: number, seconds since 2001-01-01 00:00 UTC
+- `note`: `failed`, `error`, `ignored_due_to_guest_failure`, or the error text of a `command_error`
 
-Example lines:
+A run whose preflight cannot reach the guest:
 
 ```json
-{"kind":"phase_start","phase":"preflight","argv":null,"exitCode":null,"timestamp":"2026-02-24T23:24:00Z","note":null}
-{"kind":"command_start","phase":"preflight","argv":["ssh","-p","22","runner@vm.local","echo ok"],"exitCode":null,"timestamp":"2026-02-24T23:24:00Z","note":null}
-{"kind":"command_exit","phase":"preflight","argv":["ssh","-p","22","runner@vm.local","echo ok"],"exitCode":0,"timestamp":"2026-02-24T23:24:00Z","note":null}
-{"kind":"process_exit","phase":null,"argv":null,"exitCode":0,"timestamp":"2026-02-24T23:24:01Z","note":null}
+{"kind":"phase_start","phase":"preflight","timestamp":817365786.979431}
+{"kind":"command_start","phase":"preflight","argv":["ssh","-p","22","-o","ConnectTimeout=5","-o","BatchMode=yes","-o","StrictHostKeyChecking=accept-new","runner@vm.local","echo ok"],"timestamp":817365786.980067}
+{"kind":"command_exit","phase":"preflight","argv":["ssh","-p","22","-o","ConnectTimeout=5","-o","BatchMode=yes","-o","StrictHostKeyChecking=accept-new","runner@vm.local","echo ok"],"exitCode":255,"timestamp":817365787.003202}
+{"kind":"phase_end","phase":"preflight","exitCode":255,"durationMs":24,"timestamp":817365787.00344,"note":"failed"}
+{"kind":"process_exit","exitCode":255,"durationMs":24,"timestamp":817365787.003567}
 ```
-
 
 ### Interactive guest desktop
 
