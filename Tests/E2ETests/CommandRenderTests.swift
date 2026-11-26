@@ -186,4 +186,24 @@ struct CommandRenderSuite {
             "/host/out/"
         ])
     }
+
+    @Test(arguments: [
+        ["rsync", "-e", "ssh -p 22", "/a b/", "u@h:/c/"],
+        ["ssh", "u@h", "cd '/Users/builder/project'\''s' && 'echo' 'ok'"],
+        ["echo", "it's \"$HOME\" `x` !"],
+        ["echo", ""],
+    ])
+    func `rendered command reads back as the same argv in sh`(argv: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.currentDirectoryURL = URL(fileURLWithPath: "/")
+        process.arguments = ["-c", "printf '%s\\n' " + SSHRsync.render(argv)]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        process.waitUntilExit()
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+
+        #expect(output == argv.map { $0 + "\n" }.joined())
+    }
 }
