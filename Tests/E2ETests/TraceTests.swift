@@ -12,7 +12,7 @@ struct TraceSuite {
         let timestamp = Date(timeIntervalSince1970: 1_795_673_587.25)
 
         let sink = JSONLFileTraceSink(path: fileURL.path)
-        sink.emit(event: TraceEvent(kind: .commandStart, phase: "preflight", argv: ["ssh", "echo ok"], timestamp: timestamp))
+        sink.emit(event: TraceEvent(kind: .commandStart, phase: .preflight, argv: ["ssh", "echo ok"], timestamp: timestamp))
         sink.emit(event: TraceEvent(kind: .processExit, exitCode: 0, durationMs: 12, timestamp: timestamp))
 
         let lines = try String(contentsOf: fileURL, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)

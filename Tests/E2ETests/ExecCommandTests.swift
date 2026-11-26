@@ -22,7 +22,7 @@ struct ExecCommandSuite {
         /// Trace events as `kind phase exitCode note`, with `-` for absent values.
         var trace: [String] {
             events.map { event in
-                [event.kind.rawValue, event.phase ?? "-", event.exitCode.map(String.init) ?? "-", event.note ?? "-"]
+                [event.kind.rawValue, event.phase?.rawValue ?? "-", event.exitCode.map(String.init) ?? "-", event.note ?? "-"]
                     .joined(separator: " ")
             }
         }

@@ -11,7 +11,7 @@ struct TraceEvent: Codable, Equatable {
     }
 
     let kind: Kind
-    let phase: String?
+    let phase: ExecCommand.Phase?
     let argv: [String]?
     let exitCode: Int32?
     let durationMs: Int64?
@@ -20,7 +20,7 @@ struct TraceEvent: Codable, Equatable {
 
     init(
         kind: Kind,
-        phase: String? = nil,
+        phase: ExecCommand.Phase? = nil,
         argv: [String]? = nil,
         exitCode: Int32? = nil,
         durationMs: Int64? = nil,

@@ -4,19 +4,31 @@ enum ExecCommand {
     typealias Runner = ([String]) async throws -> Int32
     typealias StatusWriter = (String) -> Void
 
-    enum Phase: Equatable {
+    /// A step of `exec`; the raw value is its name in the trace.
+    enum Phase: String, Codable {
         case preflight
-        case syncHostToGuest
-        case clearGuestOut
-        case guestExec
-        case pullGuestToHost
+        case syncHostToGuest = "sync_host_to_guest"
+        case clearGuestOut = "clear_guest_out"
+        case guestExec = "guest_exec"
+        case pullGuestToHost = "pull_guest_to_host"
+
+        /// The name in status lines and error messages.
+        var displayName: String {
+            switch self {
+            case .preflight: "preflight"
+            case .syncHostToGuest: "sync host->guest"
+            case .clearGuestOut: "clear guest out"
+            case .guestExec: "guest exec"
+            case .pullGuestToHost: "pull artifacts"
+            }
+        }
     }
 
     struct PhaseFailure: Error, Equatable, CustomStringConvertible {
         let phase: Phase
         let exitCode: Int32
 
-        var description: String { "\(phaseDisplayName(phase)) failed (exit \(exitCode))" }
+        var description: String { "\(phase.displayName) failed (exit \(exitCode))" }
     }
 
     static func run(
@@ -61,7 +73,7 @@ enum ExecCommand {
             let guestExecCommand = SSHRsync.guestExecArgs(config: config, guestCommand: guestCommand)
             let guestPhaseStartedAt = Date()
             emit(.phaseStart, phase: .guestExec, traceSink: traceSink)
-            statusWriter("[e2e] \(phaseDisplayName(.guestExec))...")
+            statusWriter("[e2e] \(Phase.guestExec.displayName)...")
             if config.printCommand {
                 statusWriter("[e2e] $ \(ShellWords(guestExecCommand).line)")
             }
@@ -96,7 +108,7 @@ enum ExecCommand {
             let pullCommand = SSHRsync.rsyncGuestToHostArgs(config: config)
             let pullPhaseStartedAt = Date()
             emit(.phaseStart, phase: .pullGuestToHost, traceSink: traceSink)
-            statusWriter("[e2e] \(phaseDisplayName(.pullGuestToHost))...")
+            statusWriter("[e2e] \(Phase.pullGuestToHost.displayName)...")
             if config.printCommand {
                 statusWriter("[e2e] $ \(ShellWords(pullCommand).line)")
             }
@@ -171,7 +183,7 @@ enum ExecCommand {
     ) async throws {
         let phaseStartedAt = Date()
         emit(.phaseStart, phase: phase, traceSink: traceSink)
-        statusWriter("[e2e] \(phaseDisplayName(phase))...")
+        statusWriter("[e2e] \(phase.displayName)...")
         if printCommand {
             statusWriter("[e2e] $ \(ShellWords(command).line)")
         }
@@ -183,18 +195,18 @@ enum ExecCommand {
             emit(.commandError, phase: phase, argv: command, note: "\(error)", traceSink: traceSink)
             let phaseDurationMs = durationMs(since: phaseStartedAt)
             emit(.phaseEnd, phase: phase, durationMs: phaseDurationMs, note: "error", traceSink: traceSink)
-            statusWriter("[e2e] \(phaseDisplayName(phase)) errored after \(formatDuration(ms: phaseDurationMs))")
+            statusWriter("[e2e] \(phase.displayName) errored after \(formatDuration(ms: phaseDurationMs))")
             throw error
         }
         emit(.commandExit, phase: phase, argv: command, exitCode: exitCode, traceSink: traceSink)
         let phaseDurationMs = durationMs(since: phaseStartedAt)
         guard exitCode == 0 else {
             emit(.phaseEnd, phase: phase, exitCode: exitCode, durationMs: phaseDurationMs, note: "failed", traceSink: traceSink)
-            statusWriter("[e2e] \(phaseDisplayName(phase)) failed after \(formatDuration(ms: phaseDurationMs))")
+            statusWriter("[e2e] \(phase.displayName) failed after \(formatDuration(ms: phaseDurationMs))")
             throw PhaseFailure(phase: phase, exitCode: exitCode)
         }
         emit(.phaseEnd, phase: phase, exitCode: exitCode, durationMs: phaseDurationMs, traceSink: traceSink)
-        statusWriter("[e2e] \(phaseDisplayName(phase)) completed in \(formatDuration(ms: phaseDurationMs))")
+        statusWriter("[e2e] \(phase.displayName) completed in \(formatDuration(ms: phaseDurationMs))")
     }
 
     private static func processExitCode(for error: Error) -> Int32 {
@@ -215,42 +227,12 @@ enum ExecCommand {
     ) {
         traceSink.emit(event: TraceEvent(
             kind: kind,
-            phase: phase.map(phaseName),
+            phase: phase,
             argv: argv,
             exitCode: exitCode,
             durationMs: durationMs,
             note: note
         ))
-    }
-
-    private static func phaseName(_ phase: Phase) -> String {
-        switch phase {
-        case .preflight:
-            return "preflight"
-        case .syncHostToGuest:
-            return "sync_host_to_guest"
-        case .clearGuestOut:
-            return "clear_guest_out"
-        case .guestExec:
-            return "guest_exec"
-        case .pullGuestToHost:
-            return "pull_guest_to_host"
-        }
-    }
-
-    private static func phaseDisplayName(_ phase: Phase) -> String {
-        switch phase {
-        case .preflight:
-            return "preflight"
-        case .syncHostToGuest:
-            return "sync host->guest"
-        case .clearGuestOut:
-            return "clear guest out"
-        case .guestExec:
-            return "guest exec"
-        case .pullGuestToHost:
-            return "pull artifacts"
-        }
     }
 
     private static func durationMs(since start: Date, until end: Date = Date()) -> Int64 {
