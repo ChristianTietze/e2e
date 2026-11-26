@@ -10,6 +10,8 @@ enum ConfigSetCommand {
             return "'\(key)' requires an integer value"
         case .invalidBoolean?:
             return "'\(key)' requires a boolean value (0, 1, true, false)"
+        case let .outOfRange(_, _, allowed)?:
+            return "'\(key)' requires \(allowed.integerDescription)"
         case .missingRequiredKey?, nil:
             return nil
         }

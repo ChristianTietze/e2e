@@ -40,10 +40,10 @@ extension CLI {
             case "--session": session = value
             case "-e", "--env-file": options.envFile = value
             default:
-                guard let seconds = Int(value), seconds > 0 else {
+                guard let timeout = Int(value).flatMap(SSHEndpoint.ConnectTimeout.init) else {
                     throw UsageError(message: "invalid SSH timeout '\(value)'")
                 }
-                options.timeoutSSH = seconds
+                options.timeoutSSH = timeout
             }
         }
 

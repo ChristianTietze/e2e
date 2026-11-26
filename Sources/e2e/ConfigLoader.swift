@@ -4,6 +4,7 @@ enum ConfigLoaderError: Error, Equatable {
     case missingRequiredKey(ConfigKey)
     case invalidInteger(key: ConfigKey, value: String)
     case invalidBoolean(key: ConfigKey, value: String)
+    case outOfRange(key: ConfigKey, value: String, allowed: ClosedRange<Int>)
 }
 
 struct ConfigSources {
@@ -82,7 +83,7 @@ enum ConfigLoader {
                 user: sshUser,
                 host: sshHost,
                 port: try values.integer(.sshPort),
-                connectTimeoutSeconds: try values.integer(.timeoutSSH)
+                connectTimeout: try values.integer(.timeoutSSH)
             ),
             sshOpts: ShellWords(parsing: try values.string(.sshOpts)),
             hostRoot: HostPath(hostRoot, relativeTo: workingDirectory),
@@ -122,8 +123,12 @@ enum ConfigLoader {
             return defaultValue
         }
 
-        func integer(_ key: ConfigKey) throws(ConfigLoaderError) -> Int {
-            try key.integer(string(key))
+        func integer<Value: BoundedInteger>(_ key: ConfigKey) throws(ConfigLoaderError) -> Value {
+            let raw = try string(key)
+            guard let value = Value(try key.integer(raw)) else {
+                throw .outOfRange(key: key, value: raw, allowed: Value.allowed)
+            }
+            return value
         }
 
         func boolean(_ key: ConfigKey) throws(ConfigLoaderError) -> Bool {

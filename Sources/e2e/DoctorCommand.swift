@@ -163,6 +163,8 @@ enum DoctorCommand {
                 return "set \(key.rawValue) to a valid integer (current: '\(value)') and rerun `e2e doctor`"
             case let .invalidBoolean(key, value):
                 return "set \(key.rawValue) to 1/0 or true/false (current: '\(value)') and rerun `e2e doctor`"
+            case let .outOfRange(key, value, allowed):
+                return "set \(key.rawValue) to \(allowed.integerDescription) (current: '\(value)') and rerun `e2e doctor`"
             }
         case let usageError as CLI.UsageError:
             if usageError.message.hasPrefix("E2E_HOST_ROOT does not exist") {

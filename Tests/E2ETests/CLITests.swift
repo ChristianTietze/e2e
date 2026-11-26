@@ -52,10 +52,10 @@ struct CLISuite {
         (["-n"], CLI.ExecOptions(dryRun: true)),
         (["--env-file", ".custom.env"], CLI.ExecOptions(envFile: ".custom.env")),
         (["-e", ".custom.env"], CLI.ExecOptions(envFile: ".custom.env")),
-        (["--timeout-ssh", "17"], CLI.ExecOptions(timeoutSSH: 17)),
-        (["-t", "17"], CLI.ExecOptions(timeoutSSH: 17)),
+        (["--timeout-ssh", "17"], CLI.ExecOptions(timeoutSSH: SSHEndpoint.ConnectTimeout(17))),
+        (["-t", "17"], CLI.ExecOptions(timeoutSSH: SSHEndpoint.ConnectTimeout(17))),
         (["--no-clear-out", "-v", "-e", ".custom.env", "-t", "17"],
-         CLI.ExecOptions(noClearOut: true, printCommand: true, envFile: ".custom.env", timeoutSSH: 17)),
+         CLI.ExecOptions(noClearOut: true, printCommand: true, envFile: ".custom.env", timeoutSSH: SSHEndpoint.ConnectTimeout(17))),
     ] as [([String], CLI.ExecOptions)])
     func `each exec option and alias sets its field`(flags: [String], options: CLI.ExecOptions) throws {
         let invocation = try #require(try cli.parse(arguments: ["e2e", "exec"] + flags + ["--", "swift", "test"]).exec)
@@ -83,7 +83,7 @@ struct CLISuite {
         let invocation = try #require(try cli.parse(arguments: ["e2e", "provision"] + arguments).provision)
 
         #expect(invocation.scriptPath == "e2e/setup.sh")
-        #expect(invocation.options == CLI.ProvisionOptions(envFile: ".custom.env", timeoutSSH: 12))
+        #expect(invocation.options == CLI.ProvisionOptions(envFile: ".custom.env", timeoutSSH: SSHEndpoint.ConnectTimeout(12)))
     }
 
     @Test(arguments: [
@@ -93,7 +93,7 @@ struct CLISuite {
     func `parses doctor options`(arguments: [String]) throws {
         let invocation = try #require(try cli.parse(arguments: ["e2e", "doctor"] + arguments).doctor)
 
-        #expect(invocation.options == CLI.DoctorOptions(envFile: ".doctor.env", timeoutSSH: 9))
+        #expect(invocation.options == CLI.DoctorOptions(envFile: ".doctor.env", timeoutSSH: SSHEndpoint.ConnectTimeout(9)))
     }
 
     @Test(arguments: [
@@ -124,6 +124,8 @@ struct CLISuite {
         (["exec", "--timeout-ssh", "--", "echo"], "missing value for --timeout-ssh"),
         (["exec", "--timeout-ssh", "abc", "--", "echo"], "invalid --timeout-ssh 'abc'"),
         (["exec", "-t", "0", "--", "echo"], "invalid --timeout-ssh '0'"),
+        (["provision", "-s", "setup.sh", "--timeout-ssh", "-1"], "invalid --timeout-ssh '-1'"),
+        (["doctor", "-t", "0"], "invalid --timeout-ssh '0'"),
         (["provision"], "missing required --script <path>"),
         (["provision", "--verbose"], "unknown provision option '--verbose'"),
         (["doctor", "--verbose"], "unknown doctor option '--verbose'"),

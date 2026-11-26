@@ -20,7 +20,7 @@ struct CLI {
         var printCommand: Bool = false
         var dryRun: Bool = false
         var envFile: String?
-        var timeoutSSH: Int?
+        var timeoutSSH: SSHEndpoint.ConnectTimeout?
     }
 
     struct ExecInvocation {
@@ -30,7 +30,7 @@ struct CLI {
 
     struct ProvisionOptions: Equatable {
         var envFile: String?
-        var timeoutSSH: Int?
+        var timeoutSSH: SSHEndpoint.ConnectTimeout?
     }
 
     struct ProvisionInvocation {
@@ -40,7 +40,7 @@ struct CLI {
 
     struct DoctorOptions: Equatable {
         var envFile: String?
-        var timeoutSSH: Int?
+        var timeoutSSH: SSHEndpoint.ConnectTimeout?
     }
 
     struct DoctorInvocation {
@@ -347,14 +347,7 @@ struct CLI {
                 options.envFile = arguments[index + 1]
                 index += 2
             case "--timeout-ssh", "-t":
-                guard index + 1 < arguments.count else {
-                    throw UsageError(message: "missing value for --timeout-ssh")
-                }
-                let rawValue = arguments[index + 1]
-                guard let seconds = Int(rawValue), seconds > 0 else {
-                    throw UsageError(message: "invalid --timeout-ssh '\(rawValue)'")
-                }
-                options.timeoutSSH = seconds
+                options.timeoutSSH = try connectTimeout(arguments, at: index + 1)
                 index += 2
             default:
                 throw UsageError(message: "unknown exec option '\(arg)'")
@@ -384,14 +377,7 @@ struct CLI {
                 options.envFile = arguments[index + 1]
                 index += 2
             case "--timeout-ssh", "-t":
-                guard index + 1 < arguments.count else {
-                    throw UsageError(message: "missing value for --timeout-ssh")
-                }
-                let rawValue = arguments[index + 1]
-                guard let seconds = Int(rawValue), seconds > 0 else {
-                    throw UsageError(message: "invalid --timeout-ssh '\(rawValue)'")
-                }
-                options.timeoutSSH = seconds
+                options.timeoutSSH = try connectTimeout(arguments, at: index + 1)
                 index += 2
             default:
                 throw UsageError(message: "unknown provision option '\(arg)'")
@@ -417,14 +403,7 @@ struct CLI {
                 options.envFile = arguments[index + 1]
                 index += 2
             case "--timeout-ssh", "-t":
-                guard index + 1 < arguments.count else {
-                    throw UsageError(message: "missing value for --timeout-ssh")
-                }
-                let rawValue = arguments[index + 1]
-                guard let seconds = Int(rawValue), seconds > 0 else {
-                    throw UsageError(message: "invalid --timeout-ssh '\(rawValue)'")
-                }
-                options.timeoutSSH = seconds
+                options.timeoutSSH = try connectTimeout(arguments, at: index + 1)
                 index += 2
             default:
                 if arg.hasPrefix("-") {
@@ -434,6 +413,17 @@ struct CLI {
             }
         }
         return DoctorInvocation(options: options)
+    }
+
+    /// The `--timeout-ssh` value at `index`.
+    private func connectTimeout(_ arguments: [String], at index: Int) throws -> SSHEndpoint.ConnectTimeout {
+        guard index < arguments.count else {
+            throw UsageError(message: "missing value for --timeout-ssh")
+        }
+        guard let timeout = Int(arguments[index]).flatMap(SSHEndpoint.ConnectTimeout.init) else {
+            throw UsageError(message: "invalid --timeout-ssh '\(arguments[index])'")
+        }
+        return timeout
     }
 
     func parseConfigInvocation(arguments: [String]) throws -> ConfigInvocation {
@@ -528,7 +518,7 @@ struct CLI {
                 user: baseConfig.ssh.user,
                 host: baseConfig.ssh.host,
                 port: baseConfig.ssh.port,
-                connectTimeoutSeconds: options.timeoutSSH ?? baseConfig.ssh.connectTimeoutSeconds
+                connectTimeout: options.timeoutSSH ?? baseConfig.ssh.connectTimeout
             ),
             sshOpts: baseConfig.sshOpts,
             hostRoot: baseConfig.hostRoot,

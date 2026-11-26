@@ -71,7 +71,7 @@ enum ConfigKey: String, CaseIterable {
         }
     }
 
-    /// `raw` read as this key's integer.
+    /// `raw` read as an integer, whatever this key's range.
     func integer(_ raw: String) throws(ConfigLoaderError) -> Int {
         guard let value = Int(raw) else {
             throw .invalidInteger(key: self, value: raw)
@@ -106,5 +106,12 @@ enum ConfigKey: String, CaseIterable {
         } catch {
             return error
         }
+    }
+}
+
+extension ClosedRange<Int> {
+    /// The range in words, as in "an integer from 1 to 65535", or "an integer of at least 1" without an upper bound.
+    var integerDescription: String {
+        upperBound == .max ? "an integer of at least \(lowerBound)" : "an integer from \(lowerBound) to \(upperBound)"
     }
 }

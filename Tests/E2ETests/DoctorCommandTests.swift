@@ -4,6 +4,21 @@ import Testing
 
 @Suite("Doctor Command")
 struct DoctorCommandSuite {
+    @Test(arguments: [
+        (ConfigLoaderError.missingRequiredKey(.sshHost), "    hint: set E2E_SSH_HOST in env or --env-file and rerun `e2e doctor`"),
+        (.invalidInteger(key: .sshPort, value: "ssh"), "    hint: set E2E_SSH_PORT to a valid integer (current: 'ssh') and rerun `e2e doctor`"),
+        (.outOfRange(key: .sshPort, value: "70000", allowed: 1...65535),
+         "    hint: set E2E_SSH_PORT to an integer from 1 to 65535 (current: '70000') and rerun `e2e doctor`"),
+        (.outOfRange(key: .timeoutSSH, value: "0", allowed: 1...Int.max),
+         "    hint: set E2E_TIMEOUT_SSH to an integer of at least 1 (current: '0') and rerun `e2e doctor`"),
+    ])
+    func `a config load failure names the key, its value and what it must be`(error: ConfigLoaderError, hint: String) {
+        var lines: [String] = []
+        DoctorCommand.reportConfigLoadFailure(error, statusWriter: { lines.append($0) })
+
+        #expect(lines == ["[ ] config loaded", hint])
+    }
+
     @Test
     func `failing checks return one with targeted hints`() async throws {
         var lines: [String] = []

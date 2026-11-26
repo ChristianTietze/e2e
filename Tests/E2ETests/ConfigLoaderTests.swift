@@ -34,12 +34,12 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
     func `applies documented defaults for optional values`() throws {
         let config = try ConfigLoader.load(from: environment())
 
-        #expect(config.ssh.port == 22)
+        #expect(config.ssh.port.number == 22)
         #expect(config.sshOpts == ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"])
         #expect(config.rsyncOpts == ["-az", "--delete", "--mkpath"])
         #expect(config.rsyncExcludes == [])
         #expect(config.clearGuestOut == true)
-        #expect(config.ssh.connectTimeoutSeconds == 5)
+        #expect(config.ssh.connectTimeout.seconds == 5)
         #expect(config.printCommand == false)
         #expect(config.traceFile == nil)
     }
@@ -54,7 +54,7 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
             "E2E_UNKNOWN": "ignored",
         ]))
 
-        #expect(config.ssh.port == 2222)
+        #expect(config.ssh.port.number == 2222)
         #expect(config.clearGuestOut == false)
         #expect(config.printCommand == true)
         #expect(config.traceFile?.path == "/tmp/e2e-trace.jsonl")
@@ -69,10 +69,17 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
             "E2E_RSYNC_OPTS": "",
         ]))
 
-        #expect(config.ssh.port == 22)
+        #expect(config.ssh.port.number == 22)
         #expect(config.clearGuestOut == true)
         #expect(config.sshOpts == [])
         #expect(config.rsyncOpts == [])
+    }
+
+    @Test(arguments: [("1", "1"), ("65535", "1")])
+    func `accepts the ends of the port and timeout ranges`(port: String, timeout: String) throws {
+        let config = try ConfigLoader.load(from: environment(["E2E_SSH_PORT": port, "E2E_TIMEOUT_SSH": timeout]))
+
+        #expect(SSHRsync.preflightArgs(config: config).prefix(5) == ["ssh", "-p", port, "-o", "ConnectTimeout=\(timeout)"])
     }
 
     @Test(arguments: [
@@ -91,6 +98,10 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         (["E2E_SSH_USER": ""], ConfigLoaderError.missingRequiredKey(.sshUser)),
         (["E2E_TIMEOUT_SSH": "not-int"], .invalidInteger(key: .timeoutSSH, value: "not-int")),
         (["E2E_PRINT_COMMAND": "truthy"], .invalidBoolean(key: .printCommand, value: "truthy")),
+        (["E2E_SSH_PORT": "0"], .outOfRange(key: .sshPort, value: "0", allowed: 1...65535)),
+        (["E2E_SSH_PORT": "65536"], .outOfRange(key: .sshPort, value: "65536", allowed: 1...65535)),
+        (["E2E_TIMEOUT_SSH": "0"], .outOfRange(key: .timeoutSSH, value: "0", allowed: 1...Int.max)),
+        (["E2E_TIMEOUT_SSH": "-5"], .outOfRange(key: .timeoutSSH, value: "-5", allowed: 1...Int.max)),
     ])
     func `rejects missing and malformed values by key`(overrides: [String: String], expected: ConfigLoaderError) {
         let error = #expect(throws: ConfigLoaderError.self) {
@@ -110,7 +121,7 @@ struct ConfigLoaderDotenvSuite {
         )
 
         #expect(config.ssh.host == "env-vm.local")
-        #expect(config.ssh.connectTimeoutSeconds == 12)
+        #expect(config.ssh.connectTimeout.seconds == 12)
         #expect(config.ssh.user == "runner")
     }
 

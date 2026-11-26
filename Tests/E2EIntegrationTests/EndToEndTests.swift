@@ -120,6 +120,11 @@ struct EndToEndTests {
         (["provision", "--script", "setup.sh"], ["E2E_HOST_ROOT": "/missing/root"], Int32(2), "error: E2E_HOST_ROOT does not exist: /missing/root\n"),
         (["exec", "--", "echo", "ok"], ["E2E_SSH_HOST": ""], Int32(1), "hint: set E2E_SSH_HOST in env or --env-file"),
         (["exec", "--", "echo", "ok"], ["E2E_SSH_PORT": "abc"], Int32(1), "hint: set E2E_SSH_PORT to a valid integer (current: 'abc')"),
+        (["exec", "--", "echo", "ok"], ["E2E_SSH_PORT": "70000"], Int32(1),
+         "[ ] config loaded\n    hint: set E2E_SSH_PORT to an integer from 1 to 65535 (current: '70000') and rerun `e2e doctor`\n"),
+        (["doctor"], ["E2E_TIMEOUT_SSH": "0"], Int32(1),
+         "[ ] config loaded\n    hint: set E2E_TIMEOUT_SSH to an integer of at least 1 (current: '0') and rerun `e2e doctor`\n"),
+        (["exec", "-t", "0", "--", "echo", "ok"], [:], Int32(2), "error: invalid --timeout-ssh '0'\n"),
     ] as [([String], [String: String], Int32, String)])
     func `usage and config errors exit before any guest call`(
         arguments: [String],

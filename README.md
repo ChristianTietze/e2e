@@ -278,6 +278,8 @@ If an action remains unresolved and `stop` cannot finish, use `e2e ui --session 
 
 `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS` are split into words the way a shell splits them, without expanding anything, so quote a value that contains spaces: `E2E_SSH_OPTS="-o 'ProxyCommand=ssh -W %h:%p jump'"`. Each word reaches ssh unchanged, in the rsync phases too.
 
+`E2E_SSH_PORT` takes `1` to `65535`, and `E2E_TIMEOUT_SSH` at least `1`: the seconds ssh may take to connect (`-o ConnectTimeout`). A value outside its range is a config error (exit `1`) that names the key, the value and the range; a `-t`/`--timeout-ssh` below `1` is a usage error (exit `2`).
+
 ## JSONL tracing
 
 Set `E2E_TRACE_FILE` to capture structured events:

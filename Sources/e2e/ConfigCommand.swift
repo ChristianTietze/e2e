@@ -34,7 +34,7 @@ enum ConfigCommand {
         switch key {
         case .sshHost: config.ssh.host
         case .sshUser: config.ssh.user
-        case .sshPort: String(config.ssh.port)
+        case .sshPort: String(config.ssh.port.number)
         case .sshOpts: config.sshOpts.line
         case .hostRoot: config.hostRoot.path
         case .guestRoot: config.guestRoot.path
@@ -44,7 +44,7 @@ enum ConfigCommand {
         case .rsyncExcludes: config.rsyncExcludes.joined(separator: ",")
         case .rsyncExcludeFile: config.rsyncExcludeFile?.path ?? ""
         case .clearGuestOut: config.clearGuestOut ? "1" : "0"
-        case .timeoutSSH: String(config.ssh.connectTimeoutSeconds)
+        case .timeoutSSH: String(config.ssh.connectTimeout.seconds)
         case .printCommand: config.printCommand ? "1" : "0"
         case .traceFile: config.traceFile?.path ?? ""
         }
