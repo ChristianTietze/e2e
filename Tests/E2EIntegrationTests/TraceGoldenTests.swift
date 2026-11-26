@@ -2,14 +2,17 @@ import Testing
 
 @Suite("Trace Golden")
 struct TraceGoldenTests {
-    private let harness = EndToEndHarness()
+    private let e2e: EndToEndHarness
+
+    init() throws {
+        e2e = try EndToEndHarness()
+    }
 
     @Test
     func `success flow trace sequence is stable`() async throws {
-        let result = try await harness.run(guestCommand: ["echo", "ok"])
-        let normalized = harness.normalizeTrace(result.traceEvents)
+        let result = try await e2e.run(["exec", "--", "echo", "ok"])
 
-        #expect(normalized == [
+        #expect(result.normalizedTrace == [
             .init(kind: "phase_start", phase: "preflight", exitCode: nil, note: nil),
             .init(kind: "command_start", phase: "preflight", exitCode: nil, note: nil),
             .init(kind: "command_exit", phase: "preflight", exitCode: 0, note: nil),
@@ -41,10 +44,12 @@ struct TraceGoldenTests {
 
     @Test
     func `exec failure trace sequence is stable and still pulls`() async throws {
-        let result = try await harness.run(guestCommand: ["echo", "ok"], failPhase: "exec", failCode: 23)
-        let normalized = harness.normalizeTrace(result.traceEvents)
+        let result = try await e2e.run(
+            ["exec", "--", "echo", "ok"],
+            environment: ["FAKE_FAIL_PHASE": "exec", "FAKE_FAIL_CODE": "23"]
+        )
 
-        #expect(normalized == [
+        #expect(result.normalizedTrace == [
             .init(kind: "phase_start", phase: "preflight", exitCode: nil, note: nil),
             .init(kind: "command_start", phase: "preflight", exitCode: nil, note: nil),
             .init(kind: "command_exit", phase: "preflight", exitCode: 0, note: nil),

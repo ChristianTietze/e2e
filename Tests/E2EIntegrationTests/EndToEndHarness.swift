@@ -8,7 +8,11 @@ import System
 import SystemPackage
 #endif
 
-struct EndToEndHarness {
+/// Runs the compiled `e2e` binary in a fresh sandbox, with the fixture `ssh`, `rsync` and `xcodebuild` first on `PATH`.
+///
+/// The sandbox is the working directory and `E2E_HOST_ROOT`; it is deleted when the harness is released.
+/// Inherited `E2E_*` and `FAKE_*` variables are dropped so the developer's shell cannot leak into a run.
+final class EndToEndHarness {
     struct FakeCall: Codable, Equatable {
         let tool: String
         let phase: String
@@ -28,66 +32,60 @@ struct EndToEndHarness {
         let stderr: String
         let fakeCalls: [FakeCall]
         let traceEvents: [TraceEvent]
+
+        var phases: [String] { fakeCalls.map(\.phase) }
+
+        var normalizedTrace: [NormalizedTraceEvent] {
+            traceEvents.map {
+                NormalizedTraceEvent(kind: $0.kind.rawValue, phase: $0.phase, exitCode: $0.exitCode, note: $0.note)
+            }
+        }
     }
 
+    let hostRoot: URL
+    private let sandbox: URL
     private let fileManager = FileManager.default
 
-    func run(
-        guestCommand: [String],
-        noClearOut: Bool = false,
-        failPhase: String? = nil,
-        failCode: Int32? = nil
-    ) async throws -> Result {
-        let repoRoot = try repoRootURL()
-        let binaryURL = try binaryURL(repoRoot: repoRoot)
-
-        let sandbox = fileManager.temporaryDirectory
+    init() throws {
+        sandbox = fileManager.temporaryDirectory
             .appendingPathComponent("e2e-harness-\(UUID().uuidString)", isDirectory: true)
-        try fileManager.createDirectory(at: sandbox, withIntermediateDirectories: true)
-        defer { try? fileManager.removeItem(at: sandbox) }
+            .resolvingSymlinksInPath()
+        hostRoot = sandbox.appendingPathComponent("host-root", isDirectory: true)
+        try fileManager.createDirectory(at: hostRoot, withIntermediateDirectories: true)
+    }
 
-        let hostRoot = sandbox.appendingPathComponent("host-root", isDirectory: true)
-        let hostOut = sandbox.appendingPathComponent("host-out", isDirectory: true)
-        let fakeBin = sandbox.appendingPathComponent("fake-bin", isDirectory: true)
+    deinit {
+        try? fileManager.removeItem(at: sandbox)
+    }
+
+    /// Runs with a complete config pointing at the sandbox, tracing and call logging on; `environment` entries override it.
+    func run(_ arguments: [String], environment overrides: [String: String] = [:]) async throws -> Result {
         let callsFile = sandbox.appendingPathComponent("fake-calls.jsonl")
         let traceFile = sandbox.appendingPathComponent("trace.jsonl")
-        try fileManager.createDirectory(at: hostRoot, withIntermediateDirectories: true)
-        try fileManager.createDirectory(at: hostOut, withIntermediateDirectories: true)
-        try fileManager.createDirectory(at: fakeBin, withIntermediateDirectories: true)
+        try? fileManager.removeItem(at: callsFile)
+        try? fileManager.removeItem(at: traceFile)
 
-        try installFixtureScripts(repoRoot: repoRoot, destination: fakeBin)
-
-        var args = ["exec"]
-        if noClearOut {
-            args.append("--no-clear-out")
+        var environment = ProcessInfo.processInfo.environment.filter {
+            !$0.key.hasPrefix("E2E_") && !$0.key.hasPrefix("FAKE_")
         }
-        args.append("--")
-        args.append(contentsOf: guestCommand)
-
-        var env: [Environment.Key: String] = ProcessInfo.processInfo.environment.reduce(into: [:]) { partialResult, item in
-            partialResult[Environment.Key(stringLiteral: item.key)] = item.value
-        }
-        env["PATH"] = "\(fakeBin.path):\(env["PATH"] ?? "")"
-        env["E2E_SSH_HOST"] = "vm.local"
-        env["E2E_SSH_USER"] = "runner"
-        env["E2E_HOST_ROOT"] = hostRoot.path
-        env["E2E_GUEST_ROOT"] = "/guest/work"
-        env["E2E_GUEST_OUT"] = "/guest/work/out"
-        env["E2E_HOST_OUT"] = hostOut.path
-        env["E2E_TRACE_FILE"] = traceFile.path
-        env["FAKE_CALLS_FILE"] = callsFile.path
-        if let failPhase {
-            env["FAKE_FAIL_PHASE"] = failPhase
-        }
-        if let failCode {
-            env["FAKE_FAIL_CODE"] = String(failCode)
-        }
+        environment["PATH"] = "\(Self.fixturesDirectory.path):\(environment["PATH"] ?? "")"
+        environment["E2E_SSH_HOST"] = "vm.local"
+        environment["E2E_SSH_USER"] = "runner"
+        environment["E2E_HOST_ROOT"] = hostRoot.path
+        environment["E2E_GUEST_ROOT"] = "/guest/work"
+        environment["E2E_GUEST_OUT"] = "/guest/work/out"
+        environment["E2E_HOST_OUT"] = sandbox.appendingPathComponent("host-out").path
+        environment["E2E_TRACE_FILE"] = traceFile.path
+        environment["FAKE_CALLS_FILE"] = callsFile.path
+        environment.merge(overrides) { _, override in override }
 
         let runResult = try await Subprocess.run(
-            .path(FilePath(binaryURL.path)),
-            arguments: Arguments(args),
-            environment: .custom(env),
-            workingDirectory: FilePath(repoRoot.path),
+            .path(FilePath(try Self.binaryURL().path)),
+            arguments: Arguments(arguments),
+            environment: .custom(Dictionary(uniqueKeysWithValues: environment.map {
+                (Environment.Key(stringLiteral: $0.key), $0.value)
+            })),
+            workingDirectory: FilePath(hostRoot.path),
             input: .none,
             output: .string(limit: 4 * 1024 * 1024),
             error: .string(limit: 4 * 1024 * 1024)
@@ -110,32 +108,21 @@ struct EndToEndHarness {
         )
     }
 
-    func normalizeTrace(_ events: [TraceEvent]) -> [NormalizedTraceEvent] {
-        events.map {
-            NormalizedTraceEvent(
-                kind: $0.kind.rawValue,
-                phase: $0.phase,
-                exitCode: $0.exitCode,
-                note: $0.note
-            )
-        }
-    }
+    private static let repoRoot = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
 
-    private func repoRootURL() throws -> URL {
-        var url = URL(fileURLWithPath: #filePath)
-        for _ in 0..<3 {
-            url.deleteLastPathComponent()
-        }
-        return url
-    }
+    private static let fixturesDirectory = repoRoot
+        .appendingPathComponent("Tests/E2EIntegrationTests/Fixtures/fake-bin", isDirectory: true)
 
-    private func binaryURL(repoRoot: URL) throws -> URL {
+    private static func binaryURL() throws -> URL {
+        let fileManager = FileManager.default
         if let overridePath = ProcessInfo.processInfo.environment["E2E_TEST_BINARY"], !overridePath.isEmpty {
-            let overrideURL = URL(fileURLWithPath: overridePath)
-            guard fileManager.isExecutableFile(atPath: overrideURL.path) else {
-                throw HarnessError.binaryNotExecutable(overrideURL.path)
+            guard fileManager.isExecutableFile(atPath: overridePath) else {
+                throw HarnessError.binaryNotExecutable(overridePath)
             }
-            return overrideURL
+            return URL(fileURLWithPath: overridePath)
         }
 
         let buildDir = repoRoot.appendingPathComponent(".build", isDirectory: true)
@@ -155,24 +142,6 @@ struct EndToEndHarness {
         throw HarnessError.binaryNotFound(buildDir.path)
     }
 
-    private func installFixtureScripts(repoRoot: URL, destination: URL) throws {
-        let fixtures = ["ssh", "rsync", "xcodebuild"]
-        for name in fixtures {
-            let source = repoRoot
-                .appendingPathComponent("Tests", isDirectory: true)
-                .appendingPathComponent("E2EIntegrationTests", isDirectory: true)
-                .appendingPathComponent("Fixtures", isDirectory: true)
-                .appendingPathComponent("fake-bin", isDirectory: true)
-                .appendingPathComponent(name)
-            let target = destination.appendingPathComponent(name)
-            if fileManager.fileExists(atPath: target.path) {
-                try fileManager.removeItem(at: target)
-            }
-            try fileManager.copyItem(at: source, to: target)
-            try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
-        }
-    }
-
     private func parseJSONL<T: Decodable>(at url: URL) throws -> [T] {
         guard fileManager.fileExists(atPath: url.path) else {
             return []
@@ -182,10 +151,7 @@ struct EndToEndHarness {
         decoder.dateDecodingStrategy = TraceEvent.dateDecodingStrategy
         return try content
             .split(whereSeparator: \.isNewline)
-            .filter { !$0.isEmpty }
-            .map { line in
-                try decoder.decode(T.self, from: Data(line.utf8))
-            }
+            .map { try decoder.decode(T.self, from: Data($0.utf8)) }
     }
 
     enum HarnessError: Error {
