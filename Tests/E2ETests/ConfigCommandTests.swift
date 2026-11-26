@@ -37,7 +37,7 @@ struct ConfigCommandSuite {
             "E2E_CLEAR_GUEST_OUT=1",
             "E2E_TIMEOUT_SSH=10",
             "E2E_PRINT_COMMAND=0",
-            "E2E_TRACE_FILE=.e2e-trace.jsonl",
+            "E2E_TRACE_FILE=/work/.e2e-trace.jsonl",
         ])
     }
 

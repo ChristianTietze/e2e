@@ -92,7 +92,7 @@ enum ConfigLoader {
             clearGuestOut: try boolValue("E2E_CLEAR_GUEST_OUT", defaultValue: true, from: merged),
             timeoutSSH: try intValue("E2E_TIMEOUT_SSH", defaultValue: 5, from: merged),
             printCommand: try boolValue("E2E_PRINT_COMMAND", defaultValue: false, from: merged),
-            traceFile: nonEmpty("E2E_TRACE_FILE", from: merged)
+            traceFile: nonEmpty("E2E_TRACE_FILE", from: merged).map { HostPath($0, relativeTo: workingDirectory) }
         )
     }
 

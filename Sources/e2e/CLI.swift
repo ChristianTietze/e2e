@@ -561,7 +561,7 @@ struct CLI {
         guard let traceFile = config.traceFile else {
             return NoopTraceSink()
         }
-        return JSONLFileTraceSink(path: traceFile)
+        return JSONLFileTraceSink(path: traceFile.path)
     }
 
     func runInit(baseDirectory: String = FileManager.default.currentDirectoryPath) throws {

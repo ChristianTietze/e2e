@@ -57,7 +57,7 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         #expect(config.sshPort == 2222)
         #expect(config.clearGuestOut == false)
         #expect(config.printCommand == true)
-        #expect(config.traceFile == "/tmp/e2e-trace.jsonl")
+        #expect(config.traceFile?.path == "/tmp/e2e-trace.jsonl")
     }
 
     @Test(arguments: [
@@ -138,7 +138,7 @@ struct ConfigLoaderDotenvSuite {
             #expect(config.guestOut.path == "/guest/path/out # literal hash")
             #expect(config.hostOut.path == "/host/out")
             #expect(config.printCommand == true)
-            #expect(config.traceFile == "/tmp/trace file.jsonl")
+            #expect(config.traceFile?.path == "/tmp/trace file.jsonl")
         }
     }
 

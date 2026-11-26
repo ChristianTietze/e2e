@@ -13,5 +13,5 @@ struct E2EConfig {
     let clearGuestOut: Bool
     let timeoutSSH: Int
     let printCommand: Bool
-    let traceFile: String?
+    let traceFile: HostPath?
 }
