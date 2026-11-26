@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @Suite("End-to-End")
@@ -45,6 +46,22 @@ struct EndToEndTests {
 
         #expect(result.exitCode == 31)
         #expect(result.phases == ["preflight", "sync", "clear", "exec", "pull"])
+    }
+
+    @Test
+    func `provision runs the script with bash in the guest root and never clears`() async throws {
+        let script = e2e.hostRoot.appendingPathComponent("e2e/setup-guest.sh")
+        try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "echo provisioned\n".write(to: script, atomically: true, encoding: .utf8)
+
+        let result = try await e2e.run(
+            ["provision", "--script", "e2e/setup-guest.sh"],
+            environment: ["E2E_CLEAR_GUEST_OUT": "1"]
+        )
+
+        #expect(result.exitCode == 0)
+        #expect(result.phases == ["preflight", "sync", "exec", "pull"])
+        #expect(result.fakeCalls[2].argv.last == "cd '/guest/work' && 'bash' 'e2e/setup-guest.sh'")
     }
 
     @Test
