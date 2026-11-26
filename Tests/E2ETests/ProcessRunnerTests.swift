@@ -10,16 +10,9 @@ import Glibc
 
 @Suite("Process Runner", .serialized)
 struct ProcessRunnerSuite {
-    @Test
-    func `successful command returns zero`() async throws {
-        let status = try await ProcessRunner.run(["/usr/bin/true"])
-        #expect(status == 0)
-    }
-
-    @Test
-    func `failing command returns non-zero`() async throws {
-        let status = try await ProcessRunner.run(["/usr/bin/false"])
-        #expect(status != 0)
+    @Test(arguments: [(["/usr/bin/true"], Int32(0)), (["/bin/sh", "-c", "exit 7"], Int32(7))])
+    func `run returns the child's exit code`(command: [String], exitCode: Int32) async throws {
+        #expect(try await ProcessRunner.run(command) == exitCode)
     }
 
     @Test
