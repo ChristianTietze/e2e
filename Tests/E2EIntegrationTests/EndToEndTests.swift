@@ -64,6 +64,21 @@ struct EndToEndTests {
         #expect(result.fakeCalls[2].argv.last == "cd '/guest/work' && 'bash' 'e2e/setup-guest.sh'")
     }
 
+    @Test(arguments: [
+        (["FAKE_UI_REPLY": #"{"session": "s", "error": "No active session"}"#], Int32(1), #""error": "No active session""#),
+        (["FAKE_FAIL_PHASE": "ui", "FAKE_FAIL_CODE": "255"], Int32(255), "Guest unreachable."),
+    ])
+    func `ui exits one for a guest error and forwards ssh failures`(
+        environment: [String: String],
+        exitCode: Int32,
+        diagnostic: String
+    ) async throws {
+        let result = try await e2e.run(["ui", "status"], environment: environment)
+
+        #expect(result.exitCode == exitCode)
+        #expect((result.stdout + result.stderr).contains(diagnostic))
+    }
+
     @Test
     func `preflight failure names the phase and keeps its exit code`() async throws {
         let result = try await e2e.run(
