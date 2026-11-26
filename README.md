@@ -108,7 +108,7 @@ Updates a configuration key in the dotenv file.
 - With `KEY VALUE`, writes the specified value non-interactively.
 - With no arguments, walks through every configuration key in order, showing the current value as the default. Press Enter to keep it, or type a new value. Only keys whose values change are written back to the file.
 
-Validates types: integers for port/timeout keys, booleans for toggle keys.
+Validates types: integers for port/timeout keys, within their ranges (see [Configuration](#configuration)), booleans for toggle keys.
 
 ```bash
 e2e config set E2E_SSH_HOST vm.local          # set a single key

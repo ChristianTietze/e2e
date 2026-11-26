@@ -51,6 +51,7 @@ struct ConfigEndToEndTests {
     @Test(arguments: [
         (["config", "set", "E2E_BOGUS", "x"], Int32(2), "error: unknown key 'E2E_BOGUS' (target: .e2e.env)\n"),
         (["config", "set", "E2E_SSH_PORT", "abc"], Int32(1), "error: 'E2E_SSH_PORT' requires an integer value (target: .e2e.env)\n"),
+        (["config", "set", "E2E_SSH_PORT", "0"], Int32(1), "error: 'E2E_SSH_PORT' requires an integer from 1 to 65535 (target: .e2e.env)\n"),
         (["config", "set", "-e", "/missing/dir/.e2e.env", "E2E_SSH_PORT", "22"], Int32(1), "error: could not write /missing/dir/.e2e.env"),
     ])
     func `config set exits two for an unknown key and one for a bad value or write failure`(

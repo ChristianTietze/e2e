@@ -16,11 +16,11 @@ enum ConfigKey: String, CaseIterable {
     case printCommand = "E2E_PRINT_COMMAND"
     case traceFile = "E2E_TRACE_FILE"
 
-    enum ValueKind {
+    enum ValueKind: Equatable {
         case text
         /// Option words split like a shell line; an empty value means no words, not the default.
         case words
-        case integer
+        case integer(allowed: ClosedRange<Int>)
         case boolean
     }
 
@@ -39,8 +39,10 @@ enum ConfigKey: String, CaseIterable {
         switch self {
         case .sshOpts, .rsyncOpts:
             .words
-        case .sshPort, .timeoutSSH:
-            .integer
+        case .sshPort:
+            .integer(allowed: SSHEndpoint.Port.allowed)
+        case .timeoutSSH:
+            .integer(allowed: SSHEndpoint.ConnectTimeout.allowed)
         case .clearGuestOut, .printCommand:
             .boolean
         case .sshHost, .sshUser, .hostRoot, .guestRoot, .guestOut, .hostOut, .rsyncExcludes, .rsyncExcludeFile, .traceFile:
@@ -97,8 +99,10 @@ enum ConfigKey: String, CaseIterable {
             switch valueKind {
             case .text, .words:
                 break
-            case .integer:
-                _ = try integer(raw)
+            case let .integer(allowed):
+                guard allowed.contains(try integer(raw)) else {
+                    throw .outOfRange(key: self, value: raw, allowed: allowed)
+                }
             case .boolean:
                 _ = try boolean(raw)
             }
