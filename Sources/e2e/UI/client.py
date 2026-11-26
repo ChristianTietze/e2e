@@ -33,14 +33,22 @@ if args[0] == "start":
                 files[str(path.relative_to(root))] = path.read_text()
     payload["files"] = files
     payload["supervisor"] = (root / "supervisor.py").read_text()
+
+
+def ssh(remote, hint=None, **kwargs):
+    """Runs `remote` on the guest; on failure, explains it on stderr and exits with ssh's code."""
+    proc = subprocess.run(sys.argv[2:split] + [remote], **kwargs)
+    if proc.returncode:
+        if proc.returncode == 255:
+            print("Guest unreachable. Check VirtualBuddy and the configured SSH address.", file=sys.stderr)
+        if hint:
+            print(hint, file=sys.stderr)
+        sys.exit(proc.returncode)
+    return proc
+
+
 command = "python3 -c " + shlex.quote((root / "guest.py").read_text())
-proc = subprocess.run(sys.argv[2:split] + [command], input=json.dumps(payload),
-                      stdout=subprocess.PIPE, text=True)
-if proc.returncode:
-    if proc.returncode == 255:
-        print("Guest unreachable. Check VirtualBuddy and the configured SSH address.", file=sys.stderr)
-    sys.exit(proc.returncode)
-reply = json.loads(proc.stdout)
+reply = json.loads(ssh(command, input=json.dumps(payload), stdout=subprocess.PIPE, text=True).stdout)
 if "png" in reply:
     output = Path(sys.argv[1]) / "ui" / reply["session"]
     output.mkdir(parents=True, exist_ok=True)
@@ -52,6 +60,7 @@ if args[0] in ("stop", "abort") and "evidence" in reply:
     folder = Path(sys.argv[1]) / "ui" / reply["session"]
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "session.tar.gz"
+    retry = "Retry with: e2e ui --session %s %s" % (reply["session"], args[0])
     with tempfile.TemporaryDirectory(dir=folder) as staging:
         pending = Path(staging) / path.name
         fetch = "tar czf - -C " + shlex.quote(reply["evidence"]) + " ."
@@ -60,10 +69,10 @@ if args[0] in ("stop", "abort") and "evidence" in reply:
             guest_results = Path(results)
             fetch += " -C " + shlex.quote(str(guest_results.parent)) + " " + shlex.quote(guest_results.name)
         with pending.open("xb") as archive:
-            subprocess.run(sys.argv[2:split] + [fetch], stdout=archive, check=True)
+            ssh(fetch, hint="Session archive not fetched; the guest keeps the evidence. " + retry, stdout=archive)
         pending.replace(path)
-    subprocess.run(sys.argv[2:split] + [command], input=json.dumps({"args": ["_release", reply["session"]]}),
-                   text=True, stdout=subprocess.DEVNULL, check=True)
+    ssh(command, hint="Session archive saved to %s, but the guest kept the session. %s" % (path.resolve(), retry),
+        input=json.dumps({"args": ["_release", reply["session"]]}), text=True, stdout=subprocess.DEVNULL)
     reply["evidence"] = str(path.resolve())
 print(json.dumps(reply, ensure_ascii=False))
 sys.exit(int("error" in reply))

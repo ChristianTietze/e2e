@@ -7,6 +7,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -17,6 +18,9 @@ CURRENT = "b" * 32
 
 
 def fake_ssh(guest_root, command):
+    if command.startswith("tar "):
+        failure = int(os.environ.get("FAKE_FETCH_EXIT", "0"))
+        sys.exit(failure or subprocess.run(command, shell=True).returncode)
     python, option, source = shlex.split(command)
     assert (python, option) == ("python3", "-c")
     payload = sys.stdin.read()
@@ -115,6 +119,26 @@ esac''',
         scoped = self.ui("--session", expected, "status")
         self.assertEqual(scoped.returncode, 0, scoped.stderr)
         self.assertEqual(json.loads(scoped.stdout)["session"], expected)
+
+    def test_stop_retried_after_a_failed_fetch_publishes_and_releases(self):
+        session = self.guest / CURRENT
+        session.mkdir(parents=True, mode=0o700)
+        self.guest.chmod(0o700)
+        (self.guest / "active").symlink_to(session)
+        (session / "ended").touch()
+
+        failed = self.ui("--session", CURRENT, "stop", env=dict(os.environ, FAKE_FETCH_EXIT="255"))
+        self.assertEqual(failed.returncode, 255, failed.stderr)
+        self.assertEqual(failed.stderr.splitlines()[-1], "Session archive not fetched; the guest keeps the evidence. "
+                         f"Retry with: e2e ui --session {CURRENT} stop")
+
+        retried = self.ui("--session", CURRENT, "stop")
+        self.assertEqual(retried.returncode, 0, retried.stderr)
+        archive = self.root / "output/ui" / CURRENT / "session.tar.gz"
+        self.assertEqual(json.loads(retried.stdout), {"session": CURRENT, "evidence": str(archive)})
+        with tarfile.open(archive) as published:
+            self.assertIn("./ended", published.getnames())
+        self.assertFalse((self.guest / "active").exists())
 
 
 if __name__ == "__main__":
