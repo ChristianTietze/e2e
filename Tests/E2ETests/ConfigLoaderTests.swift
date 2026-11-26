@@ -2,8 +2,6 @@ import Foundation
 import Testing
 @testable import e2e
 
-private let currentDirectoryLock = NSLock()
-
 private let requiredKeys = [
     "E2E_SSH_HOST": "vm.local",
     "E2E_SSH_USER": "runner",
@@ -109,12 +107,10 @@ struct ConfigLoaderDotenvSuite {
             try "E2E_SSH_HOST=custom-vm.local\n"
                 .write(to: tempDir.appendingPathComponent("custom.env"), atomically: true, encoding: .utf8)
 
-            try withCurrentDirectory(tempDir) {
-                var env = environment()
-                env["E2E_SSH_HOST"] = nil
-                let config = try ConfigLoader.load(from: env, dotenvPath: "custom.env")
-                #expect(config.sshHost == "custom-vm.local")
-            }
+            var env = environment()
+            env["E2E_SSH_HOST"] = nil
+            let config = try ConfigLoader.load(from: env, dotenvPath: "custom.env", workingDirectory: tempDir.path)
+            #expect(config.sshHost == "custom-vm.local")
         }
     }
 
@@ -134,39 +130,30 @@ struct ConfigLoaderDotenvSuite {
             E2E_TRACE_FILE=\"/tmp/trace file.jsonl\"
             """.write(to: dotenvPath, atomically: true, encoding: .utf8)
 
-            try withCurrentDirectory(tempDir) {
-                let config = try ConfigLoader.load(from: [:], dotenvPath: ".e2e.env")
-                #expect(config.sshHost == "vm.local")
-                #expect(config.sshUser == "runner user")
-                #expect(config.hostRoot == "/host/path")
-                #expect(config.guestRoot == "/guest/path")
-                #expect(config.guestOut == "/guest/path/out # literal hash")
-                #expect(config.hostOut == "/host/out")
-                #expect(config.printCommand == true)
-                #expect(config.traceFile == "/tmp/trace file.jsonl")
-            }
+            let config = try ConfigLoader.load(from: [:], dotenvPath: ".e2e.env", workingDirectory: tempDir.path)
+            #expect(config.sshHost == "vm.local")
+            #expect(config.sshUser == "runner user")
+            #expect(config.hostRoot == "/host/path")
+            #expect(config.guestRoot == "/guest/path")
+            #expect(config.guestOut == "/guest/path/out # literal hash")
+            #expect(config.hostOut == "/host/out")
+            #expect(config.printCommand == true)
+            #expect(config.traceFile == "/tmp/trace file.jsonl")
         }
     }
 
     @Test
     func `normalizes relative host paths lexically against the working directory`() throws {
-        try withTemporaryDirectory { tempDir in
-            try FileManager.default.createDirectory(
-                at: tempDir.appendingPathComponent("project-root"),
-                withIntermediateDirectories: true
-            )
+        let config = try ConfigLoader.load(
+            from: environment([
+                "E2E_HOST_ROOT": "./project-root/",
+                "E2E_HOST_OUT": "project-root/../e2e-out",
+            ]),
+            workingDirectory: "/work/dir"
+        )
 
-            try withCurrentDirectory(tempDir) {
-                let cwd = FileManager.default.currentDirectoryPath
-                let config = try ConfigLoader.load(from: environment([
-                    "E2E_HOST_ROOT": "./project-root/",
-                    "E2E_HOST_OUT": "project-root/../e2e-out",
-                ]))
-
-                #expect(config.hostRoot == cwd + "/project-root")
-                #expect(config.hostOut == cwd + "/e2e-out")
-            }
-        }
+        #expect(config.hostRoot == "/work/dir/project-root")
+        #expect(config.hostOut == "/work/dir/e2e-out")
     }
 }
 
@@ -196,10 +183,8 @@ struct ConfigLoaderRsyncExcludeFileSuite {
                 try "".write(to: e2eDir.appendingPathComponent("excludes.rsync"), atomically: true, encoding: .utf8)
             }
 
-            try withCurrentDirectory(tempDir) {
-                let config = try ConfigLoader.load(from: environment(overrides))
-                #expect(config.rsyncExcludeFile == expected)
-            }
+            let config = try ConfigLoader.load(from: environment(overrides), workingDirectory: tempDir.path)
+            #expect(config.rsyncExcludeFile == expected)
         }
     }
 }
@@ -210,20 +195,4 @@ private func withTemporaryDirectory(_ body: (URL) throws -> Void) throws {
     try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
     try body(temporaryDirectory)
-}
-
-private func withCurrentDirectory(_ directory: URL, _ body: () throws -> Void) throws {
-    currentDirectoryLock.lock()
-    defer { currentDirectoryLock.unlock() }
-
-    let previousDirectory = FileManager.default.currentDirectoryPath
-    guard FileManager.default.changeCurrentDirectoryPath(directory.path) else {
-        throw TestError.failedToChangeDirectory(directory.path)
-    }
-    defer { _ = FileManager.default.changeCurrentDirectoryPath(previousDirectory) }
-    try body()
-}
-
-private enum TestError: Error {
-    case failedToChangeDirectory(String)
 }
