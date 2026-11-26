@@ -101,4 +101,38 @@ struct EndToEndTests {
         #expect(result.stderr.contains(statusLine))
         #expect(result.stderr.hasSuffix(errorLine))
     }
+
+    @Test(arguments: [
+        (["exec", "echo", "ok"], [:], Int32(2), "error: missing '--' separator before guest command\n"),
+        (["exec", "--", "echo", "ok"], ["E2E_HOST_ROOT": "/missing/root"], Int32(2), "error: E2E_HOST_ROOT does not exist: /missing/root\n"),
+        (["provision", "--script", "setup.sh"], ["E2E_HOST_ROOT": "/missing/root"], Int32(2), "error: E2E_HOST_ROOT does not exist: /missing/root\n"),
+        (["exec", "--", "echo", "ok"], ["E2E_SSH_HOST": ""], Int32(1), "hint: set E2E_SSH_HOST in env or --env-file"),
+        (["exec", "--", "echo", "ok"], ["E2E_SSH_PORT": "abc"], Int32(1), "hint: set E2E_SSH_PORT to a valid integer (current: 'abc')"),
+    ] as [([String], [String: String], Int32, String)])
+    func `usage and config errors exit before any guest call`(
+        arguments: [String],
+        environment: [String: String],
+        exitCode: Int32,
+        diagnostic: String
+    ) async throws {
+        let result = try await e2e.run(arguments, environment: environment)
+
+        #expect(result.exitCode == exitCode)
+        #expect(result.stderr.contains(diagnostic))
+        #expect(result.phases == [])
+    }
+
+    @Test
+    func `an unwritable trace file does not change the run`() async throws {
+        let notADirectory = e2e.hostRoot.appendingPathComponent("plain-file")
+        try "".write(to: notADirectory, atomically: true, encoding: .utf8)
+
+        let result = try await e2e.run(
+            ["exec", "--", "echo", "ok"],
+            environment: ["E2E_TRACE_FILE": notADirectory.appendingPathComponent("trace.jsonl").path]
+        )
+
+        #expect(result.exitCode == 0)
+        #expect(result.phases == ["preflight", "sync", "clear", "exec", "pull"])
+    }
 }
