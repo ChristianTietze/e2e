@@ -19,7 +19,7 @@ enum SSHRsync {
             "-e",
             rsyncRemoteShell(config),
             withTrailingSlash(config.hostRoot.path),
-            "\(target(config)):\(withTrailingSlash(config.guestRoot))"
+            "\(target(config)):\(withTrailingSlash(config.guestRoot.path))"
         ])
         return args
     }
@@ -27,15 +27,15 @@ enum SSHRsync {
     static func clearGuestOutArgs(config: E2EConfig) -> [String] {
         sshPrefix(config) + [
             target(config),
-            "rm -rf \(shellQuote(config.guestOut)) && mkdir -p \(shellQuote(config.guestOut))"
+            "rm -rf \(shellQuote(config.guestOut.path)) && mkdir -p \(shellQuote(config.guestOut.path))"
         ]
     }
 
     static func guestExecArgs(config: E2EConfig, guestCommand: [String]) -> [String] {
         let renderedCommand = guestCommand.map(shellQuote).joined(separator: " ")
         let remote = renderedCommand.isEmpty
-            ? "cd \(shellQuote(config.guestRoot))"
-            : "cd \(shellQuote(config.guestRoot)) && \(renderedCommand)"
+            ? "cd \(shellQuote(config.guestRoot.path))"
+            : "cd \(shellQuote(config.guestRoot.path)) && \(renderedCommand)"
         return sshPrefix(config) + [target(config), remote]
     }
 
@@ -45,7 +45,7 @@ enum SSHRsync {
         ] + config.rsyncOpts.words + rsyncExcludeArgs(config) + [
             "-e",
             rsyncRemoteShell(config),
-            "\(target(config)):\(withTrailingSlash(config.guestOut))",
+            "\(target(config)):\(withTrailingSlash(config.guestOut.path))",
             withTrailingSlash(config.hostOut.path)
         ]
     }

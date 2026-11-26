@@ -25,8 +25,8 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         #expect(config.sshHost == "vm.local")
         #expect(config.sshUser == "runner")
         #expect(config.hostRoot.path == "/host")
-        #expect(config.guestRoot == "/guest")
-        #expect(config.guestOut == "/guest/out")
+        #expect(config.guestRoot.path == "/guest")
+        #expect(config.guestOut.path == "/guest/out")
         #expect(config.hostOut.path == "/host/out")
     }
 
@@ -134,8 +134,8 @@ struct ConfigLoaderDotenvSuite {
             #expect(config.sshHost == "vm.local")
             #expect(config.sshUser == "runner user")
             #expect(config.hostRoot.path == "/host/path")
-            #expect(config.guestRoot == "/guest/path")
-            #expect(config.guestOut == "/guest/path/out # literal hash")
+            #expect(config.guestRoot.path == "/guest/path")
+            #expect(config.guestOut.path == "/guest/path/out # literal hash")
             #expect(config.hostOut.path == "/host/out")
             #expect(config.printCommand == true)
             #expect(config.traceFile == "/tmp/trace file.jsonl")
