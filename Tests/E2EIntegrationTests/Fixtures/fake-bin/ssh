@@ -12,6 +12,7 @@ Phase inference:
 - clear: last argv item starts with "rm -rf " and contains " && mkdir -p "
 - exec: last argv item starts with "cd " and contains " && "
 - doctor: last argv item is one of "rsync --version", "xcodebuild -version", "mise --version"
+- ui: last argv item starts with "python3 -c " (the `e2e ui` guest script); prints `FAKE_UI_REPLY` (default "{}")
 - otherwise: "unknown"
 
 Failure controls:
@@ -34,6 +35,8 @@ def infer_phase(argv: list[str]) -> str:
         return "exec"
     if last_arg in {"rsync --version", "xcodebuild -version", "mise --version"}:
         return "doctor"
+    if last_arg.startswith("python3 -c "):
+        return "ui"
     return "unknown"
 
 
@@ -50,7 +53,9 @@ def main() -> int:
     if os.environ.get("FAKE_FAIL_PHASE", "") == phase:
         return int(os.environ.get("FAKE_FAIL_CODE", "1"))
 
-    if remote_command == "rsync --version":
+    if phase == "ui":
+        sys.stdout.write(os.environ.get("FAKE_UI_REPLY", "{}") + "\n")
+    elif remote_command == "rsync --version":
         sys.stdout.write(os.environ.get("FAKE_GUEST_RSYNC_VERSION", "rsync 3.2.7") + "\n")
     elif remote_command == "xcodebuild -version":
         sys.stdout.write(

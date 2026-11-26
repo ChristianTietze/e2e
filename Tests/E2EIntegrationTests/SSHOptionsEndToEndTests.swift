@@ -18,6 +18,7 @@ struct SSHOptionsEndToEndTests {
         (["exec", "--", "echo", "ok"], ["preflight", "sync", "clear", "exec", "pull"]),
         (["provision", "--script", "setup.sh"], ["preflight", "sync", "exec", "pull"]),
         (["doctor"], ["unknown", "preflight", "doctor", "doctor", "doctor"]),
+        (["ui", "check"], ["ui"]),
     ])
     func `configured port and options reach every ssh call and rsync remote shell`(
         arguments: [String],
@@ -40,6 +41,7 @@ struct SSHOptionsEndToEndTests {
         ["exec", "--timeout-ssh", "17", "--", "echo", "ok"],
         ["provision", "-t", "17", "--script", "setup.sh"],
         ["doctor", "--timeout-ssh", "17"],
+        ["ui", "-t", "17", "check"],
     ])
     func `timeout flag overrides the configured ssh timeout in every call`(arguments: [String]) async throws {
         let result = try await e2e.run(arguments, environment: ["E2E_TIMEOUT_SSH": "9"])

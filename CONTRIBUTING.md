@@ -76,7 +76,8 @@ Swift test layers:
 - log each invocation to `FAKE_CALLS_FILE` as JSONL,
 - infer the phase from the argv shape (see each script's docstring),
 - fail on demand with `FAKE_FAIL_PHASE` and `FAKE_FAIL_CODE`,
-- report versions from `FAKE_GUEST_XCODE_VERSION`, `FAKE_HOST_XCODE_VERSION`, `FAKE_GUEST_RSYNC_VERSION`, `FAKE_GUEST_MISE_VERSION`.
+- report versions from `FAKE_GUEST_XCODE_VERSION`, `FAKE_HOST_XCODE_VERSION`, `FAKE_GUEST_RSYNC_VERSION`, `FAKE_GUEST_MISE_VERSION`,
+- answer the `e2e ui` guest script with `FAKE_UI_REPLY` (default `{}`).
 
 ## JSONL trace contract
 
