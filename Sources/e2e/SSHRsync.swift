@@ -18,7 +18,7 @@ enum SSHRsync {
         args.append(contentsOf: [
             "-e",
             rsyncRemoteShell(config),
-            withTrailingSlash(config.hostRoot),
+            withTrailingSlash(config.hostRoot.path),
             "\(target(config)):\(withTrailingSlash(config.guestRoot))"
         ])
         return args
@@ -46,7 +46,7 @@ enum SSHRsync {
             "-e",
             rsyncRemoteShell(config),
             "\(target(config)):\(withTrailingSlash(config.guestOut))",
-            withTrailingSlash(config.hostOut)
+            withTrailingSlash(config.hostOut.path)
         ]
     }
 

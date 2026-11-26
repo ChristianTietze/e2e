@@ -3,10 +3,10 @@ struct E2EConfig {
     let sshUser: String
     let sshPort: Int
     let sshOpts: ShellWords
-    let hostRoot: String
+    let hostRoot: HostPath
     let guestRoot: String
     let guestOut: String
-    let hostOut: String
+    let hostOut: HostPath
     let rsyncOpts: ShellWords
     let rsyncExcludes: [String]
     let rsyncExcludeFile: String?

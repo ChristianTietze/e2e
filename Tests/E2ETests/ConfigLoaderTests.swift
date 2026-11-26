@@ -24,10 +24,10 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
 
         #expect(config.sshHost == "vm.local")
         #expect(config.sshUser == "runner")
-        #expect(config.hostRoot == "/host")
+        #expect(config.hostRoot.path == "/host")
         #expect(config.guestRoot == "/guest")
         #expect(config.guestOut == "/guest/out")
-        #expect(config.hostOut == "/host/out")
+        #expect(config.hostOut.path == "/host/out")
     }
 
     @Test
@@ -133,10 +133,10 @@ struct ConfigLoaderDotenvSuite {
             let config = try ConfigLoader.load(from: [:], dotenvPath: ".e2e.env", workingDirectory: tempDir.path)
             #expect(config.sshHost == "vm.local")
             #expect(config.sshUser == "runner user")
-            #expect(config.hostRoot == "/host/path")
+            #expect(config.hostRoot.path == "/host/path")
             #expect(config.guestRoot == "/guest/path")
             #expect(config.guestOut == "/guest/path/out # literal hash")
-            #expect(config.hostOut == "/host/out")
+            #expect(config.hostOut.path == "/host/out")
             #expect(config.printCommand == true)
             #expect(config.traceFile == "/tmp/trace file.jsonl")
         }
@@ -152,8 +152,8 @@ struct ConfigLoaderDotenvSuite {
             workingDirectory: "/work/dir"
         )
 
-        #expect(config.hostRoot == "/work/dir/project-root")
-        #expect(config.hostOut == "/work/dir/e2e-out")
+        #expect(config.hostRoot.path == "/work/dir/project-root")
+        #expect(config.hostOut.path == "/work/dir/e2e-out")
     }
 }
 

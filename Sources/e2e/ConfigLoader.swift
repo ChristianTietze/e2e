@@ -82,10 +82,10 @@ enum ConfigLoader {
             sshUser: sshUser,
             sshPort: try intValue("E2E_SSH_PORT", defaultValue: 22, from: merged),
             sshOpts: ShellWords(parsing: merged["E2E_SSH_OPTS"] ?? "-o BatchMode=yes -o StrictHostKeyChecking=accept-new"),
-            hostRoot: normalizeHostPath(hostRoot, workingDirectory: workingDirectoryURL),
+            hostRoot: HostPath(hostRoot, relativeTo: workingDirectory),
             guestRoot: guestRoot,
             guestOut: guestOut,
-            hostOut: normalizeHostPath(hostOut, workingDirectory: workingDirectoryURL),
+            hostOut: HostPath(hostOut, relativeTo: workingDirectory),
             rsyncOpts: ShellWords(parsing: merged["E2E_RSYNC_OPTS"] ?? "-az --delete --mkpath"),
             rsyncExcludes: excludePatterns(merged["E2E_RSYNC_EXCLUDES"] ?? ""),
             rsyncExcludeFile: rsyncExcludeFileValue(from: merged, workingDirectory: workingDirectoryURL),
@@ -266,11 +266,5 @@ enum ConfigLoader {
             atPath: workingDirectory.appendingPathComponent(defaultExcludeFile).path
         )
         return defaultExcludeFileExists ? defaultExcludeFile : nil
-    }
-
-    /// Makes the path absolute and removes `.` and `..` lexically, so the result never depends on what exists on disk.
-    private static func normalizeHostPath(_ path: String, workingDirectory: URL) -> String {
-        let expandedPath = NSString(string: path).expandingTildeInPath
-        return URL(fileURLWithPath: expandedPath, relativeTo: workingDirectory).absoluteURL.standardized.path
     }
 }

@@ -149,7 +149,7 @@ struct CLI {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
                 let resource = Bundle.module.resourceURL!.appendingPathComponent("UI/client.py")
-                process.arguments = [resource.path, config.hostOut] + Array(SSHRsync.sshArgs(config: config, remoteCommand: "").dropLast()) + ["--"] + args
+                process.arguments = [resource.path, config.hostOut.path] + Array(SSHRsync.sshArgs(config: config, remoteCommand: "").dropLast()) + ["--"] + args
                 try process.run()
                 process.waitUntilExit()
                 return process.terminationStatus
@@ -516,8 +516,8 @@ struct CLI {
         }
 
         let config = applyingExecOverrides(options, to: baseConfig)
-        guard FileManager.default.fileExists(atPath: config.hostRoot) else {
-            throw UsageError(message: "E2E_HOST_ROOT does not exist: \(config.hostRoot)")
+        guard FileManager.default.fileExists(atPath: config.hostRoot.path) else {
+            throw UsageError(message: "E2E_HOST_ROOT does not exist: \(config.hostRoot.path)")
         }
         return config
     }
@@ -618,11 +618,11 @@ struct CLI {
 
     func provisionGuestCommand(
         scriptPath: String,
-        hostRoot: String,
+        hostRoot: HostPath,
         currentDirectory: String = FileManager.default.currentDirectoryPath
     ) throws -> [String] {
         let cwdURL = URL(fileURLWithPath: currentDirectory, isDirectory: true)
-        let hostRootURL = URL(fileURLWithPath: hostRoot, relativeTo: cwdURL).standardizedFileURL
+        let hostRootURL = URL(fileURLWithPath: hostRoot.path, isDirectory: true)
         let scriptURL = URL(fileURLWithPath: scriptPath, relativeTo: cwdURL).standardizedFileURL
 
         guard FileManager.default.fileExists(atPath: scriptURL.path) else {

@@ -190,7 +190,7 @@ struct CLISuite {
             try "echo ok\n".write(to: script, atomically: true, encoding: .utf8)
 
             #expect(try cli.provisionGuestCommand(
-                scriptPath: scriptPath, hostRoot: "repo", currentDirectory: directory.path
+                scriptPath: scriptPath, hostRoot: HostPath("repo", relativeTo: directory.path), currentDirectory: directory.path
             ) == ["bash", "e2e/setup-guest.sh"])
         }
     }
@@ -206,7 +206,9 @@ struct CLISuite {
             try "echo outside\n".write(to: directory.appendingPathComponent("outside.sh"), atomically: true, encoding: .utf8)
 
             let error = #expect(throws: CLI.UsageError.self) {
-                _ = try cli.provisionGuestCommand(scriptPath: scriptPath, hostRoot: "repo", currentDirectory: directory.path)
+                _ = try cli.provisionGuestCommand(
+                    scriptPath: scriptPath, hostRoot: HostPath("repo", relativeTo: directory.path), currentDirectory: directory.path
+                )
             }
             #expect(error?.message == message.replacingOccurrences(of: "/work", with: directory.path))
         }
