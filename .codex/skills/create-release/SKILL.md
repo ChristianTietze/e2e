@@ -1,13 +1,13 @@
 ---
 name: create-release
-description: "Run project release preparation and tagging for this Swift package. Use when the user asks to cut a release, create a tag, or prepare a SemVer version; run all tests, verify release readiness against SPEC.md, ensure the repo is on main, and create a non-`v` SemVer tag. Accept optional explicit version input (for example: `create-release 1.2.3`), otherwise ask whether to bump patch or minor."
+description: "Run project release preparation and tagging for this Swift package. Use when the user asks to cut a release, create a tag, or prepare a SemVer version; run all tests, verify README.md and CONTRIBUTING.md match the implementation, ensure the repo is on main, and create a non-`v` SemVer tag. Accept optional explicit version input (for example: `create-release 1.2.3`), otherwise ask whether to bump patch or minor."
 ---
 
 # Create Release
 
 ## Overview
 
-Use this skill to perform a release gate and tag flow for this repository. The flow is: verify branch and cleanliness, run tests, check spec/readme alignment, resolve version, and create a SemVer tag without the `v` prefix.
+Use this skill to perform a release gate and tag flow for this repository. The flow is: verify branch and cleanliness, run tests, check that the docs match the code, resolve version, and create a SemVer tag without the `v` prefix.
 
 ## Inputs
 
@@ -19,7 +19,7 @@ Use this skill to perform a release gate and tag flow for this repository. The f
 1. Confirm git branch is `main`.
 2. Confirm worktree is clean.
 3. Run all tests (`swift test --package-path .`).
-4. Verify release readiness against `SPEC.md` and user-facing docs (`README.md`, `CONTRIBUTING.md`).
+4. Verify that `README.md` and `CONTRIBUTING.md` match the implementation.
 5. Resolve target SemVer version:
    - If explicit version provided, validate it.
    - If not provided, compute candidate next patch/minor and ask user which to use.
@@ -56,11 +56,10 @@ Rules:
 - If tests fail, do not tag.
 - Summarize failures and ask for fix direction.
 
-### Spec and doc gate
+### Doc gate
 
 Check for obvious mismatches between implementation expectations and docs:
 
-- `SPEC.md`
 - `README.md`
 - `CONTRIBUTING.md`
 
@@ -123,7 +122,7 @@ Report:
 
 1. Branch and cleanliness status
 2. Test status
-3. Spec/doc readiness findings (or "none")
+3. Doc readiness findings (or "none")
 4. Chosen version and why
 5. Tag creation result
 6. Suggested next step: `git push origin <version>`
