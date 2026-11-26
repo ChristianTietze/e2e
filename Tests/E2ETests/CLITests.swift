@@ -141,49 +141,8 @@ struct CLISuite {
         #expect(error?.message == message)
     }
 
-    @Test
-    func `dryRun prints all phase commands`() {
-        let config = E2EConfig(
-            sshHost: "vm.local",
-            sshUser: "builder",
-            hostRoot: "/host/project",
-            guestRoot: "/guest/project",
-            guestOut: "/guest/project/out",
-            hostOut: "/host/out"
-        )
-        var lines: [String] = []
-        CLI.dryRun(guestCommand: ["echo", "ok"], config: config, writer: { lines.append($0) })
-
-        #expect(lines.count == 6)
-        #expect(lines[0] == "[e2e] dry run: nothing executed. These commands would run, in order:")
-        #expect(lines[1].hasPrefix("[preflight]"))
-        #expect(lines[2].hasPrefix("[sync host->guest]"))
-        #expect(lines[3].hasPrefix("[clear guest out]"))
-        #expect(lines[4].hasPrefix("[guest exec]"))
-        #expect(lines[5].hasPrefix("[pull artifacts]"))
-    }
-
-    @Test
-    func `dryRun renders each argument as one shell word`() {
-        let config = E2EConfig(
-            sshHost: "vm.local",
-            sshUser: "builder",
-            hostRoot: "/host/project",
-            guestRoot: "/guest/project",
-            guestOut: "/guest/project/out",
-            hostOut: "/host/out"
-        )
-        var lines: [String] = []
-        CLI.dryRun(guestCommand: ["echo", "ok"], config: config, writer: { lines.append($0) })
-
-        let ssh = "ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
-        #expect(lines.contains("[preflight] \(ssh) builder@vm.local 'echo ok'"))
-        #expect(lines.contains("[sync host->guest] rsync -az --delete --mkpath -e '\(ssh)' /host/project/ builder@vm.local:/guest/project/"))
-        #expect(lines.contains("[guest exec] \(ssh) builder@vm.local \"cd '/guest/project' && 'echo' 'ok'\""))
-    }
-
-    @Test
-    func `dryRun skips clear when clearGuestOut is false`() {
+    @Test(arguments: [true, false])
+    func `dry run lists each phase command as one shell line`(clearGuestOut: Bool) {
         let config = E2EConfig(
             sshHost: "vm.local",
             sshUser: "builder",
@@ -191,71 +150,82 @@ struct CLISuite {
             guestRoot: "/guest/project",
             guestOut: "/guest/project/out",
             hostOut: "/host/out",
-            clearGuestOut: false
+            clearGuestOut: clearGuestOut
         )
         var lines: [String] = []
         CLI.dryRun(guestCommand: ["echo", "ok"], config: config, writer: { lines.append($0) })
 
-        #expect(lines.count == 5)
-        #expect(!lines.contains(where: { $0.hasPrefix("[clear guest out]") }))
+        let ssh = "ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
+        let clear = "[clear guest out] \(ssh) builder@vm.local \"rm -rf '/guest/project/out' && mkdir -p '/guest/project/out'\""
+        #expect(lines == [
+            "[e2e] dry run: nothing executed. These commands would run, in order:",
+            "[preflight] \(ssh) builder@vm.local 'echo ok'",
+            "[sync host->guest] rsync -az --delete --mkpath -e '\(ssh)' /host/project/ builder@vm.local:/guest/project/",
+        ] + (clearGuestOut ? [clear] : []) + [
+            "[guest exec] \(ssh) builder@vm.local \"cd '/guest/project' && 'echo' 'ok'\"",
+            "[pull artifacts] rsync -az --delete --mkpath -e '\(ssh)' builder@vm.local:/guest/project/out/ /host/out/",
+        ])
     }
 
     @Test
-    func `init command creates missing templates without overwriting existing files`() async throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("e2e-cli-init-tests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
+    func `init scaffolds a loadable config that excludes itself from sync, and keeps existing files`() throws {
+        try withTemporaryDirectory { directory in
+            let envFile = directory.appendingPathComponent(".e2e.env")
+            let excludesFile = directory.appendingPathComponent("e2e/excludes.rsync")
 
-        try cli.runInit(baseDirectory: tempDir.path)
-        let envPath = tempDir.appendingPathComponent(".e2e.env").path
-        let excludesPath = tempDir.appendingPathComponent("e2e/excludes.rsync").path
-        #expect(FileManager.default.fileExists(atPath: envPath))
-        #expect(FileManager.default.fileExists(atPath: excludesPath))
+            try cli.runInit(baseDirectory: directory.path)
 
-        let original = try String(contentsOfFile: envPath, encoding: .utf8)
-        try "custom=true\n".write(toFile: envPath, atomically: true, encoding: .utf8)
+            let config = try ConfigLoader.load(from: [:], dotenvPath: envFile.path)
+            #expect(config.sshHost == "vm.local")
+            #expect(config.guestOut == "/Users/runner/work/project/e2e-out")
+            let excludes = try String(contentsOf: excludesFile, encoding: .utf8).split(separator: "\n")
+            #expect(excludes.contains(".e2e.env"))
 
-        try cli.runInit(baseDirectory: tempDir.path)
-        let updated = try String(contentsOfFile: envPath, encoding: .utf8)
-        #expect(updated == "custom=true\n")
-        #expect(!original.isEmpty)
-    }
+            try "custom=env\n".write(to: envFile, atomically: true, encoding: .utf8)
+            try "custom-excludes\n".write(to: excludesFile, atomically: true, encoding: .utf8)
+            try cli.runInit(baseDirectory: directory.path)
 
-    @Test
-    func `provision command resolves script path relative to host root`() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("e2e-cli-provision-tests-\(UUID().uuidString)", isDirectory: true)
-        let hostRoot = tempDir.appendingPathComponent("repo", isDirectory: true)
-        let script = hostRoot.appendingPathComponent("e2e/setup-guest.sh")
-        try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try "#!/usr/bin/env bash\necho ok\n".write(to: script, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let command = try cli.provisionGuestCommand(
-            scriptPath: script.path,
-            hostRoot: hostRoot.path
-        )
-
-        #expect(command == ["bash", "e2e/setup-guest.sh"])
-    }
-
-    @Test
-    func `provision command rejects script outside host root`() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("e2e-cli-provision-tests-\(UUID().uuidString)", isDirectory: true)
-        let hostRoot = tempDir.appendingPathComponent("repo", isDirectory: true)
-        let outsideScript = tempDir.appendingPathComponent("setup-guest.sh")
-        try FileManager.default.createDirectory(at: hostRoot, withIntermediateDirectories: true)
-        try "#!/usr/bin/env bash\n".write(to: outsideScript, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        #expect(throws: CLI.UsageError.self) {
-            _ = try cli.provisionGuestCommand(
-                scriptPath: outsideScript.path,
-                hostRoot: hostRoot.path
-            )
+            #expect(try String(contentsOf: envFile, encoding: .utf8) == "custom=env\n")
+            #expect(try String(contentsOf: excludesFile, encoding: .utf8) == "custom-excludes\n")
         }
+    }
+
+    @Test(arguments: ["repo/e2e/setup-guest.sh", "repo/./e2e/../e2e/setup-guest.sh"])
+    func `provision runs a script inside the host root by its relative path`(scriptPath: String) throws {
+        try withTemporaryDirectory { directory in
+            let script = directory.appendingPathComponent("repo/e2e/setup-guest.sh")
+            try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try "echo ok\n".write(to: script, atomically: true, encoding: .utf8)
+
+            #expect(try cli.provisionGuestCommand(
+                scriptPath: scriptPath, hostRoot: "repo", currentDirectory: directory.path
+            ) == ["bash", "e2e/setup-guest.sh"])
+        }
+    }
+
+    @Test(arguments: [
+        ("outside.sh", "provision script must be inside E2E_HOST_ROOT"),
+        ("repo/../outside.sh", "provision script must be inside E2E_HOST_ROOT"),
+        ("repo/missing.sh", "provision script does not exist: /work/repo/missing.sh"),
+    ])
+    func `provision rejects a script outside the host root or missing`(scriptPath: String, message: String) throws {
+        try withTemporaryDirectory { directory in
+            try FileManager.default.createDirectory(at: directory.appendingPathComponent("repo"), withIntermediateDirectories: true)
+            try "echo outside\n".write(to: directory.appendingPathComponent("outside.sh"), atomically: true, encoding: .utf8)
+
+            let error = #expect(throws: CLI.UsageError.self) {
+                _ = try cli.provisionGuestCommand(scriptPath: scriptPath, hostRoot: "repo", currentDirectory: directory.path)
+            }
+            #expect(error?.message == message.replacingOccurrences(of: "/work", with: directory.path))
+        }
+    }
+
+    private func withTemporaryDirectory(_ body: (URL) throws -> Void) throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("e2e-cli-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try body(directory)
     }
 }
 
