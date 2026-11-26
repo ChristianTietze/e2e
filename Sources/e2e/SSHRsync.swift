@@ -18,8 +18,8 @@ enum SSHRsync {
         args.append(contentsOf: [
             "-e",
             rsyncRemoteShell(config),
-            withTrailingSlash(config.hostRoot.path),
-            "\(target(config)):\(withTrailingSlash(config.guestRoot.path))"
+            RsyncEndpoint.host(config.hostRoot).argument,
+            RsyncEndpoint.guest(config.guestRoot, destination: target(config)).argument,
         ])
         return args
     }
@@ -45,17 +45,13 @@ enum SSHRsync {
         ] + config.rsyncOpts.words + rsyncExcludeArgs(config) + [
             "-e",
             rsyncRemoteShell(config),
-            "\(target(config)):\(withTrailingSlash(config.guestOut.path))",
-            withTrailingSlash(config.hostOut.path)
+            RsyncEndpoint.guest(config.guestOut, destination: target(config)).argument,
+            RsyncEndpoint.host(config.hostOut).argument,
         ]
     }
 
     private static func target(_ config: E2EConfig) -> String {
         "\(config.sshUser)@\(config.sshHost)"
-    }
-
-    private static func withTrailingSlash(_ path: String) -> String {
-        path.hasSuffix("/") ? path : "\(path)/"
     }
 
     private static func sshPrefix(_ config: E2EConfig) -> [String] {

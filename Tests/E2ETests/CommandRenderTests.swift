@@ -78,6 +78,19 @@ struct CommandRenderSuite {
     }
 
     @Test
+    func `sync and pull name each directory with one trailing slash`() throws {
+        let config = try Self.config([
+            "E2E_HOST_ROOT": "/host/project/",
+            "E2E_GUEST_ROOT": "/guest/project/",
+            "E2E_GUEST_OUT": "/guest/project/out",
+            "E2E_HOST_OUT": "/host/out/./",
+        ])
+
+        #expect(SSHRsync.rsyncHostToGuestArgs(config: config).suffix(2) == ["/host/project/", "builder@vm.local:/guest/project/"])
+        #expect(SSHRsync.rsyncGuestToHostArgs(config: config).suffix(2) == ["builder@vm.local:/guest/project/out/", "/host/out/"])
+    }
+
+    @Test
     func `it renders guest clear out ssh command with single quote escaping`() {
         #expect(SSHRsync.clearGuestOutArgs(config: inlineExcludeConfig) == [
             "ssh",
