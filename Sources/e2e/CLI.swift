@@ -558,10 +558,10 @@ struct CLI {
     }
 
     private func makeTraceSink(config: E2EConfig) -> any TraceSink {
-        guard !config.traceFile.isEmpty else {
+        guard let traceFile = config.traceFile else {
             return NoopTraceSink()
         }
-        return JSONLFileTraceSink(path: config.traceFile)
+        return JSONLFileTraceSink(path: traceFile)
     }
 
     func runInit(baseDirectory: String = FileManager.default.currentDirectoryPath) throws {

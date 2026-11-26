@@ -14,7 +14,7 @@ enum ConfigCommand {
         ("E2E_CLEAR_GUEST_OUT", { $0.clearGuestOut ? "1" : "0" }),
         ("E2E_TIMEOUT_SSH", { String($0.timeoutSSH) }),
         ("E2E_PRINT_COMMAND", { $0.printCommand ? "1" : "0" }),
-        ("E2E_TRACE_FILE", { $0.traceFile }),
+        ("E2E_TRACE_FILE", { $0.traceFile ?? "" }),
     ]
 
     static func run(

@@ -41,7 +41,7 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         #expect(config.clearGuestOut == true)
         #expect(config.timeoutSSH == 5)
         #expect(config.printCommand == false)
-        #expect(config.traceFile == "")
+        #expect(config.traceFile == nil)
     }
 
     @Test

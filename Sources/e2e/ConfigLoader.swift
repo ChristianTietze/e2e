@@ -92,13 +92,20 @@ enum ConfigLoader {
             clearGuestOut: try boolValue("E2E_CLEAR_GUEST_OUT", defaultValue: true, from: merged),
             timeoutSSH: try intValue("E2E_TIMEOUT_SSH", defaultValue: 5, from: merged),
             printCommand: try boolValue("E2E_PRINT_COMMAND", defaultValue: false, from: merged),
-            traceFile: merged["E2E_TRACE_FILE"] ?? ""
+            traceFile: nonEmpty("E2E_TRACE_FILE", from: merged)
         )
     }
 
     private static func required(_ key: String, from values: [String: String]) throws -> String {
         guard let value = values[key], !value.isEmpty else {
             throw ConfigLoaderError.missingRequiredKey(key)
+        }
+        return value
+    }
+
+    private static func nonEmpty(_ key: String, from values: [String: String]) -> String? {
+        guard let value = values[key], !value.isEmpty else {
+            return nil
         }
         return value
     }
