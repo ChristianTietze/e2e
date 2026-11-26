@@ -43,7 +43,7 @@ Idempotent: existing files are preserved.
 ### `e2e doctor`
 
 ```
-e2e doctor [--env-file <path>] [--timeout-ssh <seconds>]
+e2e doctor [-e|--env-file <path>] [-t|--timeout-ssh <seconds>]
 ```
 
 Runs a checklist that validates your setup end-to-end:
@@ -58,14 +58,20 @@ Runs a checklist that validates your setup end-to-end:
 | 6 | host xcodebuild readable | runs `xcodebuild -version` locally                       |
 | 7 | host/guest Xcode parity  | compares `xcodebuild -version` output; fails on mismatch |
 
-Output uses `[x]` / `[ ]` prefixes with hints on failure:
+Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint) or `[-]` (skipped). When SSH is unreachable, the guest checks are skipped rather than reported as missing tools:
 
 ```
 [x] config loaded
 [x] host tool present: ssh
 [x] host tool present: rsync
-[ ] host tool present: xcodebuild
-    hint: install xcodebuild and ensure it is on PATH before running e2e doctor
+[x] host tool present: xcodebuild
+[x] host rsync supports --mkpath
+[ ] ssh connectivity to guest
+    hint: verify E2E_SSH_HOST/E2E_SSH_USER/E2E_SSH_PORT, SSH key access, and E2E_SSH_OPTS
+[-] guest tool reachable: rsync (skipped: no SSH connection)
+[-] guest tool reachable: xcodebuild (skipped: no SSH connection)
+[-] guest tool reachable: mise (skipped: no SSH connection)
+[-] host/guest xcodebuild -version parity (skipped: no SSH connection)
 ```
 
 Exits `0` when all checks pass, `1` if any check fails.
@@ -73,10 +79,10 @@ Exits `0` when all checks pass, `1` if any check fails.
 ### `e2e config`
 
 ```
-e2e config [--env-file <path>] [<key>]
+e2e config [-e|--env-file <path>] [<key>]
 ```
 
-Prints the resolved configuration after merging dotenv, environment variables, and defaults.
+Prints the resolved configuration after merging dotenv, environment variables, and defaults, with the source of each value.
 
 - With no arguments, prints all `KEY=value` pairs (one per line).
 - With a key name, prints just the value for that key.
@@ -93,7 +99,7 @@ e2e config --env-file .e2e.local        # use alternate env file
 ### `e2e config set`
 
 ```
-e2e config set [--env-file <path>] [KEY VALUE]
+e2e config set [-e|--env-file <path>] [KEY VALUE]
 ```
 
 Updates a configuration key in the dotenv file.
@@ -181,7 +187,7 @@ e2e exec --env-file .e2e.local --timeout-ssh 10 -- make smoke
 ### `e2e provision`
 
 ```
-e2e provision --script <path> [--env-file <path>] [--timeout-ssh <seconds>]
+e2e provision -s|--script <path> [-e|--env-file <path>] [-t|--timeout-ssh <seconds>]
 ```
 
 Runs a provisioning script on the guest. The script must be inside `E2E_HOST_ROOT` so it gets synced over before execution.
@@ -197,13 +203,16 @@ e2e provision --script setup/bootstrap.sh
 
 ## Exit codes
 
-| Code | Meaning                 |
-|------|-------------------------|
-| `0`  | success                 |
-| `1`  | runtime or config error |
-| `2`  | usage / argument error  |
+| Code     | Meaning                                                      |
+|----------|--------------------------------------------------------------|
+| `0`      | success                                                      |
+| `1`      | config error (missing key, invalid value) or internal error  |
+| `2`      | usage / argument error, or `E2E_HOST_ROOT` does not exist    |
+| any else | from `exec` and `provision`: see below                       |
 
-For `exec`, the guest command's exit code is forwarded directly. For `config set`, exit code `2` indicates an unknown key and exit code `1` indicates an invalid value or a write failure.
+`exec` and `provision` forward the guest command's exit code. When an earlier phase fails, they exit with that phase command's own code, for example `255` when ssh cannot connect during preflight. A failed pull decides the exit code only when the guest command exited `0`.
+
+`doctor` exits `1` when any check fails. For `config set`, exit code `2` indicates an unknown key and exit code `1` indicates an invalid value or a write failure. `e2e ui` exits `1` when the guest reports an error and forwards ssh's code (for example `255`) when the guest is unreachable.
 
 ## Configuration
 
