@@ -1,4 +1,5 @@
 import Testing
+@testable import e2e
 
 @Suite("Trace Golden")
 struct TraceGoldenTests {
@@ -39,6 +40,28 @@ struct TraceGoldenTests {
             .init(kind: "phase_end", phase: "pull_guest_to_host", exitCode: 0, note: nil),
 
             .init(kind: "process_exit", phase: nil, exitCode: 0, note: nil)
+        ])
+        #expect(result.traceEvents.allSatisfy {
+            ($0.argv != nil) == [.commandStart, .commandExit].contains($0.kind)
+        })
+        #expect(result.traceEvents.allSatisfy {
+            ($0.durationMs != nil) == [.phaseEnd, .processExit].contains($0.kind)
+        })
+    }
+
+    @Test
+    func `preflight failure trace ends the phase and the run with its exit code`() async throws {
+        let result = try await e2e.run(
+            ["exec", "--", "echo", "ok"],
+            environment: ["FAKE_FAIL_PHASE": "preflight", "FAKE_FAIL_CODE": "255"]
+        )
+
+        #expect(result.normalizedTrace == [
+            .init(kind: "phase_start", phase: "preflight", exitCode: nil, note: nil),
+            .init(kind: "command_start", phase: "preflight", exitCode: nil, note: nil),
+            .init(kind: "command_exit", phase: "preflight", exitCode: 255, note: nil),
+            .init(kind: "phase_end", phase: "preflight", exitCode: 255, note: "failed"),
+            .init(kind: "process_exit", phase: nil, exitCode: 255, note: nil)
         ])
     }
 
