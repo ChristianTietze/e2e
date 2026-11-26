@@ -17,7 +17,7 @@ struct SSHOptionsEndToEndTests {
     @Test(arguments: [
         (["exec", "--", "echo", "ok"], ["preflight", "sync", "clear", "exec", "pull"]),
         (["provision", "--script", "setup.sh"], ["preflight", "sync", "exec", "pull"]),
-        (["doctor"], ["unknown", "preflight", "doctor", "doctor", "doctor"]),
+        (["doctor"], ["host_rsync", "preflight", "doctor", "doctor", "doctor"]),
         (["ui", "check"], ["ui"]),
     ])
     func `configured port and options reach every ssh call and rsync remote shell`(

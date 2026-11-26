@@ -7,10 +7,12 @@ How it is used:
 - Every invocation is appended to `FAKE_CALLS_FILE` as one JSON line:
   {"tool":"rsync","phase":"...","argv":[...]}
 
-Phase inference (from source/dest = final two argv items):
-- sync: source is local, destination is remote (contains ':')
-- pull: source is remote, destination is local
-- unknown: both local or both remote
+Phase inference:
+- host_rsync: argv contains `--version` (doctor's local `rsync --mkpath --version` check)
+- otherwise from source/dest (final two argv items):
+  - sync: source is local, destination is remote (contains ':')
+  - pull: source is remote, destination is local
+  - unknown: both local or both remote
 
 Failure controls:
 - If `FAKE_FAIL_PHASE` matches the inferred phase, exit with `FAKE_FAIL_CODE` (default 1).
@@ -23,6 +25,8 @@ import sys
 
 
 def infer_phase(argv: list[str]) -> str:
+    if "--version" in argv:
+        return "host_rsync"
     if len(argv) < 2:
         return "unknown"
 
