@@ -15,4 +15,22 @@ enum ConfigKey: String, CaseIterable {
     case timeoutSSH = "E2E_TIMEOUT_SSH"
     case printCommand = "E2E_PRINT_COMMAND"
     case traceFile = "E2E_TRACE_FILE"
+
+    enum ValueKind {
+        case text
+        case integer
+        case boolean
+    }
+
+    var valueKind: ValueKind {
+        switch self {
+        case .sshPort, .timeoutSSH:
+            .integer
+        case .clearGuestOut, .printCommand:
+            .boolean
+        case .sshHost, .sshUser, .sshOpts, .hostRoot, .guestRoot, .guestOut, .hostOut,
+             .rsyncOpts, .rsyncExcludes, .rsyncExcludeFile, .traceFile:
+            .text
+        }
+    }
 }

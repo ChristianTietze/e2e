@@ -1,36 +1,12 @@
 import Foundation
 
 enum ConfigSetCommand {
-    enum ValueType {
-        case string
-        case integer
-        case boolean
-    }
-
-    static let keyTypes: [(key: String, type: ValueType)] = [
-        ("E2E_SSH_HOST", .string),
-        ("E2E_SSH_USER", .string),
-        ("E2E_SSH_PORT", .integer),
-        ("E2E_SSH_OPTS", .string),
-        ("E2E_HOST_ROOT", .string),
-        ("E2E_GUEST_ROOT", .string),
-        ("E2E_GUEST_OUT", .string),
-        ("E2E_HOST_OUT", .string),
-        ("E2E_RSYNC_OPTS", .string),
-        ("E2E_RSYNC_EXCLUDES", .string),
-        ("E2E_RSYNC_EXCLUDE_FILE", .string),
-        ("E2E_CLEAR_GUEST_OUT", .boolean),
-        ("E2E_TIMEOUT_SSH", .integer),
-        ("E2E_PRINT_COMMAND", .boolean),
-        ("E2E_TRACE_FILE", .string),
-    ]
-
     static func validate(key: String, value: String) -> String? {
-        guard let entry = keyTypes.first(where: { $0.key == key }) else {
+        guard let configKey = ConfigKey(rawValue: key) else {
             return "unknown key '\(key)'"
         }
-        switch entry.type {
-        case .string:
+        switch configKey.valueKind {
+        case .text:
             return nil
         case .integer:
             guard Int(value) != nil else {
@@ -76,7 +52,7 @@ enum ConfigSetCommand {
             }
         }
 
-        for (key, _) in keyTypes {
+        for key in ConfigKey.allCases.map(\.rawValue) {
             if let value = updateDict[key], !updatedKeys.contains(key) {
                 lines.append("\(key)=\(value)")
             }
@@ -121,7 +97,7 @@ enum ConfigSetCommand {
         }
     ) -> Int32 {
         if let key {
-            guard keyTypes.contains(where: { $0.key == key }) else {
+            guard ConfigKey(rawValue: key) != nil else {
                 promptWriter("error: unknown key '\(key)' (target: \(envFile))\n")
                 return 2
             }
@@ -151,7 +127,7 @@ enum ConfigSetCommand {
         )
         var changes: [(key: String, value: String)] = []
 
-        for (key, _) in keyTypes {
+        for key in ConfigKey.allCases.map(\.rawValue) {
             let current = existing[key] ?? ""
             if current.isEmpty {
                 promptWriter("\(key): ")
