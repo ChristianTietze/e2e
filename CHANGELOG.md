@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A quoted `E2E_SSH_OPTS` value now reaches ssh as one argument in the sync and pull phases too. rsync split `-o 'ProxyCommand=ssh -W %h:%p jump'` into four ssh arguments, and refused to start ssh for a value containing an apostrophe.
+- `e2e ui stop` and `abort` exit with ssh's code and explain how to retry when fetching the session archive or releasing the guest session fails, instead of exiting 1 with a Python traceback.
 
 ## [0.7.0] - 2026-11-26
 
