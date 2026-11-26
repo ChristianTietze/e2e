@@ -87,7 +87,7 @@ One JSON object per line. Absent values are omitted, not written as `null`, and 
 - `argv`: `[string]`, on command events
 - `exitCode`: int
 - `durationMs`: int, on `phase_end` and `process_exit`
-- `timestamp`: number, seconds since 2001-01-01 UTC (Foundation's default `Date` encoding)
+- `timestamp`: ISO-8601 string in UTC with milliseconds (`TraceEvent.timestampFormat`)
 - `note`: `failed` (non-zero exit), `error` (runner threw), `ignored_due_to_guest_failure` (pull failed after the guest command failed), or the error text on `command_error`
 
 Ordering:
