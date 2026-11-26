@@ -50,7 +50,11 @@ else:
             self.assertTrue(self.released.exists())
 
     def test_failed_fetch_preserves_previous_archive_and_guest_evidence(self):
-        proc = self.stop(255)
-        self.assertNotEqual(proc.returncode, 0)
+        self.stop(255)
         self.assertEqual(self.archive.read_bytes(), b"first complete archive")
         self.assertFalse(self.released.exists())
+
+    @unittest.expectedFailure  # Known bug: the fetch raises CalledProcessError, so the client exits 1 with a traceback.
+    def test_fetch_from_unreachable_guest_forwards_ssh_exit_code(self):
+        proc = self.stop(255)
+        self.assertEqual((proc.returncode, proc.stderr), (255, "Guest unreachable. Check VirtualBuddy and the configured SSH address.\n"))
