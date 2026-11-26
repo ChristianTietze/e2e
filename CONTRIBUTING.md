@@ -10,9 +10,9 @@ These hold across every command. Change them only on purpose.
 - Pull runs after every guest command attempt, so failed runs still bring back their artifacts. The guest command's exit code wins. A pull failure decides the exit code only when the guest command exited `0`.
 - A failed phase exits with that phase command's own exit code (for example `255` from ssh). Usage errors exit `2`; config and internal errors exit `1`.
 - Spawn processes from argv arrays, never from a host shell string. Two strings are split by another program, so each is quoted by that program's rules: the guest shell gets `cd <guest root> && <command>` with every part quoted by `SSHRsync.shellQuote`, and rsync gets its `-e` ssh command as `RsyncWords`, quoted by [rsync's own `--rsh` rules](https://download.samba.org/pub/rsync/rsync.1#opt--rsh), not a shell's.
-- Parse option strings from config into `ShellWords` once, in `ConfigLoader`.
+- Parse config values into their domain types once, in `ConfigLoader`: option strings into `ShellWords`, paths into `HostPath` or `GuestPath`, and the connection into `SSHEndpoint`. Each key's name, value kind and default live in `ConfigKey`.
 - SSH stays non-interactive: the default `E2E_SSH_OPTS` include `BatchMode=yes`, and nothing asks for host GUI input.
-- Treat the dotenv file as untrusted input: validate required keys and typed values, and normalize host paths lexically.
+- Treat the dotenv file as untrusted input: validate required keys, typed values and their ranges, and normalize host paths lexically. Never normalize or resolve a guest path on the host.
 - Tracing must never change command behavior; trace write failures are swallowed.
 - Out of scope: wrappers for `make`, `mise` or `xcodebuild`, VM creation or boot, and continuous sync. Projects bring their own commands.
 
@@ -29,21 +29,31 @@ Source map:
 | `Sources/e2e/main.swift` | entry point |
 | `Sources/e2e/CLI.swift` | parsing, usage texts, dispatch, `init`, `provision`, dry run |
 | `Sources/e2e/Config.swift` | `E2EConfig` value |
-| `Sources/e2e/ConfigLoader.swift` | dotenv parsing, env merge, defaults, validation |
+| `Sources/e2e/ConfigKey.swift` | the `E2E_*` keys in `e2e config` order, each with its value kind and default |
+| `Sources/e2e/ConfigLoader.swift` | dotenv parsing, env merge, validation |
 | `Sources/e2e/ConfigCommand.swift` | `e2e config` (values and their sources) |
 | `Sources/e2e/ConfigSetCommand.swift` | `e2e config set` (key/value and interactive) |
 | `Sources/e2e/DoctorCommand.swift` | `e2e doctor` checklist |
-| `Sources/e2e/ExecCommand.swift` | phase pipeline, exit semantics, status lines |
+| `Sources/e2e/ExecCommand.swift` | phase pipeline, exit semantics, status lines; `Phase` with its trace and display names |
 | `Sources/e2e/SSHRsync.swift` | deterministic ssh/rsync argv rendering |
-| `Sources/e2e/ShellWords.swift` | splitting option strings and rendering argv as a POSIX shell line |
-| `Sources/e2e/RsyncWords.swift` | rendering words as rsync's `-e` command string |
 | `Sources/e2e/ProcessRunner.swift` | subprocess execution |
-| `Sources/e2e/Trace.swift` | `TraceEvent`, `TraceSink`, JSONL file sink |
+| `Sources/e2e/Trace.swift` | `TraceEvent` and its `Note`, `TraceSink`, JSONL file sink |
 | `Sources/e2e/UICommand.swift` | `e2e ui` action parsing and validation |
 | `Sources/e2e/UI/client.py` | host transport: sends one request over ssh, stores screenshots and session archives under `E2E_HOST_OUT/ui` |
 | `Sources/e2e/UI/guest.py` | one serialized guest operation per request; session state under `/tmp/e2e-ui-<uid>` |
 | `Sources/e2e/UI/supervisor.py` | owns and cancels the detached `xcodebuild` process group |
 | `Sources/e2e/UI/GuestDriverProof.xcodeproj`, `ProofApp/`, `ProofTests/` | XCTest driver that executes the numbered requests |
+
+Domain types:
+
+| File | Type |
+|---|---|
+| `Sources/e2e/HostPath.swift` | `HostPath`: an absolute host path, normalized lexically |
+| `Sources/e2e/GuestPath.swift` | `GuestPath`: a guest path, passed on as configured |
+| `Sources/e2e/SSHEndpoint.swift` | `SSHEndpoint`: the `user@host` destination, the port (1 to 65535) and ssh's connect timeout (at least 1 second) |
+| `Sources/e2e/RsyncEndpoint.swift` | `RsyncEndpoint`: a host or guest directory as an rsync argument, with the trailing slash that makes rsync copy its contents |
+| `Sources/e2e/ShellWords.swift` | `ShellWords`: splitting option strings and rendering argv as a POSIX shell line |
+| `Sources/e2e/RsyncWords.swift` | `RsyncWords`: rendering words as rsync's `-e` command string |
 
 The `UI` directory ships as a package resource. `scripts/install-local` installs the executable together with its resource bundle; a bare copy of the binary cannot run `e2e ui`.
 
