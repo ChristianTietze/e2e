@@ -6,353 +6,27 @@ import Testing
 struct CLISuite {
     private let cli = CLI()
 
-    @Test
-    func `bare invocation returns help`() throws {
-        let parsed = try cli.parse(arguments: ["e2e"])
-
-        switch parsed {
-        case .help:
-            break
-        default:
-            Issue.record("expected .help")
-        }
-    }
-
-    @Test
-    func `--help flag returns help`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "--help"])
-
-        switch parsed {
-        case .help:
-            break
-        default:
-            Issue.record("expected .help")
-        }
-    }
-
-    @Test
-    func `help subcommand returns help`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "help"])
-
-        switch parsed {
-        case .help:
-            break
-        default:
-            Issue.record("expected .help")
-        }
-    }
-
-    @Test
-    func `help exits zero`() async {
-        let exitCode = await cli.run(arguments: ["e2e"])
-        #expect(exitCode == 0)
-    }
-
-    @Test
-    func `parses exec invocation without options`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "exec", "--", "echo", "ok"])
-
-        switch parsed {
-        case let .exec(invocation):
-            #expect(invocation.options == CLI.ExecOptions())
-            #expect(invocation.guestCommand == ["echo", "ok"])
-        default:
-            Issue.record("expected .exec")
-        }
-    }
-
-    @Test
-    func `parses init command`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "init"])
-
-        switch parsed {
-        case .initCommand:
-            #expect(Bool(true))
-        default:
-            Issue.record("expected .init")
-        }
-    }
-
-    @Test
-    func `parses provision command`() throws {
-        let parsed = try cli.parse(arguments: [
-            "e2e",
-            "provision",
-            "--script",
-            "e2e/setup-guest.sh",
-            "--env-file",
-            ".custom.env",
-            "--timeout-ssh",
-            "12"
-        ])
-
-        switch parsed {
-        case let .provision(invocation):
-            #expect(invocation.scriptPath == "e2e/setup-guest.sh")
-            #expect(invocation.options.envFile == ".custom.env")
-            #expect(invocation.options.timeoutSSH == 12)
-        default:
-            Issue.record("expected .provision")
-        }
-    }
-
-    @Test
-    func `parses doctor command`() throws {
-        let parsed = try cli.parse(arguments: [
-            "e2e",
-            "doctor",
-            "--env-file",
-            ".doctor.env",
-            "--timeout-ssh",
-            "9"
-        ])
-
-        switch parsed {
-        case let .doctor(invocation):
-            #expect(invocation.options.envFile == ".doctor.env")
-            #expect(invocation.options.timeoutSSH == 9)
-        default:
-            Issue.record("expected .doctor")
-        }
-    }
-
-    @Test
-    func `parses supported exec options`() throws {
-        let invocation = try cli.parseExecInvocation(arguments: [
-            "--no-clear-out",
-            "--verbose",
-            "--env-file", ".custom.env",
-            "--timeout-ssh", "17",
-            "--",
-            "swift", "test"
-        ])
-
-        #expect(invocation.options.noClearOut == true)
-        #expect(invocation.options.printCommand == true)
-        #expect(invocation.options.envFile == ".custom.env")
-        #expect(invocation.options.timeoutSSH == 17)
-        #expect(invocation.guestCommand == ["swift", "test"])
-    }
-
-    @Test
-    func `treats args after separator as guest command`() throws {
-        let invocation = try cli.parseExecInvocation(arguments: [
-            "--",
-            "--no-clear-out",
-            "--verbose"
-        ])
-
-        #expect(invocation.options == CLI.ExecOptions())
-        #expect(invocation.guestCommand == ["--no-clear-out", "--verbose"])
-    }
-
-    @Test
-    func `returns usage error for missing separator`() {
-        expectUsageError {
-            _ = try cli.parseExecInvocation(arguments: ["--no-clear-out"])
-        }
-    }
-
-    @Test
-    func `returns usage error for missing guest command`() {
-        expectUsageError {
-            _ = try cli.parseExecInvocation(arguments: ["--"])
-        }
-    }
-
-    @Test
-    func `returns usage error for unknown exec option`() {
-        expectUsageError {
-            _ = try cli.parseExecInvocation(arguments: ["--unknown", "--", "echo"])
-        }
-    }
-
-    @Test
-    func `returns usage error for missing env file value`() {
-        expectUsageError {
-            _ = try cli.parseExecInvocation(arguments: ["--env-file", "--", "echo"])
-        }
-    }
-
-    @Test
-    func `returns usage error for timeout missing value`() {
-        expectUsageError {
-            _ = try cli.parseExecInvocation(arguments: ["--timeout-ssh", "--", "echo"])
-        }
-    }
-
-    @Test
-    func `returns usage error for invalid timeout value`() {
-        expectUsageError {
-            _ = try cli.parseExecInvocation(arguments: ["--timeout-ssh", "abc", "--", "echo"])
-        }
-    }
-
-    @Test
-    func `doctor rejects unknown option`() {
-        expectUsageError {
-            _ = try cli.parse(arguments: ["e2e", "doctor", "--verbose"])
-        }
-    }
-
-    @Test
-    func `doctor rejects positional arguments`() {
-        expectUsageError {
-            _ = try cli.parse(arguments: ["e2e", "doctor", "extra"])
-        }
-    }
-
-    @Test
-    func `doctor rejects invalid timeout value`() {
-        expectUsageError {
-            _ = try cli.parse(arguments: ["e2e", "doctor", "--timeout-ssh", "abc"])
-        }
-    }
-
-    @Test
-    func `parses config command with no arguments`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "config"])
-
-        switch parsed {
-        case let .config(invocation):
-            #expect(invocation.subcommand == .read(keyName: nil))
-            #expect(invocation.options == CLI.ConfigOptions())
-        default:
-            Issue.record("expected .config")
-        }
-    }
-
-    @Test
-    func `parses config command with key name`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "config", "E2E_SSH_HOST"])
-
-        switch parsed {
-        case let .config(invocation):
-            #expect(invocation.subcommand == .read(keyName: "E2E_SSH_HOST"))
-            #expect(invocation.options.envFile == nil)
-        default:
-            Issue.record("expected .config")
-        }
-    }
-
-    @Test
-    func `parses config command with --env-file`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "config", "--env-file", ".custom.env"])
-
-        switch parsed {
-        case let .config(invocation):
-            #expect(invocation.subcommand == .read(keyName: nil))
-            #expect(invocation.options.envFile == ".custom.env")
-        default:
-            Issue.record("expected .config")
-        }
-    }
-
-    @Test
-    func `rejects unknown config options`() {
-        expectUsageError {
-            _ = try cli.parse(arguments: ["e2e", "config", "--verbose"])
-        }
-    }
-
-    @Test
-    func `parses config set with key and value`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "config", "set", "E2E_SSH_HOST", "new.host"])
-
-        switch parsed {
-        case let .config(invocation):
-            #expect(invocation.subcommand == .setKeyValue(key: "E2E_SSH_HOST", value: "new.host"))
-        default:
-            Issue.record("expected .config")
-        }
-    }
-
-    @Test
-    func `parses config set with no arguments for interactive mode`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "config", "set"])
-
-        switch parsed {
-        case let .config(invocation):
-            #expect(invocation.subcommand == .setInteractive)
-        default:
-            Issue.record("expected .config")
-        }
-    }
-
-    @Test
-    func `parses config set with --env-file`() throws {
-        let parsed = try cli.parse(arguments: [
-            "e2e", "config", "set", "--env-file", ".custom.env", "E2E_SSH_HOST", "new.host"
-        ])
-
-        switch parsed {
-        case let .config(invocation):
-            #expect(invocation.subcommand == .setKeyValue(key: "E2E_SSH_HOST", value: "new.host"))
-            #expect(invocation.options.envFile == ".custom.env")
-        default:
-            Issue.record("expected .config")
-        }
-    }
-
-    @Test
-    func `config set with key only is a usage error`() {
-        expectUsageError {
-            _ = try cli.parse(arguments: ["e2e", "config", "set", "E2E_SSH_HOST"])
-        }
-    }
-
-    @Test
-    func `config set with too many arguments is a usage error`() {
-        expectUsageError {
-            _ = try cli.parse(arguments: ["e2e", "config", "set", "E2E_SSH_HOST", "value", "extra"])
-        }
-    }
-
-    @Test
-    func `exec --help returns subcommand help`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "exec", "--help", "--", "echo"])
-        switch parsed {
-        case let .subcommandHelp(text):
-            #expect(text.contains("e2e exec"))
-        default:
-            Issue.record("expected .subcommandHelp")
-        }
-    }
-
-    @Test
-    func `doctor --help returns subcommand help`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "doctor", "--help"])
-        switch parsed {
-        case let .subcommandHelp(text):
-            #expect(text.contains("e2e doctor"))
-        default:
-            Issue.record("expected .subcommandHelp")
-        }
-    }
-
-    @Test
-    func `config --help returns subcommand help`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "config", "--help"])
-        switch parsed {
-        case let .subcommandHelp(text):
-            #expect(text.contains("e2e config"))
-        default:
-            Issue.record("expected .subcommandHelp")
-        }
-    }
-
-    @Test
-    func `provision --help returns subcommand help`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "provision", "--help"])
-        switch parsed {
-        case let .subcommandHelp(text):
-            #expect(text.contains("e2e provision"))
-        default:
-            Issue.record("expected .subcommandHelp")
-        }
+    @Test(arguments: [[], ["--help"], ["-h"], ["help"]] as [[String]])
+    func `bare invocation and help flags show the banner`(arguments: [String]) throws {
+        #expect(try cli.parse(arguments: ["e2e"] + arguments).isBanner)
     }
 
     @Test(arguments: [
+        (["exec", "--help", "--", "echo"], "usage: e2e exec [options] -- <cmd...>"),
+        (["exec", "-h"], "usage: e2e exec [options] -- <cmd...>"),
+        (["doctor", "--help"], "usage: e2e doctor [options]"),
+        (["config", "--help"], "usage: e2e config [options] [<key>]"),
+        (["config", "set", "--help"], "usage: e2e config [options] [<key>]"),
+        (["provision", "-h"], "usage: e2e provision [options] --script <path>"),
+        (["init", "--help"], "usage: e2e init"),
+    ])
+    func `a help flag shows that subcommand's usage`(arguments: [String], firstLine: String) throws {
+        let text = try #require(try cli.parse(arguments: ["e2e"] + arguments).helpText)
+        #expect(text.split(separator: "\n").first.map(String.init) == firstLine)
+    }
+
+    @Test(arguments: [
+        [], ["help"],
         ["init", "--help"], ["init", "-h"],
         ["doctor", "--help"], ["config", "--help"], ["config", "set", "--help"],
         ["exec", "--help"], ["provision", "-h"],
@@ -361,36 +35,110 @@ struct CLISuite {
         ["ui", "observe", "--help"], ["ui", "click", "--help"], ["ui", "read", "--help"],
         ["ui", "type", "--help"], ["ui", "key", "--help"], ["ui", "relaunch", "--help"],
         ["ui", "stop", "--help"], ["ui", "abort", "-h"],
-    ])
+    ] as [[String]])
     func `every subcommand answers help with exit zero`(arguments: [String]) async {
         let exitCode = await cli.run(arguments: ["e2e"] + arguments)
         #expect(exitCode == 0)
     }
 
-    @Test
-    func `init --help describes init`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "init", "--help"])
-        switch parsed {
-        case let .subcommandHelp(text):
-            #expect(text.contains("usage: e2e init"))
-        default:
-            Issue.record("expected .subcommandHelp")
+    @Test(arguments: [
+        ([], CLI.ExecOptions()),
+        (["--no-clear-out"], CLI.ExecOptions(noClearOut: true)),
+        (["--verbose"], CLI.ExecOptions(printCommand: true)),
+        (["-v"], CLI.ExecOptions(printCommand: true)),
+        (["-p"], CLI.ExecOptions(printCommand: true)),
+        (["--print-command"], CLI.ExecOptions(printCommand: true)),
+        (["--dry-run"], CLI.ExecOptions(dryRun: true)),
+        (["-n"], CLI.ExecOptions(dryRun: true)),
+        (["--env-file", ".custom.env"], CLI.ExecOptions(envFile: ".custom.env")),
+        (["-e", ".custom.env"], CLI.ExecOptions(envFile: ".custom.env")),
+        (["--timeout-ssh", "17"], CLI.ExecOptions(timeoutSSH: 17)),
+        (["-t", "17"], CLI.ExecOptions(timeoutSSH: 17)),
+        (["--no-clear-out", "-v", "-e", ".custom.env", "-t", "17"],
+         CLI.ExecOptions(noClearOut: true, printCommand: true, envFile: ".custom.env", timeoutSSH: 17)),
+    ] as [([String], CLI.ExecOptions)])
+    func `each exec option and alias sets its field`(flags: [String], options: CLI.ExecOptions) throws {
+        let invocation = try #require(try cli.parse(arguments: ["e2e", "exec"] + flags + ["--", "swift", "test"]).exec)
+
+        #expect(invocation.options == options)
+        #expect(invocation.guestCommand == ["swift", "test"])
+    }
+
+    @Test(arguments: [
+        ["--no-clear-out", "--verbose"],
+        ["make", "--help"],
+    ])
+    func `everything after the separator is the guest command`(guestCommand: [String]) throws {
+        let invocation = try #require(try cli.parse(arguments: ["e2e", "exec", "--"] + guestCommand).exec)
+
+        #expect(invocation.options == CLI.ExecOptions())
+        #expect(invocation.guestCommand == guestCommand)
+    }
+
+    @Test(arguments: [
+        ["--script", "e2e/setup.sh", "--env-file", ".custom.env", "--timeout-ssh", "12"],
+        ["-s", "e2e/setup.sh", "-e", ".custom.env", "-t", "12"],
+    ])
+    func `parses provision options`(arguments: [String]) throws {
+        let invocation = try #require(try cli.parse(arguments: ["e2e", "provision"] + arguments).provision)
+
+        #expect(invocation.scriptPath == "e2e/setup.sh")
+        #expect(invocation.options == CLI.ProvisionOptions(envFile: ".custom.env", timeoutSSH: 12))
+    }
+
+    @Test(arguments: [
+        ["--env-file", ".doctor.env", "--timeout-ssh", "9"],
+        ["-e", ".doctor.env", "-t", "9"],
+    ])
+    func `parses doctor options`(arguments: [String]) throws {
+        let invocation = try #require(try cli.parse(arguments: ["e2e", "doctor"] + arguments).doctor)
+
+        #expect(invocation.options == CLI.DoctorOptions(envFile: ".doctor.env", timeoutSSH: 9))
+    }
+
+    @Test(arguments: [
+        ([], CLI.ConfigSubcommand.read(keyName: nil), nil),
+        (["E2E_SSH_HOST"], .read(keyName: "E2E_SSH_HOST"), nil),
+        (["--env-file", ".custom.env"], .read(keyName: nil), ".custom.env"),
+        (["-e", ".custom.env", "E2E_SSH_HOST"], .read(keyName: "E2E_SSH_HOST"), ".custom.env"),
+        (["set"], .setInteractive, nil),
+        (["set", "E2E_SSH_HOST", "new.host"], .setKeyValue(key: "E2E_SSH_HOST", value: "new.host"), nil),
+        (["set", "--env-file", ".custom.env", "E2E_SSH_HOST", "new.host"],
+         .setKeyValue(key: "E2E_SSH_HOST", value: "new.host"), ".custom.env"),
+        (["set", "-e", ".custom.env"], .setInteractive, ".custom.env"),
+    ] as [([String], CLI.ConfigSubcommand, String?)])
+    func `parses config and config set`(arguments: [String], subcommand: CLI.ConfigSubcommand, envFile: String?) throws {
+        let invocation = try #require(try cli.parse(arguments: ["e2e", "config"] + arguments).config)
+
+        #expect(invocation.subcommand == subcommand)
+        #expect(invocation.options == CLI.ConfigOptions(envFile: envFile))
+    }
+
+    @Test(arguments: [
+        (["bogus"], "unknown command 'bogus'"),
+        (["init", "extra"], "init does not accept positional arguments"),
+        (["exec", "--no-clear-out"], "missing '--' separator before guest command"),
+        (["exec", "--"], "missing guest command after '--'"),
+        (["exec", "--unknown", "--", "echo"], "unknown exec option '--unknown'"),
+        (["exec", "--env-file", "--", "echo"], "missing value for --env-file"),
+        (["exec", "--timeout-ssh", "--", "echo"], "missing value for --timeout-ssh"),
+        (["exec", "--timeout-ssh", "abc", "--", "echo"], "invalid --timeout-ssh 'abc'"),
+        (["exec", "-t", "0", "--", "echo"], "invalid --timeout-ssh '0'"),
+        (["provision"], "missing required --script <path>"),
+        (["provision", "--verbose"], "unknown provision option '--verbose'"),
+        (["doctor", "--verbose"], "unknown doctor option '--verbose'"),
+        (["doctor", "extra"], "doctor does not accept positional arguments"),
+        (["doctor", "--timeout-ssh", "abc"], "invalid --timeout-ssh 'abc'"),
+        (["config", "--verbose"], "unknown config option '--verbose'"),
+        (["config", "E2E_SSH_HOST", "E2E_SSH_USER"], "config accepts at most one positional argument"),
+        (["config", "set", "E2E_SSH_HOST"], "config set requires both KEY and VALUE"),
+        (["config", "set", "E2E_SSH_HOST", "value", "extra"], "config set accepts at most two positional arguments"),
+    ])
+    func `malformed invocations are usage errors that say what is wrong`(arguments: [String], message: String) {
+        let error = #expect(throws: CLI.UsageError.self) {
+            _ = try cli.parse(arguments: ["e2e"] + arguments)
         }
-    }
-
-    @Test
-    func `parses --dry-run flag`() throws {
-        let invocation = try cli.parseExecInvocation(arguments: ["--dry-run", "--", "echo", "ok"])
-
-        #expect(invocation.options.dryRun == true)
-        #expect(invocation.guestCommand == ["echo", "ok"])
-    }
-
-    @Test
-    func `parses -n as dry-run alias`() throws {
-        let invocation = try cli.parseExecInvocation(arguments: ["-n", "--", "echo", "ok"])
-
-        #expect(invocation.options.dryRun == true)
+        #expect(error?.message == message)
     }
 
     @Test
@@ -453,85 +201,6 @@ struct CLISuite {
     }
 
     @Test
-    func `exec short flags parse correctly`() throws {
-        let invocation = try cli.parseExecInvocation(arguments: [
-            "-v", "-e", ".custom.env", "-t", "12", "--", "swift", "test"
-        ])
-
-        #expect(invocation.options.printCommand == true)
-        #expect(invocation.options.envFile == ".custom.env")
-        #expect(invocation.options.timeoutSSH == 12)
-        #expect(invocation.guestCommand == ["swift", "test"])
-    }
-
-    @Test
-    func `exec -p and --print-command are aliases for --verbose`() throws {
-        let inv1 = try cli.parseExecInvocation(arguments: ["-p", "--", "echo"])
-        let inv2 = try cli.parseExecInvocation(arguments: ["--print-command", "--", "echo"])
-
-        #expect(inv1.options.printCommand == true)
-        #expect(inv2.options.printCommand == true)
-    }
-
-    @Test
-    func `provision short flags parse correctly`() throws {
-        let parsed = try cli.parse(arguments: [
-            "e2e", "provision", "-s", "e2e/setup.sh", "-e", ".custom.env", "-t", "8"
-        ])
-
-        switch parsed {
-        case let .provision(invocation):
-            #expect(invocation.scriptPath == "e2e/setup.sh")
-            #expect(invocation.options.envFile == ".custom.env")
-            #expect(invocation.options.timeoutSSH == 8)
-        default:
-            Issue.record("expected .provision")
-        }
-    }
-
-    @Test
-    func `doctor short flags parse correctly`() throws {
-        let parsed = try cli.parse(arguments: [
-            "e2e", "doctor", "-e", ".doctor.env", "-t", "3"
-        ])
-
-        switch parsed {
-        case let .doctor(invocation):
-            #expect(invocation.options.envFile == ".doctor.env")
-            #expect(invocation.options.timeoutSSH == 3)
-        default:
-            Issue.record("expected .doctor")
-        }
-    }
-
-    @Test
-    func `config short flags parse correctly`() throws {
-        let parsed = try cli.parse(arguments: ["e2e", "config", "-e", ".custom.env"])
-
-        switch parsed {
-        case let .config(invocation):
-            #expect(invocation.options.envFile == ".custom.env")
-        default:
-            Issue.record("expected .config")
-        }
-    }
-
-    @Test
-    func `config set short flags parse correctly`() throws {
-        let parsed = try cli.parse(arguments: [
-            "e2e", "config", "set", "-e", ".custom.env", "E2E_SSH_HOST", "new.host"
-        ])
-
-        switch parsed {
-        case let .config(invocation):
-            #expect(invocation.options.envFile == ".custom.env")
-            #expect(invocation.subcommand == .setKeyValue(key: "E2E_SSH_HOST", value: "new.host"))
-        default:
-            Issue.record("expected .config")
-        }
-    }
-
-    @Test
     func `init command creates missing templates without overwriting existing files`() async throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("e2e-cli-init-tests-\(UUID().uuidString)", isDirectory: true)
@@ -588,15 +257,30 @@ struct CLISuite {
             )
         }
     }
+}
 
-    private func expectUsageError(_ body: () throws -> Void) {
-        do {
-            try body()
-            Issue.record("expected CLI.UsageError")
-        } catch let error as CLI.UsageError {
-            #expect(error.exitCode == CLI.usageExitCode)
-        } catch {
-            Issue.record("expected CLI.UsageError, got \(error)")
-        }
+private extension CLI.ParsedCommand {
+    var isBanner: Bool {
+        if case .help = self { true } else { false }
+    }
+
+    var helpText: String? {
+        if case let .subcommandHelp(text) = self { text } else { nil }
+    }
+
+    var exec: CLI.ExecInvocation? {
+        if case let .exec(invocation) = self { invocation } else { nil }
+    }
+
+    var provision: CLI.ProvisionInvocation? {
+        if case let .provision(invocation) = self { invocation } else { nil }
+    }
+
+    var doctor: CLI.DoctorInvocation? {
+        if case let .doctor(invocation) = self { invocation } else { nil }
+    }
+
+    var config: CLI.ConfigInvocation? {
+        if case let .config(invocation) = self { invocation } else { nil }
     }
 }
