@@ -11,7 +11,7 @@ enum ConfigCommand {
             }
             let value = value(of: key, in: config)
             if let sources {
-                writer("\(value) \(sourceAnnotation(key: key, sources: sources))")
+                writer("\(value) \(sourceAnnotation(key: key, value: value, sources: sources))")
             } else {
                 writer(value)
             }
@@ -21,7 +21,7 @@ enum ConfigCommand {
         for key in ConfigKey.allCases {
             let value = value(of: key, in: config)
             if let sources {
-                writer("\(key.rawValue)=\(value) \(sourceAnnotation(key: key, sources: sources))")
+                writer("\(key.rawValue)=\(value) \(sourceAnnotation(key: key, value: value, sources: sources))")
             } else {
                 writer("\(key.rawValue)=\(value)")
             }
@@ -51,13 +51,12 @@ enum ConfigCommand {
         }
     }
 
-    private static func sourceAnnotation(key: ConfigKey, sources: ConfigSources) -> String {
-        if sources.environment[key.rawValue] != nil {
-            return "(from environment)"
+    /// Where `value` came from, judged as the loader does: the environment wins over the env file, and an empty value other than empty words counts as unset.
+    private static func sourceAnnotation(key: ConfigKey, value: String, sources: ConfigSources) -> String {
+        let environment = sources.environment[key.rawValue]
+        if let raw = environment ?? sources.dotenv[key.rawValue], !raw.isEmpty || key.valueKind == .words {
+            return environment != nil ? "(from environment)" : "(from \(sources.dotenvPath))"
         }
-        if sources.dotenv[key.rawValue] != nil {
-            return "(from \(sources.dotenvPath))"
-        }
-        return "(default)"
+        return value.isEmpty ? "(not set)" : "(default)"
     }
 }

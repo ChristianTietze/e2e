@@ -86,14 +86,16 @@ e2e config [-e|--env-file <path>] [<key>]
 Prints the resolved configuration after merging dotenv, environment variables, and defaults, with the source of each value.
 
 - With no arguments, prints all `KEY=value` pairs (one per line).
-- With a key name, prints just the value for that key.
+- With a key name, prints the value for that key.
+
+Each value is followed by its source: `(from environment)`, `(from <env file path>)`, `(default)`, or `(not set)` for a key with no value. An empty value in the env file or the environment counts as unset, except for `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS`, where it means no options.
 
 Output goes to stdout so it's pipeable:
 
 ```bash
 e2e config                              # all keys
 e2e config E2E_SSH_HOST                 # just the value
-HOST=$(e2e config E2E_SSH_HOST)         # capture in a variable
+HOST=$(e2e config E2E_SSH_HOST | sed 's/ ([^)]*)$//')  # capture the bare value
 e2e config --env-file .e2e.local        # use alternate env file
 ```
 

@@ -456,7 +456,7 @@ No user migration. Lands last.
 
 - A wording check script greps the `_Avoid_` terms from GLOSSARY.md over README, CONTRIBUTING, help texts and skills, with an allowlist for real names (`E2E_SSH_HOST`, the `runner` example account, rsync's "destination"). It passes, and is kept in `scripts/` for later changes.
 
-## [ ] 14 Fix e2e config source labels
+## [x] 14 Fix e2e config source labels
 
 Bug, found during the glossary review.
 
