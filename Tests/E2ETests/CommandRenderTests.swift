@@ -125,41 +125,20 @@ struct CommandRenderSuite {
     }
 
     @Test
-    func `it renders rsync guest to host args with inline excludes`() {
-        #expect(SSHRsync.rsyncGuestToHostArgs(config: inlineExcludeConfig) == [
+    func `pull copies worker out whole, whatever the exclude patterns`() {
+        let expected = [
             "rsync",
             "-az",
             "--delete",
             "--mkpath",
             "--checksum",
-            "--exclude",
-            ".git",
-            "--exclude",
-            ".build",
-            "--exclude",
-            "DerivedData",
             "-e",
             "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "builder@vm.local:/Users/builder/project's/out/",
             "/host/out/"
-        ])
-    }
-
-    @Test
-    func `it renders rsync guest to host args with exclude file`() {
-        #expect(SSHRsync.rsyncGuestToHostArgs(config: excludeFileConfig) == [
-            "rsync",
-            "-az",
-            "--delete",
-            "--mkpath",
-            "--checksum",
-            "--exclude-from",
-            "/work/e2e/excludes.rsync",
-            "-e",
-            "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
-            "builder@vm.local:/Users/builder/project's/out/",
-            "/host/out/"
-        ])
+        ]
+        #expect(SSHRsync.rsyncGuestToHostArgs(config: inlineExcludeConfig) == expected)
+        #expect(SSHRsync.rsyncGuestToHostArgs(config: excludeFileConfig) == expected)
     }
 
     @Test

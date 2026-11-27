@@ -327,7 +327,7 @@ Closes #5.
 
 - Driver tests: title-only, label-only, both equal, both different, surrounding whitespace, two matches, `read` on a checkbox (value `0`/`1`) and on a title-only element.
 
-## [ ] 09 Stop applying exclude patterns to pull
+## [x] 09 Stop applying exclude patterns to pull
 
 Lands with or after 10.
 

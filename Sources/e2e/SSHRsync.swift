@@ -39,10 +39,11 @@ enum SSHRsync {
         return sshPrefix(config) + [config.ssh.destination, remote]
     }
 
+    /// Exclude patterns apply to sync only: pull makes host out a copy of worker out.
     static func rsyncGuestToHostArgs(config: E2EConfig) -> [String] {
         [
             "rsync",
-        ] + config.rsyncOpts.words + rsyncExcludeArgs(config) + [
+        ] + config.rsyncOpts.words + [
             "-e",
             rsyncRemoteShell(config),
             RsyncEndpoint.guest(config.guestOut, on: config.ssh).argument,
