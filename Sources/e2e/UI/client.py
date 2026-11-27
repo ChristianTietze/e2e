@@ -52,7 +52,7 @@ reply = json.loads(ssh(command, input=json.dumps(payload), stdout=subprocess.PIP
 if "png" in reply:
     output = Path(sys.argv[1]) / "ui" / reply["session"]
     output.mkdir(parents=True, exist_ok=True)
-    path = output / ("window-%d.png" % reply["step"])
+    path = output / ("window-%d.png" % reply["request"])
     path.write_bytes(base64.b64decode(reply.pop("png")))
     reply["screenshot"] = str(path.resolve())
 if args[0] in ("stop", "abort") and "evidence" in reply:

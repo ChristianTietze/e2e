@@ -85,8 +85,34 @@ class SessionTests(unittest.TestCase):
         scoped = self.ui("--session", CURRENT, "status")
         self.assertEqual(scoped.returncode, 0, scoped.stderr)
         self.assertEqual(json.loads(scoped.stdout), {
-            "session": CURRENT, "alive": True, "last": 0, "receipt": None,
-            "outcome": "observed", "log": str(session / "log"),
+            "session": CURRENT, "alive": True, "request": 0, "receipt": None, "log": str(session / "log"),
+        })
+
+    def test_status_reports_the_last_request_and_whether_it_has_a_receipt(self):
+        session = self.guest / CURRENT
+        session.mkdir(parents=True, mode=0o700)
+        self.guest.chmod(0o700)
+        (self.guest / "active").symlink_to(session)
+        (session / "driver").write_text("2")
+        (session / "pid").write_text(str(os.getpid()))
+        output = self.root / "test-output"
+        output.mkdir()
+        (session / "log").write_text("E2E_OUTPUT %s\n" % output)
+        (session / "request-1").write_text('["type", "a"]')
+        (output / "receipt-1").write_text('{"ok": "ok"}')
+
+        answered = self.ui("--session", CURRENT, "status")
+        self.assertEqual(answered.returncode, 0, answered.stderr)
+        self.assertEqual(json.loads(answered.stdout), {
+            "session": CURRENT, "alive": True, "request": 1, "receipt": {"ok": "ok"},
+            "outcome": "answered", "log": str(session / "log"),
+        })
+
+        (session / "request-2").write_text('["type", "b"]')
+        unknown = self.ui("--session", CURRENT, "status")
+        self.assertEqual(json.loads(unknown.stdout), {
+            "session": CURRENT, "alive": True, "request": 2, "receipt": None,
+            "outcome": "unknown", "log": str(session / "log"),
         })
 
     def test_disconnected_start_can_identify_its_session(self):

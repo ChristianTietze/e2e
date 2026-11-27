@@ -168,11 +168,13 @@ def run(lock_fd):
     abort_requested = (session / "abort").exists()
     if abort_requested:
         alive = not abort_ready(session)
-    step = max((int(p.name.split("-")[1]) for p in session.glob("request-*")), default=0)
+    number = max((int(p.name.split("-")[1]) for p in session.glob("request-*")), default=0)
     def receipt(i):
-        path = output / ("result-%d" % i) if output else None
+        path = output / ("receipt-%d" % i) if output else None
         return json.loads(path.read_text()) if path and path.exists() else None
-    last = receipt(step)
+    last = receipt(number)
+    # Whether the last request has a receipt; nothing to say before the first request.
+    outcome = {"outcome": "unknown" if last is None else "answered"} if number else {}
     if action == "_release":
         if alive:
             raise ValueError("Session changed; evidence retained")
@@ -182,16 +184,16 @@ def run(lock_fd):
             shutil.rmtree(output, ignore_errors=True)
         return {"released": session.name}
     if action == "status":
-        return dict(session=session.name, alive=alive, last=step, receipt=last, outcome=("unknown" if step and last is None else "observed"), log=str(session / "log"))
+        return dict(session=session.name, alive=alive, request=number, receipt=last, **outcome, log=str(session / "log"))
     if action == "abort":
-        return dict(session=session.name, last=step, receipt=last, outcome=("unknown" if step and last is None else "observed"), evidence=str(session), results=str(output) if output else None)
+        return dict(session=session.name, request=number, receipt=last, **outcome, evidence=str(session), results=str(output) if output else None)
     if abort_requested:
         raise ValueError("Abort requested; retry e2e ui --session " + session.name + " abort to collect evidence")
     if action == "stop" and not alive:
         return {"evidence": str(session), "session": session.name, "results": str(output) if output else None}
-    if action == "stop" and last and json.loads((session / ("request-%d" % step)).read_text()) == ["stop"]:
+    if action == "stop" and last and json.loads((session / ("request-%d" % number)).read_text()) == ["stop"]:
         raise ValueError("Test runner is shutting down; retry stop")
-    if not alive or (step and last is None):
+    if not alive or (number and last is None):
         raise ValueError("Test runner ended or the last request has no receipt; inspect status for this session before retry")
     request = [action, *args]
     if action == "observe":
@@ -212,15 +214,15 @@ def run(lock_fd):
         valid = False
     if not valid:
         raise ValueError("Invalid action arguments; see e2e ui --help")
-    step += 1
+    number += 1
     temp = session / "pending"
     temp.write_text(json.dumps(request))
-    temp.rename(session / ("request-%d" % step))
+    temp.rename(session / ("request-%d" % number))
     for _ in range(600):
-        reply = receipt(step)
+        reply = receipt(number)
         if reply:
-            reply.update(session=session.name, step=step)
-            png = output / ("window-%d.png" % step)
+            reply.update(session=session.name, request=number)
+            png = output / ("window-%d.png" % number)
             if request == ["observe"] and png.exists():
                 reply["png"] = base64.b64encode(png.read_bytes()).decode()
             if action == "stop":

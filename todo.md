@@ -259,7 +259,7 @@ Every changed string, old -> new:
 - Test: 0.8 `abort` ends a session whose runner was built from 0.7 files.
 - Test: the bundle built by `swift build` contains no `GuestDriver.swift` after the rename (`.build/.../e2e_e2e.bundle`).
 
-## [ ] 07 Rename ui reply fields and receipts: request, answered, receipt-N
+## [x] 07 Rename ui reply fields and receipts: request, answered, receipt-N
 
 Closes #7.
 

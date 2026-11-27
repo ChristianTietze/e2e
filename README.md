@@ -218,7 +218,7 @@ e2e ui --session ID stop
 e2e ui --session ID abort
 ```
 
-Drives a native app on the worker's desktop through a resumable XCTest session. Every action except `check`, `start` and bare `status` needs the session ID that `start` returns. Put `-e`/`--env-file` and `-t`/`--connect-timeout` before the action. Replies are JSON on stdout.
+Drives a native app on the worker's desktop through a resumable XCTest session. Every action except `check`, `start` and bare `status` needs the session ID that `start` returns. Put `-e`/`--env-file` and `-t`/`--connect-timeout` before the action. Replies are JSON on stdout. `request` numbers every request the driver received; its receipt is the driver's answer, and an error receipt means no input reached the app. Scoped `status` and `abort` return the last `request`, its `receipt` and an `outcome`: `answered` when that request has a receipt, `unknown` when it has none, absent before the first request.
 
 From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com.apple.TextEdit`. Save the session ID returned by start. With that ID in `SID`, run `e2e ui --session "$SID" key cmd+n`, `e2e ui --session "$SID" type "e2e smoke text"`, then `e2e ui --session "$SID" observe` to retrieve the tree and screenshot. Run `e2e ui --session "$SID" stop` to collect the session archive. Use `observe --tree-only` to return the accessibility tree without capturing or transferring a PNG. Run `e2e ui click --help` for selector syntax or `e2e ui --help` for all actions. Set a session timeout with `start --idle SECONDS` (default 1800). Use `e2e ui --env-file PATH ACTION` when the project config lives elsewhere.
 
@@ -228,7 +228,7 @@ The worker, an Apple Silicon Mac with a signed-in user, needs Xcode with working
 
 For a repeatable TextEdit smoke run, execute `scripts/ui-smoke` from a configured project (optionally pass `--env-file PATH`). It opens a disposable document, verifies a unique typed marker in the accessibility tree and retrieves a PNG and session archive.
 
-If an action remains unresolved and `stop` cannot finish, use `e2e ui --session ID abort` with the ID returned by your `start`. Abort asks the session's test runner to stop, then ends its process group if needed. It collects the session archive, including logs, numbered requests and any results available when the runner exits. An `unknown` outcome means the last request has no receipt. Verify its effect in the app before repeating it. If a runner survives outside the session's process group, or a session started with an earlier driver is still running, identify and end that session's test runner on the worker and retry abort to collect evidence.
+If an action remains unresolved and `stop` cannot finish, use `e2e ui --session ID abort` with the ID returned by your `start`. Abort asks the session's test runner to stop, then ends its process group if needed. It collects the session archive, including logs, numbered requests (`request-N`) and the receipts (`receipt-N`) available when the test runner exits. An `unknown` outcome means the last request has no receipt. Verify its effect in the app before repeating it. If a runner survives outside the session's process group, or a session started with an earlier driver is still running, identify and end that session's test runner on the worker and retry abort to collect evidence.
 
 ## Exit codes
 

@@ -26,16 +26,16 @@ final class WorkerDriver: XCTestCase {
         let output = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: output, withIntermediateDirectories: true)
         print("E2E_OUTPUT " + output.path)
-        var step = 1
+        var request = 1
         while true {
-            let request = directory.appendingPathComponent("request-\(step)")
+            let requestFile = directory.appendingPathComponent("request-\(request)")
             let deadline = Date().addingTimeInterval(Double(config.idle))
-            while !fm.fileExists(atPath: request.path) {
+            while !fm.fileExists(atPath: requestFile.path) {
                 if fm.fileExists(atPath: abort.path) || Date() >= deadline { return }
                 Thread.sleep(forTimeInterval: 0.15)
             }
             if fm.fileExists(atPath: abort.path) { return }
-            let args = try JSONDecoder().decode([String].self, from: Data(contentsOf: request))
+            let args = try JSONDecoder().decode([String].self, from: Data(contentsOf: requestFile))
             var reply = ["ok": "ok"]
             switch args[0] {
             case "stop": break
@@ -43,7 +43,7 @@ final class WorkerDriver: XCTestCase {
             case "observe":
                 reply["ok"] = app.debugDescription
                 if !args.contains("--tree-only"), app.windows.firstMatch.exists {
-                    try app.windows.firstMatch.screenshot().pngRepresentation.write(to: output.appendingPathComponent("window-\(step).png"))
+                    try app.windows.firstMatch.screenshot().pngRepresentation.write(to: output.appendingPathComponent("window-\(request).png"))
                 }
             case "type": app.typeText(args[1])
             case "key":
@@ -80,9 +80,9 @@ final class WorkerDriver: XCTestCase {
                     } else { matches[0].click() }
                 }
             }
-            try JSONEncoder().encode(reply).write(to: output.appendingPathComponent("result-\(step)"), options: .atomic)
+            try JSONEncoder().encode(reply).write(to: output.appendingPathComponent("receipt-\(request)"), options: .atomic)
             if args[0] == "stop" { return }
-            step += 1
+            request += 1
         }
     }
 

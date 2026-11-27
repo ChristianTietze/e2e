@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import uuid
 
 cli = [os.environ.get("E2E_BIN", "e2e"), "ui", *sys.argv[1:]]
@@ -32,6 +33,15 @@ try:
     screenshot = Path(observation["screenshot"])
     if not screenshot.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
         sys.exit("Missing PNG")
+    if screenshot.name != "window-%d.png" % observation["request"]:
+        sys.exit("Screenshot is not named for its request number")
+    status = ui("--session", session, "status")
+    if (status["request"], status["outcome"]) != (observation["request"], "answered"):
+        sys.exit("Status did not report the observe request as answered")
     print(screenshot)
 finally:
-    print(ui("--session", session, "stop")["evidence"])
+    archive = ui("--session", session, "stop")["evidence"]
+    print(archive)
+with tarfile.open(archive) as published:
+    if not any(Path(name).name == "receipt-1" for name in published.getnames()):
+        sys.exit("Session archive has no receipt-1")

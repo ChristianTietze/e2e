@@ -101,7 +101,7 @@ child.wait()
         code, stdout, stderr = invoke("abort", session=session)
         assert code == 0, stderr
         reply = json.loads(stdout)
-        assert (reply["session"], reply["last"], reply["receipt"], reply["outcome"]) == (session, 1, None, "unknown"), reply
+        assert (reply["session"], reply["request"], reply["receipt"], reply["outcome"]) == (session, 1, None, "unknown"), reply
         assert json.loads((Path(reply["evidence"]) / "request-1").read_text()) == ["type", "do not replay"]
         assert gone(child) and unrelated.poll() is None
         code, stdout, stderr = invoke("abort", session=session)

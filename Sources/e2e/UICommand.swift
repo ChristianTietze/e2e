@@ -57,7 +57,10 @@ extension CLI {
                 \(UIAction.allCases.map(\.synopsis).joined(separator: "\n"))
 
                 Bare status discovers the active session. Save the ID from start.
-                Scoped status returns the last numbered receipt. Inspect it after a disconnect before repeating input.
+                Replies carry request, the number of every request the driver received. Its receipt is the
+                driver's answer; an error receipt means no input reached the app. Scoped status returns the
+                last request, its receipt and outcome: answered, or unknown when it has no receipt.
+                Inspect it after a disconnect before repeating input.
                 """)
         }
         let name = args.removeFirst()
