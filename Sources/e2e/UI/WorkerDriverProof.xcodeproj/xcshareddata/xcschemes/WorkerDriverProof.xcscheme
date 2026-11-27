@@ -18,7 +18,7 @@
                BlueprintIdentifier = "FB856891D325507332BF3C95"
                BuildableName = "ProofApp.app"
                BlueprintName = "ProofApp"
-               ReferencedContainer = "container:GuestDriverProof.xcodeproj">
+               ReferencedContainer = "container:WorkerDriverProof.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -35,7 +35,7 @@
             BlueprintIdentifier = "FB856891D325507332BF3C95"
             BuildableName = "ProofApp.app"
             BlueprintName = "ProofApp"
-            ReferencedContainer = "container:GuestDriverProof.xcodeproj">
+            ReferencedContainer = "container:WorkerDriverProof.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
@@ -47,7 +47,7 @@
                BlueprintIdentifier = "08557EFE65CBC1030843FFA3"
                BuildableName = "ProofTests.xctest"
                BlueprintName = "ProofTests"
-               ReferencedContainer = "container:GuestDriverProof.xcodeproj">
+               ReferencedContainer = "container:WorkerDriverProof.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -71,7 +71,7 @@
             BlueprintIdentifier = "FB856891D325507332BF3C95"
             BuildableName = "ProofApp.app"
             BlueprintName = "ProofApp"
-            ReferencedContainer = "container:GuestDriverProof.xcodeproj">
+            ReferencedContainer = "container:WorkerDriverProof.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -88,7 +88,7 @@
             BlueprintIdentifier = "FB856891D325507332BF3C95"
             BuildableName = "ProofApp.app"
             BlueprintName = "ProofApp"
-            ReferencedContainer = "container:GuestDriverProof.xcodeproj">
+            ReferencedContainer = "container:WorkerDriverProof.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

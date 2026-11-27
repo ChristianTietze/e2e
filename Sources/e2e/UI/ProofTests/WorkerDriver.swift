@@ -1,7 +1,7 @@
 import XCTest
 
-final class GuestDriver: XCTestCase {
-    @MainActor func testDriveGuestDesktop() throws {
+final class WorkerDriver: XCTestCase {
+    @MainActor func testDriveWorkerDesktop() throws {
         let fm = FileManager.default
         let active = URL(fileURLWithPath: "/tmp/e2e-ui-\(getuid())/active")
         let directory = active.resolvingSymlinksInPath().standardizedFileURL

@@ -19,6 +19,8 @@ root.mkdir(exist_ok=True)
 if root.is_symlink() or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
     sys.exit("Unsafe worker session directory")
 active = root / "active"
+# Recorded in each session this worker script starts; e2e 0.7 recorded none.
+DRIVER = "2"
 payload = json.load(sys.stdin)
 action, *args = payload["args"]
 
@@ -103,7 +105,7 @@ def start(expected, lock_fd):
     digest = hashlib.sha256((version + json.dumps(files, sort_keys=True)).encode()).hexdigest()
     cache = root / digest
     cache.mkdir(exist_ok=True)
-    cmd = ["-scheme", "GuestDriverProof", "-destination", "platform=macOS,arch=arm64", "-derivedDataPath", str(cache / "Derived")]
+    cmd = ["-scheme", "WorkerDriverProof", "-destination", "platform=macOS,arch=arm64", "-derivedDataPath", str(cache / "Derived")]
     if not (cache / "ready").exists():
         for name, content in files.items():
             path = cache / name
@@ -116,6 +118,7 @@ def start(expected, lock_fd):
     session.mkdir()
     (session / "config").write_text(json.dumps(dict(target, idle=opts.idle, args=args[split+1:])))
     (session / "cache").write_text(str(cache))
+    (session / "driver").write_text(DRIVER)
     with (session / "log").open("w") as log:
         proc = subprocess.Popen(
             [sys.executable, "-c", payload["supervisor"], str(session), str(lock_fd),
@@ -156,6 +159,8 @@ def run(lock_fd):
     session = active.resolve()
     if session.name != expected:
         raise ValueError("Expected session " + expected + " but active session is " + session.name)
+    if action not in ("status", "abort", "_release") and not (session / "driver").exists():
+        raise ValueError("Session " + session.name + " was started by e2e 0.7; abort it, then start a new session.")
     if action == "abort":
         abort(session)
     alive, output = runner_state(session)

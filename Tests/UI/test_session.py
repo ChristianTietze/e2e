@@ -125,6 +125,7 @@ esac''',
         session.mkdir(parents=True, mode=0o700)
         self.guest.chmod(0o700)
         (self.guest / "active").symlink_to(session)
+        (session / "driver").write_text("2")
         (session / "ended").touch()
 
         failed = self.ui("--session", CURRENT, "stop", env=dict(os.environ, FAKE_FETCH_EXIT="255"))
@@ -138,6 +139,27 @@ esac''',
         self.assertEqual(json.loads(retried.stdout), {"session": CURRENT, "evidence": str(archive)})
         with tarfile.open(archive) as published:
             self.assertIn("./ended", published.getnames())
+        self.assertFalse((self.guest / "active").exists())
+
+    def test_a_session_started_by_0_7_takes_only_status_and_abort(self):
+        session = self.guest / CURRENT
+        session.mkdir(parents=True, mode=0o700)
+        self.guest.chmod(0o700)
+        (self.guest / "active").symlink_to(session)
+        (session / "ended").touch()
+
+        for action in [("observe",), ("click", "--id", "target"), ("type", "text"), ("stop",)]:
+            with self.subTest(action=action):
+                refused = self.ui("--session", CURRENT, *action)
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertEqual(refused.stderr.strip(),
+                                 f"Session {CURRENT} was started by e2e 0.7; abort it, then start a new session.")
+
+        status = self.ui("--session", CURRENT, "status")
+        self.assertEqual(status.returncode, 0, status.stderr)
+        aborted = self.ui("--session", CURRENT, "abort")
+        self.assertEqual(aborted.returncode, 0, aborted.stderr)
+        self.assertEqual(json.loads(aborted.stdout)["evidence"], str(self.root / "output/ui" / CURRENT / "session.tar.gz"))
         self.assertFalse((self.guest / "active").exists())
 
 

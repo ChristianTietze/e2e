@@ -233,7 +233,7 @@ Every changed string, old -> new:
 
 - `git grep -in 'guest\|virtualbuddy'` over the whole repo (Sources, Tests, scripts, skills, .agents, README, CONTRIBUTING, CHANGELOG Unreleased) finds only the retired-names table (01) and CHANGELOG history.
 
-## [ ] 06 Rename the worker-side ui driver files and the guest-ui skill
+## [x] 06 Rename the worker-side ui driver files and the guest-ui skill
 
 #### Problem
 

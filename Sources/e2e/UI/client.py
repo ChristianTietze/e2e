@@ -27,7 +27,7 @@ if args[0] == "start":
     payload["session"] = session
     print("Starting worker session " + session, file=sys.stderr, flush=True)
     files = {}
-    for directory in ("GuestDriverProof.xcodeproj", "ProofApp", "ProofTests"):
+    for directory in ("WorkerDriverProof.xcodeproj", "ProofApp", "ProofTests"):
         for path in sorted((root / directory).rglob("*")):
             if path.is_file():
                 files[str(path.relative_to(root))] = path.read_text()
@@ -47,7 +47,7 @@ def ssh(remote, hint=None, **kwargs):
     return proc
 
 
-command = "python3 -c " + shlex.quote((root / "guest.py").read_text())
+command = "python3 -c " + shlex.quote((root / "worker.py").read_text())
 reply = json.loads(ssh(command, input=json.dumps(payload), stdout=subprocess.PIPE, text=True).stdout)
 if "png" in reply:
     output = Path(sys.argv[1]) / "ui" / reply["session"]

@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		2333D0DEB1C3EC9B543CCB4A /* GuestDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = D630EAE5C38F6F841FB7CFFC /* GuestDriver.swift */; };
+		2333D0DEB1C3EC9B543CCB4A /* WorkerDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = D630EAE5C38F6F841FB7CFFC /* WorkerDriver.swift */; };
 		A672768001A81CCF092AFB4A /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A392FE529A2DFA1D67EAD9 /* main.swift */; };
 /* End PBXBuildFile section */
 
@@ -24,7 +24,7 @@
 /* Begin PBXFileReference section */
 		0911EDB16B4A534981FBA00B /* ProofTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ProofTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B1D1BDB8881512D69BA79B7E /* ProofApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ProofApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		D630EAE5C38F6F841FB7CFFC /* GuestDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuestDriver.swift; sourceTree = "<group>"; };
+		D630EAE5C38F6F841FB7CFFC /* WorkerDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkerDriver.swift; sourceTree = "<group>"; };
 		E9A392FE529A2DFA1D67EAD9 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -50,7 +50,7 @@
 		AD6C5F50B09E117FFAC43B8C /* ProofTests */ = {
 			isa = PBXGroup;
 			children = (
-				D630EAE5C38F6F841FB7CFFC /* GuestDriver.swift */,
+				D630EAE5C38F6F841FB7CFFC /* WorkerDriver.swift */,
 			);
 			path = ProofTests;
 			sourceTree = "<group>";
@@ -115,7 +115,7 @@
 					};
 				};
 			};
-			buildConfigurationList = B61D3A84EA90DBB88A423A25 /* Build configuration list for PBXProject "GuestDriverProof" */;
+			buildConfigurationList = B61D3A84EA90DBB88A423A25 /* Build configuration list for PBXProject "WorkerDriverProof" */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -140,7 +140,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				2333D0DEB1C3EC9B543CCB4A /* GuestDriver.swift in Sources */,
+				2333D0DEB1C3EC9B543CCB4A /* WorkerDriver.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -367,7 +367,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
-		B61D3A84EA90DBB88A423A25 /* Build configuration list for PBXProject "GuestDriverProof" */ = {
+		B61D3A84EA90DBB88A423A25 /* Build configuration list for PBXProject "WorkerDriverProof" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				7F0E127112905611A6E390E7 /* Debug */,

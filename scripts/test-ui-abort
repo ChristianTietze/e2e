@@ -27,7 +27,7 @@ def gone(pid):
 with tempfile.TemporaryDirectory() as temporary:
     fixture = Path(temporary)
     sessions = fixture / "sessions"
-    source = (driver / "guest.py").read_text().replace(
+    source = (driver / "worker.py").read_text().replace(
         'Path("/tmp/e2e-ui-%d" % os.getuid())', f"Path({str(sessions)!r})",
     )
     env = dict(os.environ, PATH=f"{fixture}:{os.environ['PATH']}", UI_FIXTURE=temporary)
