@@ -83,4 +83,13 @@ struct RetiredNameEndToEndTests {
         #expect(result.stderr.hasPrefix("error: --timeout-ssh was renamed to --connect-timeout in 0.8\n"))
         #expect(result.phases == [])
     }
+
+    @Test(arguments: [["click", "--label", "Save"], ["read", "--label", "Save"]])
+    func `ui refuses the retired label selector, naming text`(action: [String]) async throws {
+        let result = try await e2e.run(["ui", "--session", String(repeating: "a", count: 32)] + action)
+
+        #expect(result.exitCode == 2)
+        #expect(result.stderr.hasPrefix("error: --label was renamed to --text in 0.8\n"))
+        #expect(result.phases == [])
+    }
 }

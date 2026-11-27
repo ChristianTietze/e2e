@@ -13,6 +13,7 @@ struct RetiredName: Equatable {
 
     static let flags = [
         RetiredName(name: "--timeout-ssh", replacement: "--connect-timeout", release: "0.8"),
+        RetiredName(name: "--label", replacement: "--text", release: "0.8"),
     ]
 
     static func key(_ name: String) -> RetiredName? {

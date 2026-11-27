@@ -67,7 +67,7 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(json.loads(discovery.stdout), {"session": CURRENT})
 
         actions = [
-            ("observe",), ("click", "--id", "target"), ("read", "--label", "Target"),
+            ("observe",), ("click", "--id", "target"), ("read", "--text", "Target"),
             ("type", "text"), ("key", "a"), ("relaunch",), ("stop",), ("abort",),
         ]
         for action in actions:

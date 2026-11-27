@@ -7,8 +7,8 @@ private enum UIAction: String, CaseIterable {
         switch self {
         case .start: return "start (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]"
         case .observe: return "observe [--tree-only]"
-        case .click: return "click (--id ID | --label LABEL | --point X Y)"
-        case .read: return "read (--id ID | --label LABEL)"
+        case .click: return "click (--id IDENTIFIER | --text TEXT | --point X Y)"
+        case .read: return "read (--id IDENTIFIER | --text TEXT)"
         case .type: return "type TEXT"
         case .key: return "key CHORD  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)"
         default: return rawValue
@@ -94,10 +94,13 @@ extension CLI {
                 options: .regularExpression
             ) != nil
         case .click, .read:
+            if let selector = operands.first {
+                try RetiredName.refuseFlag(selector)
+            }
             if action == .click, operands.first == "--point" {
                 valid = operands.count == 3 && operands.dropFirst().allSatisfy { Double($0)?.isFinite == true }
             } else {
-                valid = operands.count == 2 && ["--id", "--label"].contains(operands[0])
+                valid = operands.count == 2 && ["--id", "--text"].contains(operands[0])
             }
         case .start:
             // argparse on the worker owns the launch options and fixture separator.

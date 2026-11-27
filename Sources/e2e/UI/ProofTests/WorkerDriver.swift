@@ -64,19 +64,18 @@ final class WorkerDriver: XCTestCase {
                         reply = ["error": "Point coordinates must be finite numbers"]
                     }
                 } else {
-                    let attribute = args[1] == "--id" ? "identifier" : "label"
-                    let predicate = NSPredicate(format: "%K == %@", attribute, args[2])
+                    let predicate = Self.selectorPredicate(flag: args[1], value: args[2])
                     let matches = app.descendants(matching: .any).matching(predicate).allElementsBoundByIndex
                     if matches.count != 1 {
                         let selector = "\(args[1]) \(String(reflecting: args[2]))"
-                        var hint = "Run observe --tree-only to find a unique identifier or label."
-                        if matches.isEmpty && attribute == "label" {
-                            hint += " --label compares the accessibility label, which observe prints as label:. A title: in the tree is not a label."
+                        var hint = "Run observe --tree-only to find a unique identifier, title or label."
+                        if matches.isEmpty && args[1] == "--text" {
+                            hint += " --text matches an element whose title: or label: in the tree equals the text, ignoring surrounding whitespace; value and placeholder are not compared."
                         }
                         let samples = Self.matchSummaries(app: app, predicate: predicate, total: matches.count)
                         reply = ["error": (["Found \(matches.count) matches for \(selector). \(hint)"] + samples).joined(separator: "\n")]
                     } else if args[0] == "read" {
-                        reply["ok"] = matches[0].value.map { String(describing: $0) } ?? matches[0].label
+                        reply["ok"] = Self.readableText(matches[0])
                     } else { matches[0].click() }
                 }
             }
@@ -84,6 +83,21 @@ final class WorkerDriver: XCTestCase {
             if args[0] == "stop" { return }
             request += 1
         }
+    }
+
+    /// `--id` matches the identifier exactly; `--text` matches the title or the label, ignoring whitespace around it.
+    static func selectorPredicate(flag: String, value: String) -> NSPredicate {
+        guard flag == "--text" else {
+            return NSPredicate(format: "identifier == %@", value)
+        }
+        let pattern = "\\s*" + NSRegularExpression.escapedPattern(for: value.trimmingCharacters(in: .whitespacesAndNewlines)) + "\\s*"
+        return NSPredicate(format: "label MATCHES %@ OR title MATCHES %@", pattern, pattern)
+    }
+
+    /// The first non-empty of the element's value, title and label.
+    @MainActor private static func readableText(_ element: XCUIElement) -> String {
+        let value = element.value.map { String(describing: $0) } ?? ""
+        return [value, element.title, element.label].first { !$0.isEmpty } ?? ""
     }
 
     /// One line per match, at most five, each with its window title when the match lies in a window.
@@ -106,8 +120,6 @@ final class WorkerDriver: XCTestCase {
     }
 
     @MainActor private static func elementLine(_ element: XCUIElement) -> String {
-        let first = element.debugDescription.split(separator: "\n").first.map(String.init) ?? ""
-        let line = first.hasPrefix("Attributes: ") ? String(first.dropFirst("Attributes: ".count)) : first
-        return line.count > 300 ? line.prefix(300) + "..." : line
+        "identifier: \(String(reflecting: element.identifier)), title: \(String(reflecting: element.title)), label: \(String(reflecting: element.label))"
     }
 }

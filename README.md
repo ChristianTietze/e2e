@@ -209,8 +209,8 @@ e2e ui check
 e2e ui start (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]
 e2e ui [--session ID] status
 e2e ui --session ID observe [--tree-only]
-e2e ui --session ID click (--id ID | --label LABEL | --point X Y)
-e2e ui --session ID read (--id ID | --label LABEL)
+e2e ui --session ID click (--id IDENTIFIER | --text TEXT | --point X Y)
+e2e ui --session ID read (--id IDENTIFIER | --text TEXT)
 e2e ui --session ID type TEXT
 e2e ui --session ID key CHORD  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)
 e2e ui --session ID relaunch
@@ -220,7 +220,7 @@ e2e ui --session ID abort
 
 Drives a native app on the worker's desktop through a resumable XCTest session. Every action except `check`, `start` and bare `status` needs the session ID that `start` returns. Put `-e`/`--env-file` and `-t`/`--connect-timeout` before the action. Replies are JSON on stdout. `request` numbers every request the driver received; its receipt is the driver's answer, and an error receipt means no input reached the app. Scoped `status` and `abort` return the last `request`, its `receipt` and an `outcome`: `answered` when that request has a receipt, `unknown` when it has none, absent before the first request.
 
-From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com.apple.TextEdit`. Save the session ID returned by start. With that ID in `SID`, run `e2e ui --session "$SID" key cmd+n`, `e2e ui --session "$SID" type "e2e smoke text"`, then `e2e ui --session "$SID" observe` to retrieve the tree and screenshot. Run `e2e ui --session "$SID" stop` to collect the session archive. Use `observe --tree-only` to return the accessibility tree without capturing or transferring a PNG. Run `e2e ui click --help` for selector syntax or `e2e ui --help` for all actions. Set a session timeout with `start --idle SECONDS` (default 1800). Use `e2e ui --env-file PATH ACTION` when the project config lives elsewhere.
+From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com.apple.TextEdit`. Save the session ID returned by start. With that ID in `SID`, run `e2e ui --session "$SID" key cmd+n`, `e2e ui --session "$SID" type "e2e smoke text"`, then `e2e ui --session "$SID" observe` to retrieve the tree and screenshot. Run `e2e ui --session "$SID" stop` to collect the session archive. Use `observe --tree-only` to return the accessibility tree without capturing or transferring a PNG. `click` and `read` select one element: `--id IDENTIFIER` by its accessibility identifier, `--text TEXT` by a title or label equal to the text, ignoring surrounding whitespace (observe prints both as `title:` and `label:`). A selector that matches several elements sends no input and lists each match. `read` returns the first non-empty of the element's value, title and label. Run `e2e ui click --help` for selector syntax or `e2e ui --help` for all actions. Set a session timeout with `start --idle SECONDS` (default 1800). Use `e2e ui --env-file PATH ACTION` when the project config lives elsewhere.
 
 The worker, an Apple Silicon Mac with a signed-in user, needs Xcode with working UI testing and Python 3. The first start builds the bundled XCTest project on the worker. A later start reuses it. For local development invoke `swift run --package-path /path/to/e2e e2e ui --help`. Install the optional agent skill by linking `skills/worker-ui` into your agent skills directory.
 

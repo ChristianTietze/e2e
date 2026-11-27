@@ -205,7 +205,7 @@ def run(lock_fd):
     elif action == "key":
         valid = len(args) == 1 and re.fullmatch(r"(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])", args[0])
     elif action in ("read", "click"):
-        valid = len(args) == 2 and args[0] in ("--id", "--label")
+        valid = len(args) == 2 and args[0] in ("--id", "--text")
         if action == "click" and len(args) == 3 and args[0] == "--point":
             coordinates = [float(value) for value in args[1:]]
             valid = all(map(math.isfinite, coordinates))

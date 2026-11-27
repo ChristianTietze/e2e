@@ -51,7 +51,7 @@ Work through the tasks below, one small commit each, and tick them off here. Rem
 
 02 to 08 can land in any order after 01; 06, 07 and 08 share the "0.7 session detected" check and should land in one release.
 
-## [ ] 01 Refuse retired config keys and flags, naming their replacement
+## [x] 01 Refuse retired config keys and flags, naming their replacement
 
 #### Problem
 
@@ -300,7 +300,7 @@ Closes #7.
 - `Tests/UI/test_session.py:88-89`, `scripts/test-ui-abort:104` and `scripts/ui-smoke` assert the new fields.
 - Test: zero requests gives no `outcome`.
 
-## [ ] 08 Replace --label with --text matching title or label
+## [x] 08 Replace --label with --text matching title or label
 
 Closes #5.
 
