@@ -1,4 +1,4 @@
-/// A key a project sets in its dotenv file or environment, in the order `e2e config` lists them; the raw value is the key's name.
+/// A key a project sets in its env file or environment, in the order `e2e config` lists them; the raw value is the key's name.
 enum ConfigKey: String, CaseIterable {
     case sshHost = "E2E_SSH_HOST"
     case sshUser = "E2E_SSH_USER"

@@ -83,7 +83,7 @@ Exits `0` when all checks pass, `1` if any check fails.
 e2e config [-e|--env-file <path>] [<key>]
 ```
 
-Prints the resolved configuration after merging dotenv, environment variables, and defaults, with the source of each value.
+Prints the resolved configuration after merging the env file, environment variables and defaults, with the source of each value.
 
 - With no arguments, prints all `KEY=value` pairs (one per line).
 - With a key name, prints the value for that key.
@@ -105,7 +105,7 @@ e2e config --env-file .e2e.local        # use alternate env file
 e2e config set [-e|--env-file <path>] [KEY VALUE]
 ```
 
-Updates a configuration key in the dotenv file.
+Updates a config key in the env file.
 
 - With `KEY VALUE`, writes the specified value non-interactively.
 - With no arguments, walks through every configuration key in order, showing the current value as the default. Press Enter to keep it, or type a new value. Only keys whose values change are written back to the file.
@@ -134,12 +134,12 @@ The main command. Syncs your project to the worker, runs a command there, and pu
 | `--no-clear-out`                           | clears     | skip clearing `E2E_WORKER_OUT` before execution |
 | `-v`, `-p`, `--verbose`, `--print-command` | off        | print each ssh/rsync command before running it  |
 | `-n`, `--dry-run`                          | off        | print the commands of every phase, run nothing  |
-| `-e`, `--env-file <path>`                  | `.e2e.env` | path to dotenv config file                      |
+| `-e`, `--env-file <path>`                  | `.e2e.env` | env file (dotenv syntax)                        |
 | `-t`, `--connect-timeout <seconds>`        | `5`        | seconds ssh may take to connect                 |
 
 **Pipeline phases:**
 
-1. **Preflight** — SSH connectivity check (`ssh … 'echo ok'`).
+1. **Preflight** — verifies ssh reaches the worker (`ssh … 'echo ok'`).
 2. **Sync** — `rsync` the project from `E2E_HOST_ROOT` to `E2E_WORKER_ROOT`.
 3. **Clear** — `rm -rf` + `mkdir -p` on `E2E_WORKER_OUT` (unless `--no-clear-out`).
 4. **Execute** — runs your command via `ssh … "cd '<worker_root>' && '<arg>' '<arg>' …"`.
@@ -232,11 +232,11 @@ From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com
 
 The worker, an Apple Silicon Mac with a signed-in user, needs Xcode with working UI testing and Python 3. The first start builds the bundled XCTest project on the worker. A later start reuses it. For local development invoke `swift run --package-path /path/to/e2e e2e ui --help`. Install the optional agent skill by linking `skills/worker-ui` into your agent skills directory.
 
-`start --app PATH -- ARG...` targets the app bundle at the given path on the worker, including when multiple builds share a bundle identifier. One active session per worker login is supported. Update every host that uses the worker login. Older clients send their own worker script and can issue commands without a session ID. External UI jobs can race the preflight check. Bare `e2e ui status` reports the active session ID or null. If start disconnects before returning, compare that ID with the one start printed to stderr before connecting. For your session, run `e2e ui --session "$SID" status` after an interruption and verify any uncertain input before retrying. Screenshots and the session archive go to the session folder in the history, `E2E_HISTORY_DIR/sessions/<session-id>/`; replies name the paths (`screenshot` from `observe`, `evidence` from `stop` and `abort`).
+`start --app PATH -- ARG...` targets the app bundle at the given path on the worker, including when multiple builds share a bundle identifier. One active session per worker login is supported. Update every host that uses the worker login. Older clients send their own worker script and can issue commands without a session ID. Another test runner started outside e2e can still race the one `start` verifies is absent. Bare `e2e ui status` reports the active session ID or null. If start disconnects before returning, compare that ID with the one start printed to stderr before connecting. For your session, run `e2e ui --session "$SID" status` after an interruption and verify any uncertain input before retrying. Screenshots and the session archive go to the session folder in the history, `E2E_HISTORY_DIR/sessions/<session-id>/`; replies name the paths (`screenshot` from `observe`, `evidence` from `stop` and `abort`).
 
 For a repeatable TextEdit smoke run, execute `scripts/ui-smoke` from a configured project (optionally pass `--env-file PATH`). It opens a disposable document, verifies a unique typed marker in the accessibility tree and retrieves a PNG and session archive.
 
-If an action remains unresolved and `stop` cannot finish, use `e2e ui --session ID abort` with the ID returned by your `start`. Abort asks the session's test runner to stop, then ends its process group if needed. It collects the session archive, including logs, numbered requests (`request-N`) and the receipts (`receipt-N`) available when the test runner exits. An `unknown` outcome means the last request has no receipt. Verify its effect in the app before repeating it. If a runner survives outside the session's process group, or a session started with an earlier driver is still running, identify and end that session's test runner on the worker and retry abort to collect evidence.
+If an action remains unresolved and `stop` cannot finish, use `e2e ui --session ID abort` with the ID returned by your `start`. Abort asks the session's test runner to stop, then ends its process group if needed. It collects the session archive, including logs, numbered requests (`request-N`) and the receipts (`receipt-N`) available when the test runner exits. An `unknown` outcome means the last request has no receipt. Verify its effect in the app before repeating it. If a test runner survives outside the session's process group, or a session started with an earlier driver is still running, identify and end that session's test runner on the worker and retry abort to collect evidence.
 
 ## Exit codes
 
@@ -256,9 +256,12 @@ If an action remains unresolved and `stop` cannot finish, use `e2e ui --session 
 
 **Load order (highest priority first):**
 
-1. CLI flags
+1. Flags (`-t`/`--connect-timeout`, `--no-clear-out`, `-v`)
 2. Process environment
-3. `.e2e.env` (or `--env-file` path)
+3. The env file: `.e2e.env`, or the path given with `-e`/`--env-file`
+4. The key's default
+
+The env file uses dotenv syntax: `KEY=value` lines, optional `export`, single or double quotes, `#` comments. `${VAR}` is not expanded, and its keys configure e2e only: they never reach the project command's environment.
 
 **Required keys:**
 
@@ -273,18 +276,18 @@ If an action remains unresolved and `stop` cannot finish, use `e2e ui --session 
 
 **Optional keys:**
 
-| Key                      | Default                                                | Description                                                |
-|--------------------------|--------------------------------------------------------|------------------------------------------------------------|
-| `E2E_SSH_PORT`           | `22`                                                   | SSH port                                                   |
-| `E2E_SSH_OPTS`           | `-o BatchMode=yes -o StrictHostKeyChecking=accept-new` | extra SSH flags                                            |
-| `E2E_RSYNC_OPTS`         | `-az --delete --mkpath`                                | rsync flags                                                |
-| `E2E_RSYNC_EXCLUDES`     | —                                                      | comma-separated exclude patterns                           |
-| `E2E_RSYNC_EXCLUDE_FILE` | `e2e/excludes.rsync` if present                        | path for `--exclude-from`                                  |
-| `E2E_CLEAR_WORKER_OUT`   | `1`                                                    | clear worker out before exec (`0`/`1`)                     |
-| `E2E_CONNECT_TIMEOUT`    | `5`                                                    | seconds ssh may take to connect                            |
-| `E2E_PRINT_COMMAND`      | `0`                                                    | print SSH commands being executed (`0`/`1`)                |
-| `E2E_HISTORY_DIR`        | `e2e-history` in the host root                         | history: run folders and session folders, kept across runs |
-| `E2E_TRACE_FILE`         | —                                                      | path to JSONL trace file                                   |
+| Key                      | Default                                                | Description                                                                         |
+|--------------------------|--------------------------------------------------------|-------------------------------------------------------------------------------------|
+| `E2E_SSH_PORT`           | `22`                                                   | SSH port                                                                            |
+| `E2E_SSH_OPTS`           | `-o BatchMode=yes -o StrictHostKeyChecking=accept-new` | ssh options; setting it replaces the default                                        |
+| `E2E_RSYNC_OPTS`         | `-az --delete --mkpath`                                | rsync options; setting it replaces the default, including `--delete` and `--mkpath` |
+| `E2E_RSYNC_EXCLUDES`     | —                                                      | comma-separated exclude patterns                                                    |
+| `E2E_RSYNC_EXCLUDE_FILE` | `e2e/excludes.rsync` if present                        | path for `--exclude-from`                                                           |
+| `E2E_CLEAR_WORKER_OUT`   | `1`                                                    | clear worker out before exec (`0`/`1`)                                              |
+| `E2E_CONNECT_TIMEOUT`    | `5`                                                    | seconds ssh may take to connect                                                     |
+| `E2E_PRINT_COMMAND`      | `0`                                                    | print SSH commands being executed (`0`/`1`)                                         |
+| `E2E_HISTORY_DIR`        | `e2e-history` in the host root                         | history: run folders and session folders, kept across runs                          |
+| `E2E_TRACE_FILE`         | —                                                      | path to JSONL trace file                                                            |
 
 `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS` are split into words the way a shell splits them, without expanding anything, so quote a value that contains spaces: `E2E_SSH_OPTS="-o 'ProxyCommand=ssh -W %h:%p jump'"`. Each word reaches ssh unchanged, in the rsync phases too.
 

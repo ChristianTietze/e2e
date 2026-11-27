@@ -77,12 +77,12 @@ struct CLI {
           init                             scaffold .e2e.env and e2e/excludes.rsync
           doctor [options]                 verify the host, the worker and the connection
           config [<key>]                   print resolved configuration
-          config set [KEY VALUE]           update dotenv file
+          config set [KEY VALUE]           update the env file
           exec [options] -- <cmd...>       sync, execute, pull
           provision --script <path>        run a setup script on the worker
 
         options (common):
-          -e, --env-file <path>            dotenv file (default: .e2e.env)
+          -e, --env-file <path>            env file, dotenv syntax (default: .e2e.env)
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
 
         Run `e2e <command> --help` for command-specific usage.
@@ -97,7 +97,7 @@ struct CLI {
           -v, --verbose, --print-command   print each shell command before running
           -n, --dry-run                    print commands without executing
           --no-clear-out                   skip clearing worker out
-          -e, --env-file <path>            dotenv file (default: .e2e.env)
+          -e, --env-file <path>            env file, dotenv syntax (default: .e2e.env)
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
         """
 
@@ -107,7 +107,7 @@ struct CLI {
         Verify host tools, the connection to the worker, and tools on the worker.
 
         options:
-          -e, --env-file <path>            dotenv file (default: .e2e.env)
+          -e, --env-file <path>            env file, dotenv syntax (default: .e2e.env)
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
         """
 
@@ -116,10 +116,10 @@ struct CLI {
                e2e config set [options] [KEY VALUE]
 
         Print resolved configuration (all keys or a single key).
-        With 'set', update the dotenv file interactively or by key/value.
+        With 'set', update the env file interactively or by key/value.
 
         options:
-          -e, --env-file <path>  dotenv file (default: .e2e.env)
+          -e, --env-file <path>  env file, dotenv syntax (default: .e2e.env)
         """
 
     static let initUsage = """
@@ -136,7 +136,7 @@ struct CLI {
 
         options:
           -s, --script <path>              path to provision script (required)
-          -e, --env-file <path>            dotenv file (default: .e2e.env)
+          -e, --env-file <path>            env file, dotenv syntax (default: .e2e.env)
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
         """
 

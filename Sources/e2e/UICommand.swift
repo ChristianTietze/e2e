@@ -61,6 +61,8 @@ extension CLI {
                 driver's answer; an error receipt means no input reached the app. Scoped status returns the
                 last request, its receipt and outcome: answered, or unknown when it has no receipt.
                 Inspect it after a disconnect before repeating input.
+                Stop is a request that ends the session and brings its archive back. Abort ends the
+                test runner without a request, for when stop cannot finish.
                 """)
         }
         let name = args.removeFirst()

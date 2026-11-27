@@ -77,6 +77,7 @@ Keep commits small and atomic.
 |--------------------------------------------|---------------------------------------------------------------------------------------|---------------------------------------------------------|
 | `swift test --package-path .`              | unit tests (`Tests/E2ETests`) and compiled-binary tests (`Tests/E2EIntegrationTests`) | nothing                                                 |
 | `python3 -m unittest discover -s Tests/UI` | UI client and worker session logic, archives                                          | nothing                                                 |
+| `scripts/check-wording`                    | words GLOSSARY.md says to avoid, in README, CONTRIBUTING, skills and help texts       | a debug build                                           |
 | `scripts/test-ui-abort`                    | worker abort against real subprocesses                                                | nothing (no SSH or Xcode)                               |
 | `scripts/ui-smoke [--env-file PATH]`       | TextEdit round trip: type, observe, stop, archive                                     | a configured project and a worker with a signed-in user |
 
@@ -108,7 +109,7 @@ One JSON object per line. Absent values are omitted, not written as `null`, and 
 - `exitCode`: int
 - `durationMs`: int, on `phase_end` and `process_exit`
 - `timestamp`: ISO-8601 string in UTC with milliseconds (`TraceEvent.timestampFormat`)
-- `note`: `failed` (non-zero exit), `error` (runner threw), `ignored_due_to_project_command_failure` (pull failed after the project command failed), or the error text on `command_error`
+- `note`: `failed` (non-zero exit), `error` (the command could not be started), `ignored_due_to_project_command_failure` (pull failed after the project command failed), or the error text on `command_error`
 
 Ordering:
 

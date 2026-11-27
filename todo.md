@@ -438,7 +438,7 @@ No user migration. Lands after 02 to 08.
 
 - `git grep -i guest` in `Sources/` and `Tests/` is empty apart from the retired-names table and CHANGELOG.
 
-## [ ] 13 Align README and help wording with the glossary
+## [x] 13 Align README and help wording with the glossary
 
 No user migration. Lands last.
 
