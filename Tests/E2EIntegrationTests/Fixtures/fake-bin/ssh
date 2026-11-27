@@ -10,6 +10,7 @@ How it is used:
 
 Phase inference:
 - preflight: last argv item is exactly "echo ok"
+- lock: last argv item runs /usr/bin/lockf; the script runs locally for real, under `FAKE_LOCK_BASE` instead of /tmp
 - clear: last argv item starts with "rm -rf " and contains " && mkdir -p "
 - execute: last argv item starts with "cd " and contains " && "
 - doctor: last argv item is one of "rsync --version", "xcodebuild -version", "mise --version"
@@ -18,18 +19,23 @@ Phase inference:
 
 Failure controls:
 - If `FAKE_FAIL_PHASE` matches the inferred phase, exit with `FAKE_FAIL_CODE` (default 1).
+- `FAKE_EXEC_SLEEP` seconds delay the execute phase.
 - Otherwise exit 0.
 """
 
 import json
 import os
+import subprocess
 import sys
+import time
 
 
 def infer_phase(argv: list[str]) -> str:
     last_arg = argv[-1] if argv else ""
     if last_arg == "echo ok":
         return "preflight"
+    if "/usr/bin/lockf" in last_arg:
+        return "lock"
     if last_arg.startswith("rm -rf ") and " && mkdir -p " in last_arg:
         return "clear"
     if last_arg.startswith("cd ") and " && " in last_arg:
@@ -58,6 +64,12 @@ def main() -> int:
 
     if os.environ.get("FAKE_FAIL_PHASE", "") == phase:
         return int(os.environ.get("FAKE_FAIL_CODE", "1"))
+
+    if phase == "lock":
+        base = os.environ.get("FAKE_LOCK_BASE", "/tmp")
+        return subprocess.run(["sh", "-c", remote_command.replace("/tmp/e2e-lock-", base + "/e2e-lock-")]).returncode
+    if phase == "execute":
+        time.sleep(float(os.environ.get("FAKE_EXEC_SLEEP", "0")))
 
     if phase == "ui":
         sys.stdout.write(os.environ.get("FAKE_UI_REPLY", "{}") + "\n")

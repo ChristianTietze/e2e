@@ -147,6 +147,8 @@ Each argument after `--` is quoted on its own, so shell syntax such as `&&`, pip
 
 Pull always runs even if the project command fails, so you still get test artifacts. If the project command succeeded but pull fails, the pull exit code is returned. If the project command failed, its exit code is returned regardless of pull outcome.
 
+A worker root takes one run at a time. After preflight, `exec` and `provision` take a lock on the worker for the worker root, held by one extra ssh connection until the run ends, so runs from any host take turns. A second run fails before sync with `error: worker busy: another run holds <worker root> (since <start> from host <host>); retry when it ends` and exits `75`. The lock ends with its connection, also when the host process dies. A project command already running then keeps running on the worker, and may still write worker out while the next run starts; the next run neither waits for it nor ends it.
+
 Host out is staging: each pull makes it a copy of worker out, deleting what worker out no longer has. After the pull, every run that got that far, failed or not, copies host out into its own run folder in the history, `E2E_HISTORY_DIR/runs/<UTC start>-<id>/`, and prints its path. Nothing else writes to host out, and nothing overwrites the history; pruning it is up to you. When the run folder cannot be saved, the run exits `1` if the project command and pull succeeded, and keeps their exit code otherwise. When the history lies inside the host root, sync leaves it out, so it never reaches the worker.
 
 Status lines go to stderr:
@@ -173,6 +175,7 @@ The execute line reads `completed` whatever the command's exit code. A failed pr
 ```
 [e2e] dry run: nothing executed. These commands would run, in order:
 [preflight] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local 'echo ok'
+[lock] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local 'umask 077; d=/tmp/e2e-lock-$(id -u); mkdir -p "$d" || exit 1; f="$d/2ab71d1e1f381b99"; /usr/bin/lockf -s -t 0 "$f.lock" sh -c '\''printf "%s\n" "$1" > "$0.holder"; echo locked; exec cat'\'' "$f" '\''since 2026-11-27T16:25:00.123Z from host mymac'\''; s=$?; if [ $s -eq 75 ]; then cat "$f.holder" 2>/dev/null; fi; exit $s'
 [sync] rsync -az --delete --mkpath --exclude /e2e-history/ -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' /Users/me/project/ runner@vm.local:/Users/runner/work/project/
 [clear] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local "rm -rf '/Users/runner/work/project/e2e-out' && mkdir -p '/Users/runner/work/project/e2e-out'"
 [execute] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local "cd '/Users/runner/work/project' && 'make' 'smoke'"
@@ -240,6 +243,7 @@ If an action remains unresolved and `stop` cannot finish, use `e2e ui --session 
 | `0`      | success                                                     |
 | `1`      | config error (missing key, invalid value) or internal error |
 | `2`      | usage / argument error, or `E2E_HOST_ROOT` does not exist   |
+| `75`     | `exec` and `provision`: another run holds the worker root   |
 | any else | from `exec` and `provision`: see below                      |
 
 `exec` and `provision` forward the project command's exit code. When an earlier phase fails, they exit with that phase command's own code, for example `255` when ssh cannot connect during preflight. A failed pull decides the exit code only when the project command exited `0`.

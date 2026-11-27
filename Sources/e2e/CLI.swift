@@ -170,6 +170,7 @@ struct CLI {
                     invocation.guestCommand,
                     config: config,
                     clearGuestOut: config.clearGuestOut,
+                    lock: lock(config: config),
                     history: RunHistory(config: config),
                     traceSink: traceSink
                 )
@@ -189,6 +190,7 @@ struct CLI {
                     guestCommand,
                     config: config,
                     clearGuestOut: false,
+                    lock: lock(config: config),
                     history: RunHistory(config: config),
                     traceSink: traceSink
                 )
@@ -251,6 +253,12 @@ struct CLI {
             DoctorCommand.reportConfigLoadFailure(error)
             return 1
         } catch let error as ExecCommand.PhaseFailure {
+            fputs("error: \(error)\n", stderr)
+            return error.exitCode
+        } catch let error as WorkerLock.Busy {
+            fputs("error: \(error)\n", stderr)
+            return WorkerLock.busyExitCode
+        } catch let error as WorkerLock.Failure {
             fputs("error: \(error)\n", stderr)
             return error.exitCode
         } catch {
@@ -550,12 +558,24 @@ struct CLI {
     ) {
         writer("[e2e] dry run: nothing executed. These commands would run, in order:")
         writer("[preflight] \(ShellWords(SSHRsync.preflightArgs(config: config)).line)")
+        writer("[lock] \(ShellWords(WorkerLock.args(config: config, holder: WorkerLock.holderLine(startedAt: Date()))).line)")
         writer("[sync] \(ShellWords(SSHRsync.rsyncHostToGuestArgs(config: config)).line)")
         if config.clearGuestOut {
             writer("[clear] \(ShellWords(SSHRsync.clearGuestOutArgs(config: config)).line)")
         }
         writer("[execute] \(ShellWords(SSHRsync.guestExecArgs(config: config, guestCommand: guestCommand)).line)")
         writer("[pull] \(ShellWords(SSHRsync.rsyncGuestToHostArgs(config: config)).line)")
+    }
+
+    /// Takes the worker root's lock for a run started now, printing the command first when asked to.
+    private func lock(config: E2EConfig) -> () throws -> WorkerLock.Holder {
+        let command = WorkerLock.args(config: config, holder: WorkerLock.holderLine(startedAt: Date()))
+        return {
+            if config.printCommand {
+                fputs("[e2e] $ \(ShellWords(command).line)\n", stderr)
+            }
+            return try WorkerLock.acquire(command, workerRoot: config.guestRoot.path)
+        }
     }
 
     private func makeTraceSink(config: E2EConfig) -> any TraceSink {

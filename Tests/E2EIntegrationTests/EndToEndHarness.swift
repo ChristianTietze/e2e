@@ -98,6 +98,7 @@ final class EndToEndHarness {
         environment["E2E_HOST_OUT"] = sandbox.appendingPathComponent("host-out").path
         environment["E2E_TRACE_FILE"] = traceFile.path
         environment["FAKE_CALLS_FILE"] = callsFile.path
+        environment["FAKE_LOCK_BASE"] = sandbox.path
         environment.merge(overrides) { _, override in override }
 
         let runResult = try await Subprocess.run(

@@ -381,7 +381,7 @@ Implements ADR 0002.
 - Integration test: `ui stop` archive survives a following `exec` pull.
 - Each run gets exactly one run folder.
 
-## [ ] 11 Allow one run per worker root at a time
+## [x] 11 Allow one run per worker root at a time
 
 Implements ADR 0002.
 

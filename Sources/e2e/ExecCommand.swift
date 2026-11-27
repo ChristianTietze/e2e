@@ -21,6 +21,7 @@ enum ExecCommand {
         config: E2EConfig,
         clearGuestOut: Bool = true,
         runner: Runner = ProcessRunner.run,
+        lock: (() throws -> WorkerLock.Holder)? = nil,
         history: RunHistory? = nil,
         traceSink: any TraceSink = NoopTraceSink(),
         statusWriter: StatusWriter = defaultStatusWriter
@@ -35,6 +36,9 @@ enum ExecCommand {
                 traceSink: traceSink,
                 statusWriter: statusWriter
             )
+
+            let lockHolder = try lock?()
+            defer { lockHolder?.release() }
 
             try await runRequired(
                 SSHRsync.rsyncHostToGuestArgs(config: config),
@@ -196,6 +200,12 @@ enum ExecCommand {
     private static func processExitCode(for error: Error) -> Int32 {
         if let phaseFailure = error as? PhaseFailure {
             return phaseFailure.exitCode
+        }
+        if error is WorkerLock.Busy {
+            return WorkerLock.busyExitCode
+        }
+        if let lockFailure = error as? WorkerLock.Failure {
+            return lockFailure.exitCode
         }
         return 1
     }

@@ -14,7 +14,7 @@ struct EndToEndTests {
         let result = try await e2e.run(["exec", "--", "echo", "ok"])
 
         #expect(result.exitCode == 0)
-        #expect(result.phases == ["preflight", "sync", "clear", "execute", "pull"])
+        #expect(result.phases == ["preflight", "lock", "sync", "clear", "execute", "pull"])
         #expect(result.stderr.contains("[e2e] total runtime"))
     }
 
@@ -23,7 +23,7 @@ struct EndToEndTests {
         let result = try await e2e.run(["exec", "--no-clear-out", "--", "echo", "ok"])
 
         #expect(result.exitCode == 0)
-        #expect(result.phases == ["preflight", "sync", "execute", "pull"])
+        #expect(result.phases == ["preflight", "lock", "sync", "execute", "pull"])
     }
 
     @Test
@@ -61,7 +61,7 @@ struct EndToEndTests {
         )
 
         #expect(result.exitCode == 23)
-        #expect(result.phases == ["preflight", "sync", "clear", "execute", "pull"])
+        #expect(result.phases == ["preflight", "lock", "sync", "clear", "execute", "pull"])
     }
 
     @Test
@@ -72,7 +72,7 @@ struct EndToEndTests {
         )
 
         #expect(result.exitCode == 31)
-        #expect(result.phases == ["preflight", "sync", "clear", "execute", "pull"])
+        #expect(result.phases == ["preflight", "lock", "sync", "clear", "execute", "pull"])
         #expect(result.stderr.components(separatedBy: "\n").filter { $0.hasPrefix("[e2e] pull ") }.map { $0.components(separatedBy: " after ")[0] } == ["[e2e] pull failed"])
         #expect(result.normalizedTrace.suffix(4) == [
             .init(kind: "command_start", phase: "pull", exitCode: nil, note: nil),
@@ -94,14 +94,14 @@ struct EndToEndTests {
         )
 
         #expect(result.exitCode == 0)
-        #expect(result.phases == ["preflight", "sync", "execute", "pull"])
-        #expect(result.fakeCalls[2].argv.last == "cd '/guest/work' && 'bash' 'e2e/setup-guest.sh'")
+        #expect(result.phases == ["preflight", "lock", "sync", "execute", "pull"])
+        #expect(result.fakeCalls[3].argv.last == "cd '/guest/work' && 'bash' 'e2e/setup-guest.sh'")
     }
 
     @Test(arguments: [
         ("preflight", Int32(255), ["preflight"], "[e2e] preflight failed after", "error: preflight failed (exit 255)\n"),
-        ("sync", Int32(12), ["preflight", "sync"], "[e2e] sync failed after", "error: sync failed (exit 12)\n"),
-        ("clear", Int32(3), ["preflight", "sync", "clear"], "[e2e] clear failed after", "error: clear failed (exit 3)\n"),
+        ("sync", Int32(12), ["preflight", "lock", "sync"], "[e2e] sync failed after", "error: sync failed (exit 12)\n"),
+        ("clear", Int32(3), ["preflight", "lock", "sync", "clear"], "[e2e] clear failed after", "error: clear failed (exit 3)\n"),
     ])
     func `a failed phase before the guest command stops the run with its own exit code`(
         failPhase: String,
@@ -157,6 +157,6 @@ struct EndToEndTests {
         )
 
         #expect(result.exitCode == 0)
-        #expect(result.phases == ["preflight", "sync", "clear", "execute", "pull"])
+        #expect(result.phases == ["preflight", "lock", "sync", "clear", "execute", "pull"])
     }
 }

@@ -78,7 +78,7 @@ enum SSHRsync {
         return ["--exclude", "/" + config.historyDir.path.dropFirst(root.count) + "/"]
     }
 
-    private static func shellQuote(_ value: String) -> String {
+    static func shellQuote(_ value: String) -> String {
         if value.isEmpty {
             return "''"
         }
