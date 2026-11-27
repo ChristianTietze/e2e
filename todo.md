@@ -7,7 +7,7 @@ Work through the tasks below, one small commit each, and tick them off here. Rem
 - No aliases: 0.8 switches to the new names in one step. A retired name is refused, not ignored. Today the config loader silently ignores unknown `E2E_*` keys (`ConfigLoader.swift:64-89` reads only `ConfigKey` cases), so an optional renamed key (`E2E_TIMEOUT_SSH`, `E2E_CLEAR_GUEST_OUT`) would fall back to its default without a word. 0.8 recognises every retired key, in the env file and in the environment, and stops with a config error (exit `1`) that names the replacement.
 - A retired flag is a usage error (exit `2`) that names the replacement.
 - Wire formats (trace JSONL, `ui` reply JSON, stderr lines scripts parse) carry no aliases; they change in one release, marked **Breaking** in CHANGELOG with the old and new text.
-- Every issue that changes something a user or script can observe lists each changed string with its old and new text, and adds a CHANGELOG entry under `## [Unreleased]` with a "How to migrate" line.
+- Every task that changes something a user or script can observe lists each changed string with its old and new text, and adds a CHANGELOG entry under `## [Unreleased]` with a "How to migrate" line.
 - A running `ui` session does not survive the upgrade: stop or abort it with 0.7 first. 0.8's worker script detects a session started by 0.7 and refuses every action except `status` and `abort` with an error that says so.
 
 ## Upgrade order (goes into CHANGELOG "How to migrate" and README)
