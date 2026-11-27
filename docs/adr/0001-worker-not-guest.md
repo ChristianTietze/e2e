@@ -14,4 +14,4 @@ The Mac that `e2e` syncs to, runs commands on and drives was called the guest, w
 
 ## Consequences
 
-`E2E_GUEST_*` keys, the `*_guest_*` trace phases, status lines, doctor checks, the worker-side `ui` driver files and the `guest-ui` skill all change name. Each public name needs a migration path, such as accepting the old key with a deprecation warning, before the old name is removed.
+`E2E_GUEST_*` keys, the `*_guest_*` trace phases, status lines, doctor checks, the worker-side `ui` driver files and the `guest-ui` skill all change name. Old names get no aliases: 0.8 switches to the new names in one step, and a retired config key or flag is an error that names its replacement, so a stale name cannot be ignored silently.
