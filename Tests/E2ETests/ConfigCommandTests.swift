@@ -31,6 +31,7 @@ struct ConfigCommandSuite {
             "E2E_WORKER_ROOT=/guest/project",
             "E2E_WORKER_OUT=/guest/project/out",
             "E2E_HOST_OUT=/host/out",
+            "E2E_HISTORY_DIR=/host/project/e2e-history",
             "E2E_RSYNC_OPTS=-az --delete --mkpath",
             "E2E_RSYNC_EXCLUDES=.git,.build",
             "E2E_RSYNC_EXCLUDE_FILE=/work/e2e/excludes.rsync",

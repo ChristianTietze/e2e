@@ -154,7 +154,7 @@ struct CLISuite {
         #expect(lines == [
             "[e2e] dry run: nothing executed. These commands would run, in order:",
             "[preflight] \(ssh) builder@vm.local 'echo ok'",
-            "[sync] rsync -az --delete --mkpath -e '\(ssh)' /host/project/ builder@vm.local:/guest/project/",
+            "[sync] rsync -az --delete --mkpath --exclude /e2e-history/ -e '\(ssh)' /host/project/ builder@vm.local:/guest/project/",
         ] + (clearGuestOut ? [clear] : []) + [
             "[execute] \(ssh) builder@vm.local \"cd '/guest/project' && 'echo' 'ok'\"",
             "[pull] rsync -az --delete --mkpath -e '\(ssh)' builder@vm.local:/guest/project/out/ /host/out/",

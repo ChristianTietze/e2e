@@ -53,6 +53,8 @@ struct CommandRenderSuite {
             ".build",
             "--exclude",
             "DerivedData",
+            "--exclude",
+            "/e2e-history/",
             "-e",
             "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "/host/project/",
@@ -70,6 +72,8 @@ struct CommandRenderSuite {
             "--checksum",
             "--exclude-from",
             "/work/e2e/excludes.rsync",
+            "--exclude",
+            "/e2e-history/",
             "-e",
             "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "/host/project/",
@@ -122,6 +126,17 @@ struct CommandRenderSuite {
             "builder@vm.local",
             "cd '/Users/builder/project'\\''s' && 'echo' 'it'\\''s' 'done'"
         ])
+    }
+
+    @Test(arguments: [
+        ("/host/project/logs/history", ["--exclude", "/logs/history/"]),
+        ("/host/kept", []),
+        ("/host/project-history", []),
+    ])
+    func `sync leaves out the history only when it lies inside the host root`(history: String, excludes: [String]) throws {
+        let args = SSHRsync.rsyncHostToGuestArgs(config: try Self.config(["E2E_HISTORY_DIR": history]))
+
+        #expect(Array(args.dropFirst(5).dropLast(4)) == excludes)
     }
 
     @Test

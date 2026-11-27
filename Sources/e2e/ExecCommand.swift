@@ -21,6 +21,7 @@ enum ExecCommand {
         config: E2EConfig,
         clearGuestOut: Bool = true,
         runner: Runner = ProcessRunner.run,
+        history: RunHistory? = nil,
         traceSink: any TraceSink = NoopTraceSink(),
         statusWriter: StatusWriter = defaultStatusWriter
     ) async throws -> Int32 {
@@ -124,12 +125,24 @@ enum ExecCommand {
                     statusWriter("[e2e] pull error ignored after \(formatDuration(ms: pullPhaseDurationMs))")
                 }
             }
+            var saveFailure: Error?
+            if let history {
+                do {
+                    statusWriter("[e2e] run folder: \(try history.save(startedAt: runStartedAt).path)")
+                } catch {
+                    statusWriter("[e2e] run folder not saved: \(error.localizedDescription)")
+                    saveFailure = error
+                }
+            }
             if let pullFailure {
                 throw pullFailure
             }
 
             if let guestExecError {
                 throw guestExecError
+            }
+            if let saveFailure, guestExitCode == 0 {
+                throw saveFailure
             }
             let processExitCode = guestExitCode ?? 1
             let totalDurationMs = durationMs(since: runStartedAt)

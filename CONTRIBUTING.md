@@ -8,6 +8,7 @@ These hold across every command. Change them only on purpose.
 
 - `exec` runs its phases in a fixed order: preflight, sync, clear (optional), execute, pull. Config, preflight and sync failures stop the run before the project command.
 - Pull runs after every project command attempt, so failed runs still bring back their artifacts. The project command's exit code wins. A pull failure decides the exit code only when the project command exited `0`.
+- Host out is staging that each pull overwrites; nothing else writes there. What a run or session keeps goes to its folder in the history (`RunHistory`, `client.py`), which nothing overwrites.
 - A failed phase exits with that phase command's own exit code (for example `255` from ssh). Usage errors exit `2`; config and internal errors exit `1`.
 - Spawn processes from argv arrays, never from a host shell string. Two strings are split by another program, so each is quoted by that program's rules: the worker's shell gets `cd <worker root> && <command>` with every part quoted by `SSHRsync.shellQuote`, and rsync gets its `-e` ssh command as `RsyncWords`, quoted by [rsync's own `--rsh` rules](https://download.samba.org/pub/rsync/rsync.1#opt--rsh), not a shell's.
 - Parse config values into their domain types once, in `ConfigLoader`: option strings into `ShellWords`, paths into `HostPath` or `GuestPath`, and the connection into `SSHEndpoint`. Each key's name, value kind and default live in `ConfigKey`.
@@ -24,25 +25,25 @@ These hold across every command. Change them only on purpose.
 
 Source map:
 
-| File                                                                     | Role                                                                                                        |
-|--------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------|
-| `Sources/e2e/main.swift`                                                 | entry point                                                                                                 |
-| `Sources/e2e/CLI.swift`                                                  | parsing, usage texts, dispatch, `init`, `provision`, dry run                                                |
-| `Sources/e2e/Config.swift`                                               | `E2EConfig` value                                                                                           |
-| `Sources/e2e/ConfigKey.swift`                                            | the `E2E_*` keys in `e2e config` order, each with its value kind and default                                |
-| `Sources/e2e/ConfigLoader.swift`                                         | dotenv parsing, env merge, validation                                                                       |
-| `Sources/e2e/ConfigCommand.swift`                                        | `e2e config` (values and their sources)                                                                     |
-| `Sources/e2e/ConfigSetCommand.swift`                                     | `e2e config set` (key/value and interactive)                                                                |
-| `Sources/e2e/DoctorCommand.swift`                                        | `e2e doctor` checklist                                                                                      |
-| `Sources/e2e/ExecCommand.swift`                                          | phase pipeline, exit semantics, status lines; `Phase` with its trace and display names                      |
-| `Sources/e2e/SSHRsync.swift`                                             | deterministic ssh/rsync argv rendering                                                                      |
-| `Sources/e2e/ProcessRunner.swift`                                        | subprocess execution                                                                                        |
-| `Sources/e2e/Trace.swift`                                                | `TraceEvent` and its `Note`, `TraceSink`, JSONL file sink                                                   |
-| `Sources/e2e/UICommand.swift`                                            | `e2e ui` action parsing and validation                                                                      |
-| `Sources/e2e/UI/client.py`                                               | host transport: sends one request over ssh, stores screenshots and session archives under `E2E_HOST_OUT/ui` |
-| `Sources/e2e/UI/worker.py`                                               | one serialized worker operation per request; session state under `/tmp/e2e-ui-<uid>`                        |
-| `Sources/e2e/UI/supervisor.py`                                           | owns and cancels the detached `xcodebuild` process group                                                    |
-| `Sources/e2e/UI/WorkerDriverProof.xcodeproj`, `ProofApp/`, `ProofTests/` | XCTest driver that executes the numbered requests                                                           |
+| File                                                                     | Role                                                                                                                 |
+|--------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
+| `Sources/e2e/main.swift`                                                 | entry point                                                                                                          |
+| `Sources/e2e/CLI.swift`                                                  | parsing, usage texts, dispatch, `init`, `provision`, dry run                                                         |
+| `Sources/e2e/Config.swift`                                               | `E2EConfig` value                                                                                                    |
+| `Sources/e2e/ConfigKey.swift`                                            | the `E2E_*` keys in `e2e config` order, each with its value kind and default                                         |
+| `Sources/e2e/ConfigLoader.swift`                                         | dotenv parsing, env merge, validation                                                                                |
+| `Sources/e2e/ConfigCommand.swift`                                        | `e2e config` (values and their sources)                                                                              |
+| `Sources/e2e/ConfigSetCommand.swift`                                     | `e2e config set` (key/value and interactive)                                                                         |
+| `Sources/e2e/DoctorCommand.swift`                                        | `e2e doctor` checklist                                                                                               |
+| `Sources/e2e/ExecCommand.swift`                                          | phase pipeline, exit semantics, status lines; `Phase` with its trace and display names                               |
+| `Sources/e2e/SSHRsync.swift`                                             | deterministic ssh/rsync argv rendering                                                                               |
+| `Sources/e2e/ProcessRunner.swift`                                        | subprocess execution                                                                                                 |
+| `Sources/e2e/Trace.swift`                                                | `TraceEvent` and its `Note`, `TraceSink`, JSONL file sink                                                            |
+| `Sources/e2e/UICommand.swift`                                            | `e2e ui` action parsing and validation                                                                               |
+| `Sources/e2e/UI/client.py`                                               | host transport: sends one request over ssh, stores screenshots and session archives under `E2E_HISTORY_DIR/sessions` |
+| `Sources/e2e/UI/worker.py`                                               | one serialized worker operation per request; session state under `/tmp/e2e-ui-<uid>`                                 |
+| `Sources/e2e/UI/supervisor.py`                                           | owns and cancels the detached `xcodebuild` process group                                                             |
+| `Sources/e2e/UI/WorkerDriverProof.xcodeproj`, `ProofApp/`, `ProofTests/` | XCTest driver that executes the numbered requests                                                                    |
 
 Domain types:
 

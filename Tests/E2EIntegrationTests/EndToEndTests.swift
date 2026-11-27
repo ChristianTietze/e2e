@@ -47,7 +47,7 @@ struct EndToEndTests {
         #expect(result.phases == [])
         #expect(result.traceEvents.isEmpty)
         #expect(result.stderr.contains("""
-            [sync] rsync -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' \
+            [sync] rsync -az --delete --mkpath --exclude /e2e-history/ -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' \
             \(e2e.hostRoot.path)/ runner@vm.local:/guest/work/
             [execute] ssh
             """))

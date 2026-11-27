@@ -14,7 +14,7 @@ class ArchiveTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
-        self.archive = root / "ui/session/session.tar.gz"
+        self.archive = root / "sessions/session/session.tar.gz"
         self.archive.parent.mkdir(parents=True)
         self.archive.write_bytes(b"first complete archive")
         self.released = root / "released"

@@ -149,7 +149,7 @@ struct CLI {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
                 let resource = Bundle.module.resourceURL!.appendingPathComponent("UI/client.py")
-                process.arguments = [resource.path, config.hostOut.path] + Array(SSHRsync.sshArgs(config: config, remoteCommand: "").dropLast()) + ["--"] + args
+                process.arguments = [resource.path, config.historyDir.path] + Array(SSHRsync.sshArgs(config: config, remoteCommand: "").dropLast()) + ["--"] + args
                 try process.run()
                 process.waitUntilExit()
                 return process.terminationStatus
@@ -170,6 +170,7 @@ struct CLI {
                     invocation.guestCommand,
                     config: config,
                     clearGuestOut: config.clearGuestOut,
+                    history: RunHistory(config: config),
                     traceSink: traceSink
                 )
             case .initCommand:
@@ -188,6 +189,7 @@ struct CLI {
                     guestCommand,
                     config: config,
                     clearGuestOut: false,
+                    history: RunHistory(config: config),
                     traceSink: traceSink
                 )
             case let .doctor(invocation):
@@ -531,6 +533,7 @@ struct CLI {
             guestRoot: baseConfig.guestRoot,
             guestOut: baseConfig.guestOut,
             hostOut: baseConfig.hostOut,
+            historyDir: baseConfig.historyDir,
             rsyncOpts: baseConfig.rsyncOpts,
             rsyncExcludes: baseConfig.rsyncExcludes,
             rsyncExcludeFile: baseConfig.rsyncExcludeFile,
@@ -583,6 +586,7 @@ struct CLI {
             # E2E_SSH_PORT=22
             # E2E_CONNECT_TIMEOUT=5
             # E2E_RSYNC_EXCLUDE_FILE=e2e/excludes.rsync
+            # E2E_HISTORY_DIR=e2e-history
             # E2E_PRINT_COMMAND=0
             # E2E_TRACE_FILE=.e2e-trace.jsonl
             """
@@ -611,7 +615,7 @@ struct CLI {
             print("[e2e] kept existing e2e/excludes.rsync")
         }
 
-        print("[e2e] next: edit .e2e.env, then run `e2e exec -- echo ok`")
+        print("[e2e] next: edit .e2e.env, add e2e-history/ to .gitignore, then run `e2e exec -- echo ok`")
     }
 
     func provisionGuestCommand(

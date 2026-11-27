@@ -137,7 +137,7 @@ struct ExecCommandSuite {
             "[e2e] preflight...",
             "[e2e] $ \(ssh) builder@vm.local 'echo ok'",
             "[e2e] sync...",
-            "[e2e] $ rsync -az --delete --mkpath -e '\(ssh)' /host/project/ builder@vm.local:/guest/project/",
+            "[e2e] $ rsync -az --delete --mkpath --exclude /e2e-history/ -e '\(ssh)' /host/project/ builder@vm.local:/guest/project/",
             "[e2e] clear...",
             "[e2e] $ \(ssh) builder@vm.local \"rm -rf '/guest/project/out' && mkdir -p '/guest/project/out'\"",
             "[e2e] execute...",

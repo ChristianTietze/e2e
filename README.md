@@ -147,6 +147,8 @@ Each argument after `--` is quoted on its own, so shell syntax such as `&&`, pip
 
 Pull always runs even if the project command fails, so you still get test artifacts. If the project command succeeded but pull fails, the pull exit code is returned. If the project command failed, its exit code is returned regardless of pull outcome.
 
+Host out is staging: each pull makes it a copy of worker out, deleting what worker out no longer has. After the pull, every run that got that far, failed or not, copies host out into its own run folder in the history, `E2E_HISTORY_DIR/runs/<UTC start>-<id>/`, and prints its path. Nothing else writes to host out, and nothing overwrites the history; pruning it is up to you. When the run folder cannot be saved, the run exits `1` if the project command and pull succeeded, and keeps their exit code otherwise. When the history lies inside the host root, sync leaves it out, so it never reaches the worker.
+
 Status lines go to stderr:
 
 ```
@@ -160,6 +162,7 @@ Status lines go to stderr:
 [e2e] execute completed in 0.02s
 [e2e] pull...
 [e2e] pull completed in 0.02s
+[e2e] run folder: /Users/me/project/e2e-history/runs/20261127T162500.123Z-487edce1
 [e2e] total runtime 0.47s
 ```
 
@@ -170,7 +173,7 @@ The execute line reads `completed` whatever the command's exit code. A failed pr
 ```
 [e2e] dry run: nothing executed. These commands would run, in order:
 [preflight] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local 'echo ok'
-[sync] rsync -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' /Users/me/project/ runner@vm.local:/Users/runner/work/project/
+[sync] rsync -az --delete --mkpath --exclude /e2e-history/ -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' /Users/me/project/ runner@vm.local:/Users/runner/work/project/
 [clear] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local "rm -rf '/Users/runner/work/project/e2e-out' && mkdir -p '/Users/runner/work/project/e2e-out'"
 [execute] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local "cd '/Users/runner/work/project' && 'make' 'smoke'"
 [pull] rsync -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' runner@vm.local:/Users/runner/work/project/e2e-out/ /Users/me/project/e2e-out/
@@ -224,7 +227,7 @@ From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com
 
 The worker, an Apple Silicon Mac with a signed-in user, needs Xcode with working UI testing and Python 3. The first start builds the bundled XCTest project on the worker. A later start reuses it. For local development invoke `swift run --package-path /path/to/e2e e2e ui --help`. Install the optional agent skill by linking `skills/worker-ui` into your agent skills directory.
 
-`start --app PATH -- ARG...` targets the app bundle at the given path on the worker, including when multiple builds share a bundle identifier. One active session per worker login is supported. Update every host that uses the worker login. Older clients send their own worker script and can issue commands without a session ID. External UI jobs can race the preflight check. Bare `e2e ui status` reports the active session ID or null. If start disconnects before returning, compare that ID with the one start printed to stderr before connecting. For your session, run `e2e ui --session "$SID" status` after an interruption and verify any uncertain input before retrying. Screenshots and archives live under `E2E_HOST_OUT/ui`; preserve evidence you want to keep before another workflow clears that directory.
+`start --app PATH -- ARG...` targets the app bundle at the given path on the worker, including when multiple builds share a bundle identifier. One active session per worker login is supported. Update every host that uses the worker login. Older clients send their own worker script and can issue commands without a session ID. External UI jobs can race the preflight check. Bare `e2e ui status` reports the active session ID or null. If start disconnects before returning, compare that ID with the one start printed to stderr before connecting. For your session, run `e2e ui --session "$SID" status` after an interruption and verify any uncertain input before retrying. Screenshots and the session archive go to the session folder in the history, `E2E_HISTORY_DIR/sessions/<session-id>/`; replies name the paths (`screenshot` from `observe`, `evidence` from `stop` and `abort`).
 
 For a repeatable TextEdit smoke run, execute `scripts/ui-smoke` from a configured project (optionally pass `--env-file PATH`). It opens a disposable document, verifies a unique typed marker in the accessibility tree and retrieves a PNG and session archive.
 
@@ -264,17 +267,18 @@ If an action remains unresolved and `stop` cannot finish, use `e2e ui --session 
 
 **Optional keys:**
 
-| Key                      | Default                                                | Description                                 |
-|--------------------------|--------------------------------------------------------|---------------------------------------------|
-| `E2E_SSH_PORT`           | `22`                                                   | SSH port                                    |
-| `E2E_SSH_OPTS`           | `-o BatchMode=yes -o StrictHostKeyChecking=accept-new` | extra SSH flags                             |
-| `E2E_RSYNC_OPTS`         | `-az --delete --mkpath`                                | rsync flags                                 |
-| `E2E_RSYNC_EXCLUDES`     | —                                                      | comma-separated exclude patterns            |
-| `E2E_RSYNC_EXCLUDE_FILE` | `e2e/excludes.rsync` if present                        | path for `--exclude-from`                   |
-| `E2E_CLEAR_WORKER_OUT`   | `1`                                                    | clear worker out before exec (`0`/`1`)      |
-| `E2E_CONNECT_TIMEOUT`    | `5`                                                    | seconds ssh may take to connect             |
-| `E2E_PRINT_COMMAND`      | `0`                                                    | print SSH commands being executed (`0`/`1`) |
-| `E2E_TRACE_FILE`         | —                                                      | path to JSONL trace file                    |
+| Key                      | Default                                                | Description                                                |
+|--------------------------|--------------------------------------------------------|------------------------------------------------------------|
+| `E2E_SSH_PORT`           | `22`                                                   | SSH port                                                   |
+| `E2E_SSH_OPTS`           | `-o BatchMode=yes -o StrictHostKeyChecking=accept-new` | extra SSH flags                                            |
+| `E2E_RSYNC_OPTS`         | `-az --delete --mkpath`                                | rsync flags                                                |
+| `E2E_RSYNC_EXCLUDES`     | —                                                      | comma-separated exclude patterns                           |
+| `E2E_RSYNC_EXCLUDE_FILE` | `e2e/excludes.rsync` if present                        | path for `--exclude-from`                                  |
+| `E2E_CLEAR_WORKER_OUT`   | `1`                                                    | clear worker out before exec (`0`/`1`)                     |
+| `E2E_CONNECT_TIMEOUT`    | `5`                                                    | seconds ssh may take to connect                            |
+| `E2E_PRINT_COMMAND`      | `0`                                                    | print SSH commands being executed (`0`/`1`)                |
+| `E2E_HISTORY_DIR`        | `e2e-history` in the host root                         | history: run folders and session folders, kept across runs |
+| `E2E_TRACE_FILE`         | —                                                      | path to JSONL trace file                                   |
 
 `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS` are split into words the way a shell splits them, without expanding anything, so quote a value that contains spaces: `E2E_SSH_OPTS="-o 'ProxyCommand=ssh -W %h:%p jump'"`. Each word reaches ssh unchanged, in the rsync phases too.
 

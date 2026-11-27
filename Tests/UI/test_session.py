@@ -161,7 +161,7 @@ esac''',
 
         retried = self.ui("--session", CURRENT, "stop")
         self.assertEqual(retried.returncode, 0, retried.stderr)
-        archive = self.root / "output/ui" / CURRENT / "session.tar.gz"
+        archive = self.root / "output/sessions" / CURRENT / "session.tar.gz"
         self.assertEqual(json.loads(retried.stdout), {"session": CURRENT, "evidence": str(archive)})
         with tarfile.open(archive) as published:
             self.assertIn("./ended", published.getnames())
@@ -185,7 +185,7 @@ esac''',
         self.assertEqual(status.returncode, 0, status.stderr)
         aborted = self.ui("--session", CURRENT, "abort")
         self.assertEqual(aborted.returncode, 0, aborted.stderr)
-        self.assertEqual(json.loads(aborted.stdout)["evidence"], str(self.root / "output/ui" / CURRENT / "session.tar.gz"))
+        self.assertEqual(json.loads(aborted.stdout)["evidence"], str(self.root / "output/sessions" / CURRENT / "session.tar.gz"))
         self.assertFalse((self.guest / "active").exists())
 
 

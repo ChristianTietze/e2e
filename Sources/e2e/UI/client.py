@@ -50,14 +50,14 @@ def ssh(remote, hint=None, **kwargs):
 command = "python3 -c " + shlex.quote((root / "worker.py").read_text())
 reply = json.loads(ssh(command, input=json.dumps(payload), stdout=subprocess.PIPE, text=True).stdout)
 if "png" in reply:
-    output = Path(sys.argv[1]) / "ui" / reply["session"]
+    output = Path(sys.argv[1]) / "sessions" / reply["session"]
     output.mkdir(parents=True, exist_ok=True)
     path = output / ("window-%d.png" % reply["request"])
     path.write_bytes(base64.b64decode(reply.pop("png")))
     reply["screenshot"] = str(path.resolve())
 if args[0] in ("stop", "abort") and "evidence" in reply:
     import tempfile
-    folder = Path(sys.argv[1]) / "ui" / reply["session"]
+    folder = Path(sys.argv[1]) / "sessions" / reply["session"]
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "session.tar.gz"
     retry = "Retry with: e2e ui --session %s %s" % (reply["session"], args[0])

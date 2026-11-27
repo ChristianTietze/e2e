@@ -8,6 +8,7 @@ enum ConfigKey: String, CaseIterable {
     case workerRoot = "E2E_WORKER_ROOT"
     case workerOut = "E2E_WORKER_OUT"
     case hostOut = "E2E_HOST_OUT"
+    case historyDir = "E2E_HISTORY_DIR"
     case rsyncOpts = "E2E_RSYNC_OPTS"
     case rsyncExcludes = "E2E_RSYNC_EXCLUDES"
     case rsyncExcludeFile = "E2E_RSYNC_EXCLUDE_FILE"
@@ -32,6 +33,8 @@ enum ConfigKey: String, CaseIterable {
         case value(String)
         /// The file at this path relative to the working directory if it exists, else no value.
         case fileIfExists(String)
+        /// This path relative to the host root.
+        case inHostRoot(String)
         case absent
     }
 
@@ -45,7 +48,7 @@ enum ConfigKey: String, CaseIterable {
             .integer(allowed: SSHEndpoint.ConnectTimeout.allowed)
         case .clearWorkerOut, .printCommand:
             .boolean
-        case .sshHost, .sshUser, .hostRoot, .workerRoot, .workerOut, .hostOut, .rsyncExcludes, .rsyncExcludeFile, .traceFile:
+        case .sshHost, .sshUser, .hostRoot, .workerRoot, .workerOut, .hostOut, .historyDir, .rsyncExcludes, .rsyncExcludeFile, .traceFile:
             .text
         }
     }
@@ -62,6 +65,8 @@ enum ConfigKey: String, CaseIterable {
             .value("-az --delete --mkpath")
         case .rsyncExcludeFile:
             .fileIfExists("e2e/excludes.rsync")
+        case .historyDir:
+            .inHostRoot("e2e-history")
         case .clearWorkerOut:
             .value("1")
         case .connectTimeout:

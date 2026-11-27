@@ -98,6 +98,7 @@ enum ConfigLoader {
             guestRoot: GuestPath(path: guestRoot),
             guestOut: GuestPath(path: guestOut),
             hostOut: HostPath(hostOut, relativeTo: workingDirectory),
+            historyDir: values.hostPath(.historyDir, hostRoot: HostPath(hostRoot, relativeTo: workingDirectory)),
             rsyncOpts: ShellWords(parsing: try values.string(.rsyncOpts)),
             rsyncExcludes: excludePatterns(values.configured(.rsyncExcludes) ?? ""),
             rsyncExcludeFile: values.hostPath(.rsyncExcludeFile),
@@ -141,6 +142,17 @@ enum ConfigLoader {
 
         func boolean(_ key: ConfigKey) throws(ConfigLoaderError) -> Bool {
             try key.boolean(string(key))
+        }
+
+        /// The configured path trimmed of surrounding whitespace, else the default inside `hostRoot`.
+        func hostPath(_ key: ConfigKey, hostRoot: HostPath) -> HostPath {
+            if let path = configured(key)?.trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty {
+                return HostPath(path, relativeTo: workingDirectory)
+            }
+            guard case let .inHostRoot(path) = key.defaultValue else {
+                preconditionFailure("\(key.rawValue) has no default inside the host root")
+            }
+            return HostPath(path, relativeTo: hostRoot.path)
         }
 
         /// The configured path trimmed of surrounding whitespace, else the default file when it exists.

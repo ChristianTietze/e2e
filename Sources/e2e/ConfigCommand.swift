@@ -40,6 +40,7 @@ enum ConfigCommand {
         case .workerRoot: config.guestRoot.path
         case .workerOut: config.guestOut.path
         case .hostOut: config.hostOut.path
+        case .historyDir: config.historyDir.path
         case .rsyncOpts: config.rsyncOpts.line
         case .rsyncExcludes: config.rsyncExcludes.joined(separator: ",")
         case .rsyncExcludeFile: config.rsyncExcludeFile?.path ?? ""

@@ -351,7 +351,7 @@ Pull passes the same `--exclude`/`--exclude-from` arguments as sync (`Sources/e2
 - Argv tests: pull has no `--exclude`; sync unchanged.
 - Integration test: an excluded name in worker out arrives in host out.
 
-## [ ] 10 Keep run and session folders in a history directory
+## [x] 10 Keep run and session folders in a history directory
 
 Implements ADR 0002.
 
