@@ -91,7 +91,7 @@ enum ConfigLoader {
                 user: sshUser,
                 host: sshHost,
                 port: try values.integer(.sshPort),
-                connectTimeout: try values.integer(.timeoutSSH)
+                connectTimeout: try values.integer(.connectTimeout)
             ),
             sshOpts: ShellWords(parsing: try values.string(.sshOpts)),
             hostRoot: HostPath(hostRoot, relativeTo: workingDirectory),

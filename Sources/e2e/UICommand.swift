@@ -31,7 +31,10 @@ extension CLI {
         var args = arguments
         var options = ExecOptions()
         var session: String?
-        while let flag = args.first, ["--env-file", "-e", "--timeout-ssh", "-t", "--session"].contains(flag) {
+        if let first = args.first {
+            try RetiredName.refuseFlag(first)
+        }
+        while let flag = args.first, ["--env-file", "-e", "--connect-timeout", "-t", "--session"].contains(flag) {
             args = args.dropFirst()
             guard let value = args.popFirst(), !value.isEmpty, !value.hasPrefix("-") else {
                 throw UsageError(message: "missing value for \(flag)")
@@ -41,16 +44,16 @@ extension CLI {
             case "-e", "--env-file": options.envFile = value
             default:
                 guard let timeout = Int(value).flatMap(SSHEndpoint.ConnectTimeout.init) else {
-                    throw UsageError(message: "invalid SSH timeout '\(value)'")
+                    throw UsageError(message: "invalid --connect-timeout '\(value)'")
                 }
-                options.timeoutSSH = timeout
+                options.connectTimeout = timeout
             }
         }
 
         let helpFlags = ["--help", "-h"]
         if args.first.map(helpFlags.contains) ?? true {
             return .subcommandHelp("""
-                Use -e/--env-file PATH and -t/--timeout-ssh SECONDS before the action.
+                Use -e/--env-file PATH and -t/--connect-timeout SECONDS before the action.
                 \(UIAction.allCases.map(\.synopsis).joined(separator: "\n"))
 
                 Bare status discovers the active session. Save the ID from start.

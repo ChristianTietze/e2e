@@ -44,7 +44,7 @@ enum ConfigCommand {
         case .rsyncExcludes: config.rsyncExcludes.joined(separator: ",")
         case .rsyncExcludeFile: config.rsyncExcludeFile?.path ?? ""
         case .clearWorkerOut: config.clearGuestOut ? "1" : "0"
-        case .timeoutSSH: String(config.ssh.connectTimeout.seconds)
+        case .connectTimeout: String(config.ssh.connectTimeout.seconds)
         case .printCommand: config.printCommand ? "1" : "0"
         case .traceFile: config.traceFile?.path ?? ""
         }

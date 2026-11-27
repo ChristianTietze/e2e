@@ -60,4 +60,27 @@ struct RetiredNameEndToEndTests {
         #expect(result.exitCode == 2)
         #expect(result.stderr.hasPrefix("error: E2E_GUEST_OUT was renamed to E2E_WORKER_OUT in 0.8\n"))
     }
+
+    @Test
+    func `a retired key in the environment stops with its replacement`() async throws {
+        let result = try await e2e.run(["exec", "--", "echo", "ok"], environment: ["E2E_TIMEOUT_SSH": "9"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr.contains("    hint: E2E_TIMEOUT_SSH was renamed to E2E_CONNECT_TIMEOUT in 0.8; rename it in the environment\n"))
+        #expect(result.phases == [])
+    }
+
+    @Test(arguments: [
+        ["exec", "--timeout-ssh", "5", "--", "echo", "ok"],
+        ["provision", "--timeout-ssh", "5", "--script", "setup.sh"],
+        ["doctor", "--timeout-ssh", "5"],
+        ["ui", "--timeout-ssh", "5", "status"],
+    ])
+    func `every parser refuses a retired flag as a usage error that names its replacement`(arguments: [String]) async throws {
+        let result = try await e2e.run(arguments)
+
+        #expect(result.exitCode == 2)
+        #expect(result.stderr.hasPrefix("error: --timeout-ssh was renamed to --connect-timeout in 0.8\n"))
+        #expect(result.phases == [])
+    }
 }

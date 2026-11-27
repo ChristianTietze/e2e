@@ -77,7 +77,7 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
 
     @Test(arguments: [("1", "1"), ("65535", "1")])
     func `accepts the ends of the port and timeout ranges`(port: String, timeout: String) throws {
-        let config = try ConfigLoader.load(from: environment(["E2E_SSH_PORT": port, "E2E_TIMEOUT_SSH": timeout]))
+        let config = try ConfigLoader.load(from: environment(["E2E_SSH_PORT": port, "E2E_CONNECT_TIMEOUT": timeout]))
 
         #expect(SSHRsync.preflightArgs(config: config).prefix(5) == ["ssh", "-p", port, "-o", "ConnectTimeout=\(timeout)"])
     }
@@ -96,12 +96,12 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
 
     @Test(arguments: [
         (["E2E_SSH_USER": ""], ConfigLoaderError.missingRequiredKey(.sshUser)),
-        (["E2E_TIMEOUT_SSH": "not-int"], .invalidInteger(key: .timeoutSSH, value: "not-int")),
+        (["E2E_CONNECT_TIMEOUT": "not-int"], .invalidInteger(key: .connectTimeout, value: "not-int")),
         (["E2E_PRINT_COMMAND": "truthy"], .invalidBoolean(key: .printCommand, value: "truthy")),
         (["E2E_SSH_PORT": "0"], .outOfRange(key: .sshPort, value: "0", allowed: 1...65535)),
         (["E2E_SSH_PORT": "65536"], .outOfRange(key: .sshPort, value: "65536", allowed: 1...65535)),
-        (["E2E_TIMEOUT_SSH": "0"], .outOfRange(key: .timeoutSSH, value: "0", allowed: 1...Int.max)),
-        (["E2E_TIMEOUT_SSH": "-5"], .outOfRange(key: .timeoutSSH, value: "-5", allowed: 1...Int.max)),
+        (["E2E_CONNECT_TIMEOUT": "0"], .outOfRange(key: .connectTimeout, value: "0", allowed: 1...Int.max)),
+        (["E2E_CONNECT_TIMEOUT": "-5"], .outOfRange(key: .connectTimeout, value: "-5", allowed: 1...Int.max)),
     ])
     func `rejects missing and malformed values by key`(overrides: [String: String], expected: ConfigLoaderError) {
         let error = #expect(throws: ConfigLoaderError.self) {
@@ -116,8 +116,8 @@ struct ConfigLoaderDotenvSuite {
     @Test
     func `env overrides dotenv values and dotenv fills missing keys`() throws {
         let config = try ConfigLoader.load(
-            from: ["E2E_SSH_HOST": "env-vm.local", "E2E_TIMEOUT_SSH": "12"],
-            dotenv: environment(["E2E_SSH_HOST": "file-vm.local", "E2E_TIMEOUT_SSH": "8"])
+            from: ["E2E_SSH_HOST": "env-vm.local", "E2E_CONNECT_TIMEOUT": "12"],
+            dotenv: environment(["E2E_SSH_HOST": "file-vm.local", "E2E_CONNECT_TIMEOUT": "8"])
         )
 
         #expect(config.ssh.host == "env-vm.local")

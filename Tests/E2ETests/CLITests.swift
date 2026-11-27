@@ -52,10 +52,10 @@ struct CLISuite {
         (["-n"], CLI.ExecOptions(dryRun: true)),
         (["--env-file", ".custom.env"], CLI.ExecOptions(envFile: ".custom.env")),
         (["-e", ".custom.env"], CLI.ExecOptions(envFile: ".custom.env")),
-        (["--timeout-ssh", "17"], CLI.ExecOptions(timeoutSSH: SSHEndpoint.ConnectTimeout(17))),
-        (["-t", "17"], CLI.ExecOptions(timeoutSSH: SSHEndpoint.ConnectTimeout(17))),
+        (["--connect-timeout", "17"], CLI.ExecOptions(connectTimeout: SSHEndpoint.ConnectTimeout(17))),
+        (["-t", "17"], CLI.ExecOptions(connectTimeout: SSHEndpoint.ConnectTimeout(17))),
         (["--no-clear-out", "-v", "-e", ".custom.env", "-t", "17"],
-         CLI.ExecOptions(noClearOut: true, printCommand: true, envFile: ".custom.env", timeoutSSH: SSHEndpoint.ConnectTimeout(17))),
+         CLI.ExecOptions(noClearOut: true, printCommand: true, envFile: ".custom.env", connectTimeout: SSHEndpoint.ConnectTimeout(17))),
     ] as [([String], CLI.ExecOptions)])
     func `each exec option and alias sets its field`(flags: [String], options: CLI.ExecOptions) throws {
         let invocation = try #require(try cli.parse(arguments: ["e2e", "exec"] + flags + ["--", "swift", "test"]).exec)
@@ -76,24 +76,24 @@ struct CLISuite {
     }
 
     @Test(arguments: [
-        ["--script", "e2e/setup.sh", "--env-file", ".custom.env", "--timeout-ssh", "12"],
+        ["--script", "e2e/setup.sh", "--env-file", ".custom.env", "--connect-timeout", "12"],
         ["-s", "e2e/setup.sh", "-e", ".custom.env", "-t", "12"],
     ])
     func `parses provision options`(arguments: [String]) throws {
         let invocation = try #require(try cli.parse(arguments: ["e2e", "provision"] + arguments).provision)
 
         #expect(invocation.scriptPath == "e2e/setup.sh")
-        #expect(invocation.options == CLI.ProvisionOptions(envFile: ".custom.env", timeoutSSH: SSHEndpoint.ConnectTimeout(12)))
+        #expect(invocation.options == CLI.ProvisionOptions(envFile: ".custom.env", connectTimeout: SSHEndpoint.ConnectTimeout(12)))
     }
 
     @Test(arguments: [
-        ["--env-file", ".doctor.env", "--timeout-ssh", "9"],
+        ["--env-file", ".doctor.env", "--connect-timeout", "9"],
         ["-e", ".doctor.env", "-t", "9"],
     ])
     func `parses doctor options`(arguments: [String]) throws {
         let invocation = try #require(try cli.parse(arguments: ["e2e", "doctor"] + arguments).doctor)
 
-        #expect(invocation.options == CLI.DoctorOptions(envFile: ".doctor.env", timeoutSSH: SSHEndpoint.ConnectTimeout(9)))
+        #expect(invocation.options == CLI.DoctorOptions(envFile: ".doctor.env", connectTimeout: SSHEndpoint.ConnectTimeout(9)))
     }
 
     @Test(arguments: [
@@ -121,16 +121,16 @@ struct CLISuite {
         (["exec", "--"], "missing guest command after '--'"),
         (["exec", "--unknown", "--", "echo"], "unknown exec option '--unknown'"),
         (["exec", "--env-file", "--", "echo"], "missing value for --env-file"),
-        (["exec", "--timeout-ssh", "--", "echo"], "missing value for --timeout-ssh"),
-        (["exec", "--timeout-ssh", "abc", "--", "echo"], "invalid --timeout-ssh 'abc'"),
-        (["exec", "-t", "0", "--", "echo"], "invalid --timeout-ssh '0'"),
-        (["provision", "-s", "setup.sh", "--timeout-ssh", "-1"], "invalid --timeout-ssh '-1'"),
-        (["doctor", "-t", "0"], "invalid --timeout-ssh '0'"),
+        (["exec", "--connect-timeout", "--", "echo"], "missing value for --connect-timeout"),
+        (["exec", "--connect-timeout", "abc", "--", "echo"], "invalid --connect-timeout 'abc'"),
+        (["exec", "-t", "0", "--", "echo"], "invalid --connect-timeout '0'"),
+        (["provision", "-s", "setup.sh", "--connect-timeout", "-1"], "invalid --connect-timeout '-1'"),
+        (["doctor", "-t", "0"], "invalid --connect-timeout '0'"),
         (["provision"], "missing required --script <path>"),
         (["provision", "--verbose"], "unknown provision option '--verbose'"),
         (["doctor", "--verbose"], "unknown doctor option '--verbose'"),
         (["doctor", "extra"], "doctor does not accept positional arguments"),
-        (["doctor", "--timeout-ssh", "abc"], "invalid --timeout-ssh 'abc'"),
+        (["doctor", "--connect-timeout", "abc"], "invalid --connect-timeout 'abc'"),
         (["config", "--verbose"], "unknown config option '--verbose'"),
         (["config", "E2E_SSH_HOST", "E2E_SSH_USER"], "config accepts at most one positional argument"),
         (["config", "set", "E2E_SSH_HOST"], "config set requires both KEY and VALUE"),

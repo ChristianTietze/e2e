@@ -8,9 +8,12 @@ struct RetiredName: Equatable {
         RetiredName(name: "E2E_GUEST_ROOT", replacement: ConfigKey.workerRoot.rawValue, release: "0.8"),
         RetiredName(name: "E2E_GUEST_OUT", replacement: ConfigKey.workerOut.rawValue, release: "0.8"),
         RetiredName(name: "E2E_CLEAR_GUEST_OUT", replacement: ConfigKey.clearWorkerOut.rawValue, release: "0.8"),
+        RetiredName(name: "E2E_TIMEOUT_SSH", replacement: ConfigKey.connectTimeout.rawValue, release: "0.8"),
     ]
 
-    static let flags: [RetiredName] = []
+    static let flags = [
+        RetiredName(name: "--timeout-ssh", replacement: "--connect-timeout", release: "0.8"),
+    ]
 
     static func key(_ name: String) -> RetiredName? {
         keys.first { $0.name == name }
@@ -18,6 +21,13 @@ struct RetiredName: Equatable {
 
     static func flag(_ name: String) -> RetiredName? {
         flags.first { $0.name == name }
+    }
+
+    /// A usage error naming the replacement when `argument` is a retired flag.
+    static func refuseFlag(_ argument: String) throws(CLI.UsageError) {
+        if let retired = flag(argument) {
+            throw CLI.UsageError(message: retired.renamed)
+        }
     }
 
     /// For example "E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8".

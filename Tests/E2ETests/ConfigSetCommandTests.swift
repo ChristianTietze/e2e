@@ -19,10 +19,10 @@ struct ConfigSetCommandTests {
     @Test func `updateDotenv appends new keys in canonical order`() {
         let content = "E2E_SSH_HOST=vm.local\n"
         let result = ConfigSetCommand.updateDotenv(content: content, updates: [
-            ("E2E_TIMEOUT_SSH", "10"),
+            ("E2E_CONNECT_TIMEOUT", "10"),
             ("E2E_SSH_PORT", "2222"),
         ])
-        #expect(result == "E2E_SSH_HOST=vm.local\nE2E_SSH_PORT=2222\nE2E_TIMEOUT_SSH=10\n")
+        #expect(result == "E2E_SSH_HOST=vm.local\nE2E_SSH_PORT=2222\nE2E_CONNECT_TIMEOUT=10\n")
     }
 
     @Test func `updateDotenv handles empty file`() {
@@ -43,8 +43,8 @@ struct ConfigSetCommandTests {
         ("E2E_SSH_PORT", "65535", nil),
         ("E2E_SSH_PORT", "0", "'E2E_SSH_PORT' requires an integer from 1 to 65535"),
         ("E2E_SSH_PORT", "65536", "'E2E_SSH_PORT' requires an integer from 1 to 65535"),
-        ("E2E_TIMEOUT_SSH", "1", nil),
-        ("E2E_TIMEOUT_SSH", "0", "'E2E_TIMEOUT_SSH' requires an integer of at least 1"),
+        ("E2E_CONNECT_TIMEOUT", "1", nil),
+        ("E2E_CONNECT_TIMEOUT", "0", "'E2E_CONNECT_TIMEOUT' requires an integer of at least 1"),
         ("E2E_CLEAR_WORKER_OUT", "1", nil),
         ("E2E_CLEAR_WORKER_OUT", "0", nil),
         ("E2E_CLEAR_WORKER_OUT", "TRUE", nil),

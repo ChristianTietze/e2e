@@ -12,7 +12,7 @@ enum ConfigKey: String, CaseIterable {
     case rsyncExcludes = "E2E_RSYNC_EXCLUDES"
     case rsyncExcludeFile = "E2E_RSYNC_EXCLUDE_FILE"
     case clearWorkerOut = "E2E_CLEAR_WORKER_OUT"
-    case timeoutSSH = "E2E_TIMEOUT_SSH"
+    case connectTimeout = "E2E_CONNECT_TIMEOUT"
     case printCommand = "E2E_PRINT_COMMAND"
     case traceFile = "E2E_TRACE_FILE"
 
@@ -41,7 +41,7 @@ enum ConfigKey: String, CaseIterable {
             .words
         case .sshPort:
             .integer(allowed: SSHEndpoint.Port.allowed)
-        case .timeoutSSH:
+        case .connectTimeout:
             .integer(allowed: SSHEndpoint.ConnectTimeout.allowed)
         case .clearWorkerOut, .printCommand:
             .boolean
@@ -64,7 +64,7 @@ enum ConfigKey: String, CaseIterable {
             .fileIfExists("e2e/excludes.rsync")
         case .clearWorkerOut:
             .value("1")
-        case .timeoutSSH:
+        case .connectTimeout:
             .value("5")
         case .printCommand:
             .value("0")

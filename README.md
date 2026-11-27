@@ -44,7 +44,7 @@ Idempotent: existing files are preserved.
 ### `e2e doctor`
 
 ```
-e2e doctor [-e|--env-file <path>] [-t|--timeout-ssh <seconds>]
+e2e doctor [-e|--env-file <path>] [-t|--connect-timeout <seconds>]
 ```
 
 Runs a checklist that validates your setup end-to-end:
@@ -127,13 +127,13 @@ The main command. Syncs your project to the guest, runs a command there, and pul
 
 **Options:**
 
-| Flag                                       | Default    | Description                                    |
-|--------------------------------------------|------------|------------------------------------------------|
+| Flag                                       | Default    | Description                                     |
+|--------------------------------------------|------------|-------------------------------------------------|
 | `--no-clear-out`                           | clears     | skip clearing `E2E_WORKER_OUT` before execution |
-| `-v`, `-p`, `--verbose`, `--print-command` | off        | print each ssh/rsync command before running it |
-| `-n`, `--dry-run`                          | off        | print the commands of every phase, run nothing |
-| `-e`, `--env-file <path>`                  | `.e2e.env` | path to dotenv config file                     |
-| `-t`, `--timeout-ssh <seconds>`            | `5`        | SSH connection timeout                         |
+| `-v`, `-p`, `--verbose`, `--print-command` | off        | print each ssh/rsync command before running it  |
+| `-n`, `--dry-run`                          | off        | print the commands of every phase, run nothing  |
+| `-e`, `--env-file <path>`                  | `.e2e.env` | path to dotenv config file                      |
+| `-t`, `--connect-timeout <seconds>`        | `5`        | seconds ssh may take to connect                 |
 
 **Pipeline phases:**
 
@@ -182,13 +182,13 @@ The guest exec line reads `completed` whatever the command's exit code. A failed
 e2e exec -- make smoke
 e2e exec --no-clear-out --verbose -- make xctest
 e2e exec -n -- make smoke
-e2e exec --env-file .e2e.local --timeout-ssh 10 -- make smoke
+e2e exec --env-file .e2e.local --connect-timeout 10 -- make smoke
 ```
 
 ### `e2e provision`
 
 ```
-e2e provision -s|--script <path> [-e|--env-file <path>] [-t|--timeout-ssh <seconds>]
+e2e provision -s|--script <path> [-e|--env-file <path>] [-t|--connect-timeout <seconds>]
 ```
 
 Runs a provisioning script on the guest. The script must be inside `E2E_HOST_ROOT` so it gets synced over before execution.
@@ -218,7 +218,7 @@ e2e ui --session ID stop
 e2e ui --session ID abort
 ```
 
-Drives a native app on the guest desktop through a resumable XCTest session. Every action except `check`, `start` and bare `status` needs the session ID that `start` returns. Put `-e`/`--env-file` and `-t`/`--timeout-ssh` before the action. Replies are JSON on stdout.
+Drives a native app on the guest desktop through a resumable XCTest session. Every action except `check`, `start` and bare `status` needs the session ID that `start` returns. Put `-e`/`--env-file` and `-t`/`--connect-timeout` before the action. Replies are JSON on stdout.
 
 From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com.apple.TextEdit`. Save the session ID returned by start. With that ID in `SID`, run `e2e ui --session "$SID" key cmd+n`, `e2e ui --session "$SID" type "Guest smoke check"`, then `e2e ui --session "$SID" observe` to retrieve the tree and screenshot. Run `e2e ui --session "$SID" stop` to collect the session archive. Use `observe --tree-only` to return the accessibility tree without capturing or transferring a PNG. Run `e2e ui click --help` for selector syntax or `e2e ui --help` for all actions. Set a session timeout with `start --idle SECONDS` (default 1800). Use `e2e ui --env-file PATH ACTION` when the project config lives elsewhere.
 
@@ -232,12 +232,12 @@ If an action remains unresolved and `stop` cannot finish, use `e2e ui --session 
 
 ## Exit codes
 
-| Code     | Meaning                                                      |
-|----------|--------------------------------------------------------------|
-| `0`      | success                                                      |
-| `1`      | config error (missing key, invalid value) or internal error  |
-| `2`      | usage / argument error, or `E2E_HOST_ROOT` does not exist    |
-| any else | from `exec` and `provision`: see below                       |
+| Code     | Meaning                                                     |
+|----------|-------------------------------------------------------------|
+| `0`      | success                                                     |
+| `1`      | config error (missing key, invalid value) or internal error |
+| `2`      | usage / argument error, or `E2E_HOST_ROOT` does not exist   |
+| any else | from `exec` and `provision`: see below                      |
 
 `exec` and `provision` forward the guest command's exit code. When an earlier phase fails, they exit with that phase command's own code, for example `255` when ssh cannot connect during preflight. A failed pull decides the exit code only when the guest command exited `0`.
 
@@ -253,32 +253,32 @@ If an action remains unresolved and `stop` cannot finish, use `e2e ui --session 
 
 **Required keys:**
 
-| Key               | Description                                |
-|-------------------|--------------------------------------------|
-| `E2E_SSH_HOST`    | hostname or IP of guest VM                 |
-| `E2E_SSH_USER`    | SSH username                               |
-| `E2E_HOST_ROOT`   | host root: project directory to sync       |
-| `E2E_WORKER_ROOT` | worker root                                |
-| `E2E_WORKER_OUT`  | worker out                                 |
-| `E2E_HOST_OUT`    | host out: staging copy of worker out       |
+| Key               | Description                          |
+|-------------------|--------------------------------------|
+| `E2E_SSH_HOST`    | hostname or IP of guest VM           |
+| `E2E_SSH_USER`    | SSH username                         |
+| `E2E_HOST_ROOT`   | host root: project directory to sync |
+| `E2E_WORKER_ROOT` | worker root                          |
+| `E2E_WORKER_OUT`  | worker out                           |
+| `E2E_HOST_OUT`    | host out: staging copy of worker out |
 
 **Optional keys:**
 
-| Key                      | Default                                                | Description                              |
-|--------------------------|--------------------------------------------------------|------------------------------------------|
-| `E2E_SSH_PORT`           | `22`                                                   | SSH port                                 |
-| `E2E_SSH_OPTS`           | `-o BatchMode=yes -o StrictHostKeyChecking=accept-new` | extra SSH flags                          |
-| `E2E_RSYNC_OPTS`         | `-az --delete --mkpath`                                | rsync flags                              |
-| `E2E_RSYNC_EXCLUDES`     | —                                                      | comma-separated exclude patterns         |
-| `E2E_RSYNC_EXCLUDE_FILE` | `e2e/excludes.rsync` if present                        | path for `--exclude-from`                |
-| `E2E_CLEAR_WORKER_OUT`   | `1`                                                    | clear worker out before exec (`0`/`1`)   |
-| `E2E_TIMEOUT_SSH`        | `5`                                                    | SSH timeout in seconds                   |
+| Key                      | Default                                                | Description                                 |
+|--------------------------|--------------------------------------------------------|---------------------------------------------|
+| `E2E_SSH_PORT`           | `22`                                                   | SSH port                                    |
+| `E2E_SSH_OPTS`           | `-o BatchMode=yes -o StrictHostKeyChecking=accept-new` | extra SSH flags                             |
+| `E2E_RSYNC_OPTS`         | `-az --delete --mkpath`                                | rsync flags                                 |
+| `E2E_RSYNC_EXCLUDES`     | —                                                      | comma-separated exclude patterns            |
+| `E2E_RSYNC_EXCLUDE_FILE` | `e2e/excludes.rsync` if present                        | path for `--exclude-from`                   |
+| `E2E_CLEAR_WORKER_OUT`   | `1`                                                    | clear worker out before exec (`0`/`1`)      |
+| `E2E_CONNECT_TIMEOUT`    | `5`                                                    | seconds ssh may take to connect             |
 | `E2E_PRINT_COMMAND`      | `0`                                                    | print SSH commands being executed (`0`/`1`) |
-| `E2E_TRACE_FILE`         | —                                                      | path to JSONL trace file                 |
+| `E2E_TRACE_FILE`         | —                                                      | path to JSONL trace file                    |
 
 `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS` are split into words the way a shell splits them, without expanding anything, so quote a value that contains spaces: `E2E_SSH_OPTS="-o 'ProxyCommand=ssh -W %h:%p jump'"`. Each word reaches ssh unchanged, in the rsync phases too.
 
-`E2E_SSH_PORT` takes `1` to `65535`, and `E2E_TIMEOUT_SSH` at least `1`: the seconds ssh may take to connect (`-o ConnectTimeout`). A value outside its range is a config error (exit `1`) that names the key, the value and the range; a `-t`/`--timeout-ssh` below `1` is a usage error (exit `2`).
+`E2E_SSH_PORT` takes `1` to `65535`, and `E2E_CONNECT_TIMEOUT` at least `1`: the seconds ssh may take to connect (`-o ConnectTimeout`). A value outside its range is a config error (exit `1`) that names the key, the value and the range; a `-t`/`--connect-timeout` below `1` is a usage error (exit `2`).
 
 ## JSONL tracing
 

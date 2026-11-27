@@ -38,6 +38,7 @@ struct UIEndToEndTests {
     @Test(arguments: [
         (["check"], ["check"], nil),
         (["-t", "9", "status"], ["status"], nil),
+        (["--connect-timeout", "9", "status"], ["status"], nil),
         (["--session", session, "type", "--help"], ["type", "--help"], session),
         (["--session", session, "click", "--point", "10", "20.5"], ["click", "--point", "10", "20.5"], session),
         (["start", "--bundle-id", "test", "--", "--help"], ["start", "--bundle-id", "test", "--", "--help"], nil),

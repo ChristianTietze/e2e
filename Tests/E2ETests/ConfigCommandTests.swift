@@ -12,7 +12,7 @@ struct ConfigCommandSuite {
             "E2E_SSH_OPTS": "-o BatchMode=yes",
             "E2E_RSYNC_EXCLUDES": ".git,.build",
             "E2E_RSYNC_EXCLUDE_FILE": "e2e/excludes.rsync",
-            "E2E_TIMEOUT_SSH": "10",
+            "E2E_CONNECT_TIMEOUT": "10",
             "E2E_TRACE_FILE": ".e2e-trace.jsonl",
         ])
     }
@@ -35,7 +35,7 @@ struct ConfigCommandSuite {
             "E2E_RSYNC_EXCLUDES=.git,.build",
             "E2E_RSYNC_EXCLUDE_FILE=/work/e2e/excludes.rsync",
             "E2E_CLEAR_WORKER_OUT=1",
-            "E2E_TIMEOUT_SSH=10",
+            "E2E_CONNECT_TIMEOUT=10",
             "E2E_PRINT_COMMAND=0",
             "E2E_TRACE_FILE=/work/.e2e-trace.jsonl",
         ])
@@ -88,7 +88,7 @@ struct ConfigCommandSuite {
             dotenvPath: ".e2e.env"
         )
         var lines: [String] = []
-        _ = ConfigCommand.run(config: config, keyName: "E2E_TIMEOUT_SSH", sources: sources, writer: { lines.append($0) })
+        _ = ConfigCommand.run(config: config, keyName: "E2E_CONNECT_TIMEOUT", sources: sources, writer: { lines.append($0) })
 
         #expect(lines == ["10 (default)"])
     }

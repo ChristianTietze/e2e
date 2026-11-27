@@ -109,7 +109,7 @@ sed -i '' -e 's/E2E_GUEST_ROOT/E2E_WORKER_ROOT/' -e 's/E2E_CLEAR_GUEST_OUT/E2E_C
 - `git grep -i guest` finds no config key outside CHANGELOG history and the retired-names table.
 - `e2e init` writes the new names.
 
-## [ ] 03 Rename the SSH timeout to connect timeout
+## [x] 03 Rename the SSH timeout to connect timeout
 
 #### Problem
 

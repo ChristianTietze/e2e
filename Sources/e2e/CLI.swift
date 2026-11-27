@@ -20,7 +20,7 @@ struct CLI {
         var printCommand: Bool = false
         var dryRun: Bool = false
         var envFile: String?
-        var timeoutSSH: SSHEndpoint.ConnectTimeout?
+        var connectTimeout: SSHEndpoint.ConnectTimeout?
     }
 
     struct ExecInvocation {
@@ -30,7 +30,7 @@ struct CLI {
 
     struct ProvisionOptions: Equatable {
         var envFile: String?
-        var timeoutSSH: SSHEndpoint.ConnectTimeout?
+        var connectTimeout: SSHEndpoint.ConnectTimeout?
     }
 
     struct ProvisionInvocation {
@@ -40,7 +40,7 @@ struct CLI {
 
     struct DoctorOptions: Equatable {
         var envFile: String?
-        var timeoutSSH: SSHEndpoint.ConnectTimeout?
+        var connectTimeout: SSHEndpoint.ConnectTimeout?
     }
 
     struct DoctorInvocation {
@@ -73,17 +73,17 @@ struct CLI {
         usage: e2e <command>
 
         commands:
-          ui <action>                 drive a guest macOS application
-          init                        scaffold .e2e.env and e2e/excludes.rsync
-          doctor [options]            verify host, guest, and connectivity
-          config [<key>]              print resolved configuration
-          config set [KEY VALUE]      update dotenv file
-          exec [options] -- <cmd...>  sync, run, pull artifacts
-          provision --script <path>   run a guest setup script
+          ui <action>                      drive a guest macOS application
+          init                             scaffold .e2e.env and e2e/excludes.rsync
+          doctor [options]                 verify host, guest, and connectivity
+          config [<key>]                   print resolved configuration
+          config set [KEY VALUE]           update dotenv file
+          exec [options] -- <cmd...>       sync, run, pull artifacts
+          provision --script <path>        run a guest setup script
 
         options (common):
-          -e, --env-file <path>       dotenv file (default: .e2e.env)
-          -t, --timeout-ssh <seconds> SSH timeout (default: 5)
+          -e, --env-file <path>            dotenv file (default: .e2e.env)
+          -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
 
         Run `e2e <command> --help` for command-specific usage.
         """
@@ -94,11 +94,11 @@ struct CLI {
         Sync local tree to guest, run <cmd> on guest, pull artifacts back.
 
         options:
-          -v, --verbose, --print-command  print each shell command before running
-          -n, --dry-run                   print commands without executing
-          --no-clear-out                  skip clearing guest output directory
-          -e, --env-file <path>           dotenv file (default: .e2e.env)
-          -t, --timeout-ssh <seconds>     SSH timeout (default: 5)
+          -v, --verbose, --print-command   print each shell command before running
+          -n, --dry-run                    print commands without executing
+          --no-clear-out                   skip clearing guest output directory
+          -e, --env-file <path>            dotenv file (default: .e2e.env)
+          -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
         """
 
     static let doctorUsage = """
@@ -107,8 +107,8 @@ struct CLI {
         Verify host tools, guest connectivity, and remote environment.
 
         options:
-          -e, --env-file <path>        dotenv file (default: .e2e.env)
-          -t, --timeout-ssh <seconds>  SSH timeout (default: 5)
+          -e, --env-file <path>            dotenv file (default: .e2e.env)
+          -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
         """
 
     static let configUsage = """
@@ -119,7 +119,7 @@ struct CLI {
         With 'set', update the dotenv file interactively or by key/value.
 
         options:
-          -e, --env-file <path>        dotenv file (default: .e2e.env)
+          -e, --env-file <path>  dotenv file (default: .e2e.env)
         """
 
     static let initUsage = """
@@ -135,9 +135,9 @@ struct CLI {
         Sync tree and run a setup script on the guest.
 
         options:
-          -s, --script <path>          path to provision script (required)
-          -e, --env-file <path>        dotenv file (default: .e2e.env)
-          -t, --timeout-ssh <seconds>  SSH timeout (default: 5)
+          -s, --script <path>              path to provision script (required)
+          -e, --env-file <path>            dotenv file (default: .e2e.env)
+          -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
         """
 
     func run(arguments: [String] = CommandLine.arguments) async -> Int32 {
@@ -180,7 +180,7 @@ struct CLI {
                     noClearOut: false,
                     printCommand: false,
                     envFile: invocation.options.envFile,
-                    timeoutSSH: invocation.options.timeoutSSH
+                    connectTimeout: invocation.options.connectTimeout
                 ))
                 let traceSink = makeTraceSink(config: config)
                 let guestCommand = try provisionGuestCommand(scriptPath: invocation.scriptPath, hostRoot: config.hostRoot)
@@ -197,7 +197,7 @@ struct CLI {
                         noClearOut: false,
                         printCommand: false,
                         envFile: invocation.options.envFile,
-                        timeoutSSH: invocation.options.timeoutSSH
+                        connectTimeout: invocation.options.connectTimeout
                     ))
                 } catch {
                     DoctorCommand.reportConfigLoadFailure(error)
@@ -349,10 +349,11 @@ struct CLI {
                 }
                 options.envFile = arguments[index + 1]
                 index += 2
-            case "--timeout-ssh", "-t":
-                options.timeoutSSH = try connectTimeout(arguments, at: index + 1)
+            case "--connect-timeout", "-t":
+                options.connectTimeout = try connectTimeout(arguments, at: index + 1)
                 index += 2
             default:
+                try RetiredName.refuseFlag(arg)
                 throw UsageError(message: "unknown exec option '\(arg)'")
             }
         }
@@ -379,10 +380,11 @@ struct CLI {
                 }
                 options.envFile = arguments[index + 1]
                 index += 2
-            case "--timeout-ssh", "-t":
-                options.timeoutSSH = try connectTimeout(arguments, at: index + 1)
+            case "--connect-timeout", "-t":
+                options.connectTimeout = try connectTimeout(arguments, at: index + 1)
                 index += 2
             default:
+                try RetiredName.refuseFlag(arg)
                 throw UsageError(message: "unknown provision option '\(arg)'")
             }
         }
@@ -405,10 +407,11 @@ struct CLI {
                 }
                 options.envFile = arguments[index + 1]
                 index += 2
-            case "--timeout-ssh", "-t":
-                options.timeoutSSH = try connectTimeout(arguments, at: index + 1)
+            case "--connect-timeout", "-t":
+                options.connectTimeout = try connectTimeout(arguments, at: index + 1)
                 index += 2
             default:
+                try RetiredName.refuseFlag(arg)
                 if arg.hasPrefix("-") {
                     throw UsageError(message: "unknown doctor option '\(arg)'")
                 }
@@ -418,13 +421,13 @@ struct CLI {
         return DoctorInvocation(options: options)
     }
 
-    /// The `--timeout-ssh` value at `index`.
+    /// The `--connect-timeout` value at `index`.
     private func connectTimeout(_ arguments: [String], at index: Int) throws -> SSHEndpoint.ConnectTimeout {
         guard index < arguments.count else {
-            throw UsageError(message: "missing value for --timeout-ssh")
+            throw UsageError(message: "missing value for --connect-timeout")
         }
         guard let timeout = Int(arguments[index]).flatMap(SSHEndpoint.ConnectTimeout.init) else {
-            throw UsageError(message: "invalid --timeout-ssh '\(arguments[index])'")
+            throw UsageError(message: "invalid --connect-timeout '\(arguments[index])'")
         }
         return timeout
     }
@@ -521,7 +524,7 @@ struct CLI {
                 user: baseConfig.ssh.user,
                 host: baseConfig.ssh.host,
                 port: baseConfig.ssh.port,
-                connectTimeout: options.timeoutSSH ?? baseConfig.ssh.connectTimeout
+                connectTimeout: options.connectTimeout ?? baseConfig.ssh.connectTimeout
             ),
             sshOpts: baseConfig.sshOpts,
             hostRoot: baseConfig.hostRoot,
@@ -578,7 +581,7 @@ struct CLI {
 
             # Optional
             # E2E_SSH_PORT=22
-            # E2E_TIMEOUT_SSH=5
+            # E2E_CONNECT_TIMEOUT=5
             # E2E_RSYNC_EXCLUDE_FILE=e2e/excludes.rsync
             # E2E_PRINT_COMMAND=0
             # E2E_TRACE_FILE=.e2e-trace.jsonl
