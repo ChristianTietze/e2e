@@ -5,6 +5,8 @@ enum ConfigLoaderError: Error, Equatable {
     case invalidInteger(key: ConfigKey, value: String)
     case invalidBoolean(key: ConfigKey, value: String)
     case outOfRange(key: ConfigKey, value: String, allowed: ClosedRange<Int>)
+    /// Every retired key that is set, never empty.
+    case retiredKeys([RetiredKeyUse])
 }
 
 struct ConfigSources {
@@ -27,7 +29,7 @@ enum ConfigLoader {
         workingDirectory: String = FileManager.default.currentDirectoryPath
     ) throws -> E2EConfig {
         let dotenvValues = loadDotenvFile(at: dotenvPath, workingDirectory: workingDirectory)
-        return try load(from: env, dotenv: dotenvValues, workingDirectory: workingDirectory)
+        return try load(from: env, dotenv: dotenvValues, dotenvPath: dotenvPath, workingDirectory: workingDirectory)
     }
 
     static func loadWithSources(
@@ -47,7 +49,7 @@ enum ConfigLoader {
         workingDirectory: String = FileManager.default.currentDirectoryPath
     ) throws -> (E2EConfig, ConfigSources) {
         let dotenvValues = loadDotenvFile(at: dotenvPath, workingDirectory: workingDirectory)
-        let config = try load(from: env, dotenv: dotenvValues, workingDirectory: workingDirectory)
+        let config = try load(from: env, dotenv: dotenvValues, dotenvPath: dotenvPath, workingDirectory: workingDirectory)
         let sources = ConfigSources(dotenv: dotenvValues, environment: env, dotenvPath: dotenvPath)
         return (config, sources)
     }
@@ -60,11 +62,17 @@ enum ConfigLoader {
     }
 
     /// Relative paths in the values, and the default exclude file lookup, resolve against `workingDirectory`.
+    /// Throws for any retired key set in `dotenv` or `env`, naming `dotenvPath` as the file it came from.
     static func load(
         from env: [String: String],
         dotenv: [String: String],
+        dotenvPath: String = ".e2e.env",
         workingDirectory: String = FileManager.default.currentDirectoryPath
     ) throws -> E2EConfig {
+        let retired = RetiredKeyUse.find(envFile: dotenv, envFilePath: dotenvPath, environment: env)
+        guard retired.isEmpty else {
+            throw ConfigLoaderError.retiredKeys(retired)
+        }
         var merged = dotenv
         for (key, value) in env {
             merged[key] = value

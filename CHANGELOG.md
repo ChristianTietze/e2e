@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A config key renamed in 0.8 stops every command with a config error (exit `1`) that names its replacement and where it is set, for example `hint: E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8; rename it in ~/.config/e2e/worker.env`. Each retired key is listed, from the env file and from the environment, also when the new key is set too. `e2e config set` and `e2e config` refuse a retired key with the same message (exit `2`). Earlier versions ignored unknown `E2E_*` keys, so a renamed optional key would have fallen back to its default without a word. How to migrate: rename the keys `e2e doctor` lists.
+
 ### Changed
 
 - **Breaking:** the config keys that named the guest name the worker: `E2E_GUEST_ROOT` is `E2E_WORKER_ROOT`, `E2E_GUEST_OUT` is `E2E_WORKER_OUT`, `E2E_CLEAR_GUEST_OUT` is `E2E_CLEAR_WORKER_OUT`. Values are unchanged and the old names are not read. How to migrate: install 0.8 first, then rename the keys in every env file (`.e2e.env` and files passed with `--env-file`), shell profile and CI config, for example `sed -i '' -e 's/E2E_GUEST_ROOT/E2E_WORKER_ROOT/' -e 's/E2E_CLEAR_GUEST_OUT/E2E_CLEAR_WORKER_OUT/' -e 's/E2E_GUEST_OUT/E2E_WORKER_OUT/' .e2e.env`.

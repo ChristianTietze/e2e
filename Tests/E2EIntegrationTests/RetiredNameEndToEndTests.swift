@@ -1,0 +1,63 @@
+import Foundation
+import Testing
+
+@Suite("Retired names End-to-End")
+struct RetiredNameEndToEndTests {
+    private let e2e: EndToEndHarness
+
+    init() throws {
+        e2e = try EndToEndHarness()
+    }
+
+    private func writeEnvFile(_ name: String, _ content: String) throws {
+        try content.write(to: e2e.hostRoot.appendingPathComponent(name), atomically: true, encoding: .utf8)
+    }
+
+    @Test
+    func `a retired key in the env file stops with its replacement and the file`() async throws {
+        try writeEnvFile("worker.env", "E2E_GUEST_ROOT=/old\n")
+
+        let result = try await e2e.run(["exec", "-e", "worker.env", "--", "echo", "ok"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr == """
+            [ ] config loaded
+                hint: E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8; rename it in worker.env
+
+            """)
+        #expect(result.phases == [])
+    }
+
+    @Test
+    func `doctor lists every retired key from the env file and the environment, also next to the new key`() async throws {
+        try writeEnvFile(".e2e.env", "E2E_CLEAR_GUEST_OUT=0\nE2E_GUEST_OUT=/old/out\n")
+
+        let result = try await e2e.run(["doctor"], environment: ["E2E_GUEST_OUT": "/old/out"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr == """
+            [ ] config loaded
+                hint: E2E_GUEST_OUT was renamed to E2E_WORKER_OUT in 0.8; rename it in .e2e.env
+                hint: E2E_GUEST_OUT was renamed to E2E_WORKER_OUT in 0.8; rename it in the environment
+                hint: E2E_CLEAR_GUEST_OUT was renamed to E2E_CLEAR_WORKER_OUT in 0.8; rename it in .e2e.env
+
+            """)
+    }
+
+    @Test
+    func `config set refuses a retired key as a usage error`() async throws {
+        let result = try await e2e.run(["config", "set", "E2E_GUEST_ROOT", "/w"])
+
+        #expect(result.exitCode == 2)
+        #expect(result.stderr == "error: E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8 (target: .e2e.env)\n")
+        #expect(!FileManager.default.fileExists(atPath: e2e.hostRoot.appendingPathComponent(".e2e.env").path))
+    }
+
+    @Test
+    func `config refuses to print a retired key`() async throws {
+        let result = try await e2e.run(["config", "E2E_GUEST_OUT"])
+
+        #expect(result.exitCode == 2)
+        #expect(result.stderr.hasPrefix("error: E2E_GUEST_OUT was renamed to E2E_WORKER_OUT in 0.8\n"))
+    }
+}

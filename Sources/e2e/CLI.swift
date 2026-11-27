@@ -225,6 +225,9 @@ struct CLI {
                     if let exitCode = ConfigCommand.run(config: config, keyName: keyName, sources: sources) {
                         return exitCode
                     }
+                    if let retired = RetiredName.key(keyName!) {
+                        throw UsageError(message: retired.renamed)
+                    }
                     throw UsageError(message: "unknown config key '\(keyName!)'")
                 case .setInteractive:
                     let envFile = invocation.options.envFile ?? ".e2e.env"

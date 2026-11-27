@@ -112,7 +112,9 @@ enum DoctorCommand {
 
     static func reportConfigLoadFailure(_ error: Error, statusWriter: StatusWriter = defaultStatusWriter) {
         statusWriter("[ ] config loaded")
-        statusWriter("    hint: \(configHint(for: error))")
+        for hint in configHints(for: error) {
+            statusWriter("    hint: \(hint)")
+        }
     }
 
     private static func safeRunExit(_ command: [String], exitRunner: ExitRunner) async -> Int32 {
@@ -153,26 +155,28 @@ enum DoctorCommand {
         value.replacingOccurrences(of: "\n", with: " | ")
     }
 
-    private static func configHint(for error: Error) -> String {
+    private static func configHints(for error: Error) -> [String] {
         switch error {
         case let configError as ConfigLoaderError:
             switch configError {
             case let .missingRequiredKey(key):
-                return "set \(key.rawValue) in env or --env-file and rerun `e2e doctor`"
+                return ["set \(key.rawValue) in env or --env-file and rerun `e2e doctor`"]
             case let .invalidInteger(key, value):
-                return "set \(key.rawValue) to a valid integer (current: '\(value)') and rerun `e2e doctor`"
+                return ["set \(key.rawValue) to a valid integer (current: '\(value)') and rerun `e2e doctor`"]
             case let .invalidBoolean(key, value):
-                return "set \(key.rawValue) to 1/0 or true/false (current: '\(value)') and rerun `e2e doctor`"
+                return ["set \(key.rawValue) to 1/0 or true/false (current: '\(value)') and rerun `e2e doctor`"]
             case let .outOfRange(key, value, allowed):
-                return "set \(key.rawValue) to \(allowed.integerDescription) (current: '\(value)') and rerun `e2e doctor`"
+                return ["set \(key.rawValue) to \(allowed.integerDescription) (current: '\(value)') and rerun `e2e doctor`"]
+            case let .retiredKeys(uses):
+                return uses.map(\.hint)
             }
         case let usageError as CLI.UsageError:
             if usageError.message.hasPrefix("E2E_HOST_ROOT does not exist") {
-                return "set E2E_HOST_ROOT to an existing local directory and rerun `e2e doctor`"
+                return ["set E2E_HOST_ROOT to an existing local directory and rerun `e2e doctor`"]
             }
-            return usageError.message
+            return [usageError.message]
         default:
-            return error.localizedDescription
+            return [error.localizedDescription]
         }
     }
 

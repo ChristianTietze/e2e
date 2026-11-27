@@ -12,7 +12,7 @@ enum ConfigSetCommand {
             return "'\(key)' requires a boolean value (0, 1, true, false)"
         case let .outOfRange(_, _, allowed)?:
             return "'\(key)' requires \(allowed.integerDescription)"
-        case .missingRequiredKey?, nil:
+        case .missingRequiredKey?, .retiredKeys?, nil:
             return nil
         }
     }
@@ -91,6 +91,10 @@ enum ConfigSetCommand {
         }
     ) -> Int32 {
         if let key {
+            if let retired = RetiredName.key(key) {
+                promptWriter("error: \(retired.renamed) (target: \(envFile))\n")
+                return 2
+            }
             guard ConfigKey(rawValue: key) != nil else {
                 promptWriter("error: unknown key '\(key)' (target: \(envFile))\n")
                 return 2
