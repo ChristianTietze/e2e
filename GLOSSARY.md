@@ -121,3 +121,36 @@ _Avoid_: Guest exec, run
 **Pull**:
 The phase that copies worker out into host out; it runs even when the project command fails.
 _Avoid_: Fetch, download, pull artifacts
+
+## Sessions
+
+**Session**:
+One `ui` session on a worker login, from `start` to `stop` or `abort`, spanning many invocations.
+_Avoid_: Run, UI run
+
+**Request**:
+One action a session hands to the worker's driver, numbered without gaps from the session's start.
+_Avoid_: Step, command, call
+
+**Receipt**:
+The driver's answer to one request; an error receipt means no input reached the app.
+_Avoid_: Result, answer, response, reply
+
+**Selector**:
+How a request picks exactly one element in the app: by identifier, by text (its title or label), or by a point in the window.
+_Avoid_: Locator, query, matcher
+
+**Outcome**:
+Whether the last request has a receipt: answered if it has, unknown if it has not, in which case verify the app's state before repeating the request.
+_Avoid_: State
+
+**Test runner**:
+The XCTest process on the worker that carries out a session's requests in the app.
+_Avoid_: Runner, driver process
+
+**Stop**:
+The request that ends a session normally: the test runner finishes, and the session archive comes to the host.
+
+**Abort**:
+Ending a session without a request: the test runner is ended from outside, and the session archive comes to the host. Used when stop cannot finish.
+_Avoid_: Kill, cancel
