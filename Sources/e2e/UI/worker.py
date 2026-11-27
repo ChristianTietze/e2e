@@ -52,7 +52,8 @@ def abort_ready(session):
     if pidfile.exists():
         try:
             os.killpg(int(pidfile.read_text()), 0)
-        except ProcessLookupError:
+        # macOS answers EPERM for a group whose only members are zombies.
+        except (ProcessLookupError, PermissionError):
             pass
         else:
             return False

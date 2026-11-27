@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `e2e ui abort` no longer fails with `[Errno 1] Operation not permitted` when it runs just as the session's test runner exits. macOS reports a process group whose members have all exited but not yet been reaped as not permitted rather than gone.
 - A quoted `E2E_SSH_OPTS` value now reaches ssh as one argument in the sync and pull phases too. rsync split `-o 'ProxyCommand=ssh -W %h:%p jump'` into four ssh arguments, and refused to start ssh for a value containing an apostrophe.
 - `e2e ui stop` and `abort` exit with ssh's code and explain how to retry when fetching the session archive or releasing the worker session fails, instead of exiting 1 with a Python traceback.
 
