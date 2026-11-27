@@ -141,7 +141,7 @@ How a request picks exactly one element in the app: by identifier, by text (its 
 _Avoid_: Locator, query, matcher
 
 **Outcome**:
-Whether the last request has a receipt: answered if it has, unknown if it has not, in which case verify the app's state before repeating the request.
+Whether the last request has a receipt: answered if it has, unknown if it has not, in which case verify the app's state before repeating the request. A session without requests has no outcome.
 _Avoid_: State
 
 **Test runner**:
