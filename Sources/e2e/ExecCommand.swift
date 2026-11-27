@@ -98,48 +98,34 @@ enum ExecCommand {
                 statusWriter("[e2e] $ \(ShellWords(pullCommand).line)")
             }
             emit(.commandStart, phase: .pull, argv: pullCommand, traceSink: traceSink)
+            var pullFailure: Error?
             do {
                 let pullExitCode = try await runner(pullCommand)
                 emit(.commandExit, phase: .pull, argv: pullCommand, exitCode: pullExitCode, traceSink: traceSink)
                 let pullPhaseDurationMs = durationMs(since: pullPhaseStartedAt)
                 if guestExitCode == 0 && pullExitCode != 0 {
-                    emit(
-                        .phaseEnd,
-                        phase: .pull,
-                        exitCode: pullExitCode,
-                        durationMs: pullPhaseDurationMs,
-                        note: .failed,
-                        traceSink: traceSink
-                    )
+                    emit(.phaseEnd, phase: .pull, exitCode: pullExitCode, durationMs: pullPhaseDurationMs, note: .failed, traceSink: traceSink)
                     statusWriter("[e2e] pull failed after \(formatDuration(ms: pullPhaseDurationMs))")
-                    throw PhaseFailure(phase: .pull, exitCode: pullExitCode)
+                    pullFailure = PhaseFailure(phase: .pull, exitCode: pullExitCode)
+                } else {
+                    let note: TraceEvent.Note? = pullExitCode != 0 ? .ignoredDueToProjectCommandFailure : nil
+                    emit(.phaseEnd, phase: .pull, exitCode: pullExitCode, durationMs: pullPhaseDurationMs, note: note, traceSink: traceSink)
+                    statusWriter("[e2e] pull completed in \(formatDuration(ms: pullPhaseDurationMs))")
                 }
-                let note: TraceEvent.Note? = (pullExitCode != 0 && guestExitCode != 0) ? .ignoredDueToProjectCommandFailure : nil
-                emit(
-                    .phaseEnd,
-                    phase: .pull,
-                    exitCode: pullExitCode,
-                    durationMs: pullPhaseDurationMs,
-                    note: note,
-                    traceSink: traceSink
-                )
-                statusWriter("[e2e] pull completed in \(formatDuration(ms: pullPhaseDurationMs))")
             } catch {
                 emit(.commandError, phase: .pull, argv: pullCommand, note: .errorText("\(error)"), traceSink: traceSink)
                 let pullPhaseDurationMs = durationMs(since: pullPhaseStartedAt)
                 if guestExitCode == 0 {
                     emit(.phaseEnd, phase: .pull, durationMs: pullPhaseDurationMs, note: .error, traceSink: traceSink)
                     statusWriter("[e2e] pull errored after \(formatDuration(ms: pullPhaseDurationMs))")
-                    throw error
+                    pullFailure = error
+                } else {
+                    emit(.phaseEnd, phase: .pull, durationMs: pullPhaseDurationMs, note: .ignoredDueToProjectCommandFailure, traceSink: traceSink)
+                    statusWriter("[e2e] pull error ignored after \(formatDuration(ms: pullPhaseDurationMs))")
                 }
-                emit(
-                    .phaseEnd,
-                    phase: .pull,
-                    durationMs: pullPhaseDurationMs,
-                    note: .ignoredDueToProjectCommandFailure,
-                    traceSink: traceSink
-                )
-                statusWriter("[e2e] pull error ignored after \(formatDuration(ms: pullPhaseDurationMs))")
+            }
+            if let pullFailure {
+                throw pullFailure
             }
 
             if let guestExecError {

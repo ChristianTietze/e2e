@@ -73,6 +73,13 @@ struct EndToEndTests {
 
         #expect(result.exitCode == 31)
         #expect(result.phases == ["preflight", "sync", "clear", "execute", "pull"])
+        #expect(result.stderr.components(separatedBy: "\n").filter { $0.hasPrefix("[e2e] pull ") }.map { $0.components(separatedBy: " after ")[0] } == ["[e2e] pull failed"])
+        #expect(result.normalizedTrace.suffix(4) == [
+            .init(kind: "command_start", phase: "pull", exitCode: nil, note: nil),
+            .init(kind: "command_exit", phase: "pull", exitCode: 31, note: nil),
+            .init(kind: "phase_end", phase: "pull", exitCode: 31, note: "failed"),
+            .init(kind: "process_exit", phase: nil, exitCode: 31, note: nil),
+        ])
     }
 
     @Test
