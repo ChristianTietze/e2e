@@ -26,10 +26,10 @@ Work through the tasks below, one small commit each, and tick them off here. Rem
 - `E2E_SSH_HOST`, `E2E_SSH_USER`, `E2E_SSH_PORT`, `E2E_SSH_OPTS` keep their names: they are settings of the ssh connection, and "SSH host" is avoided only in prose.
 - Example values (`E2E_SSH_USER=runner`, `/Users/runner/...`) stay; `runner` there is an example account name, not the retired term.
 
-## Open
-
-- Retired-name errors (task 01): keep them through 0.9, or drop them then?
-- Task 10: history key name, default and layout. Task 11: "worker busy" exit code and orphan handling.
+- History (task 10): key `E2E_HISTORY_DIR`, default `e2e-history` in the host root, with `runs/<start-time>-<run-id>/` and `sessions/<session-id>/`.
+- Worker busy (task 11): exit code `75` (sysexits `EX_TEMPFAIL`). An orphaned project command is not tracked: the next run proceeds, and README states that a project command may outlive a host that died during execute.
+- Trace (task 04): `phase_start` carries `"traceVersion":2` from 0.8 on.
+- Whether retired-name errors stay through 0.9, and task 15, become GitHub issues when this file is removed.
 
 ## Tasks and order
 
@@ -74,10 +74,6 @@ Nothing for users; this task makes the renames in 02, 03 and 08 loud.
 
 - Tests: retired key in the env file, in the environment, both; a retired and a new key set together (still an error, so a stale line cannot linger); `config set` with a retired key; each retired flag in each parser, including `e2e ui --timeout-ssh 5 status`.
 - The error names the file the key came from.
-
-#### Open
-
-- Keep these errors through 0.9, or drop them then?
 
 ## [ ] 02 Rename guest config keys to worker keys
 
@@ -190,9 +186,7 @@ Event kinds, ordering, `argv`, `exitCode`, `durationMs` and `timestamp` are unch
 - Trace golden tests updated; one test asserts the full set of phase strings.
 - CHANGELOG entry marked **Breaking** with the table above.
 
-#### Open
-
-- Add a `traceVersion` field to `phase_start` so consumers can tell formats apart? Nothing in the trace says which version wrote it.
+- `phase_start` gains `"traceVersion":2` (Decisions), so consumers can tell 0.8 traces from 0.7 ones.
 
 ## [ ] 05 Rename guest to worker in doctor checks, help, messages and docs
 
@@ -367,7 +361,7 @@ Implements ADR 0002.
 
 #### Change
 
-- A new config key names the history directory. Name, default and layout are decided in this task before implementation (proposal: `E2E_HISTORY`, default `e2e-history/` in the host root, with `runs/<start-time>-<run-id>/` and `sessions/<session-id>/`). The default must not be a cache location, since history is meant to be kept.
+- A new config key names the history directory. `E2E_HISTORY_DIR`, default `e2e-history` in the host root, with `runs/<start-time>-<run-id>/` and `sessions/<session-id>/`. The default must not be a cache location, since history is meant to be kept.
 - After pull, every run (`exec` and `provision`, with or without clear) copies host out into its run folder, also when the project command failed.
 - `ui` writes screenshots and the session archive into the session folder, never into host out. `client.py` receives the history path instead of host out.
 - Replies that name a path (`observe` screenshot, `stop`/`abort` archive) point into the session folder.
@@ -399,7 +393,7 @@ Two concurrent runs against one worker root overwrite each other: the second syn
 
 - A run holds an exclusive lock per worker root, on the worker, from before sync until pull ends, so runs from different hosts are covered. Every phase is a separate ssh or rsync connection, so the lock needs its own long-lived holder: one extra ssh connection for the whole run.
 - macOS has no `flock(1)`; use `/usr/bin/lockf` with a holder that blocks on stdin, for example `lockf -t 0 <lockfile> cat`. When the host process dies, the connection closes, `cat` reads EOF and the lock is released. This holds without a tty (no SIGHUP) and with ControlMaster in `E2E_SSH_OPTS`.
-- A second run fails before sync with a "worker busy" error and its own exit code, naming the worker root and, if known, the holder (host, start time).
+- A second run fails before sync with a "worker busy" error and exit code `75`, naming the worker root and, if known, the holder (host, start time).
 - This is not the `ui` mechanism: the `ui` flock is held for one call only (`guest.py:235`), and session exclusivity is the `active` symlink.
 
 #### Migration
@@ -411,12 +405,8 @@ Two concurrent runs against one worker root overwrite each other: the second syn
 
 - Integration test with two overlapping runs: one succeeds, one fails before sync with the busy error.
 - Killing the host process mid-run releases the lock.
-- State the orphan guarantee: if the host dies during execute, the project command may keep running and writing worker out after the lock is released. Decide whether the next run waits for it, kills it, or only warns.
+- State the orphan guarantee: if the host dies during execute, the project command may keep running and writing worker out after the lock is released. The next run neither waits for it nor kills it.
 
-#### Open
-
-- Exit code value.
-- Orphan handling (above).
 
 ## [ ] 12 Rename internal types to the glossary
 
