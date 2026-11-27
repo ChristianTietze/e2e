@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-11-27
+
 ### Changed
 
 - `E2E_SSH_PORT` outside `1` to `65535` and `E2E_TIMEOUT_SSH` below `1` stop every command with a config error (exit `1`) that names the key, the value and the range, for example `hint: set E2E_SSH_PORT to an integer from 1 to 65535 (current: '70000')`. `e2e config set` refuses to write them. Earlier versions passed such values to ssh.
