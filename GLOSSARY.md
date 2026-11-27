@@ -73,3 +73,17 @@ The folder in the history that keeps what one run brought back, assembled from h
 
 **Session folder**:
 The folder in the history that keeps one session's screenshots and session archive.
+
+## What comes back
+
+**Artifact**:
+A file a run's project command leaves in worker out, brought back to the host by the pull; files written anywhere else on the worker are not artifacts.
+_Avoid_: Output, results
+
+**Evidence**:
+What a session records about itself: its log, its requests and their receipts, and the test runner's output, wherever that record currently sits.
+_Avoid_: Session data, logs, results
+
+**Session archive**:
+The packed copy of one session's evidence, brought to the host when the session ends.
+_Avoid_: Tarball, evidence bundle
