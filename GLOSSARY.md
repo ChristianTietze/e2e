@@ -45,3 +45,31 @@ _Avoid_: Ignore, filter, inline exclude
 **Exclude file**:
 `e2e/excludes.rsync`, which holds exclude patterns one per line.
 _Avoid_: Ignore file, rsync filter
+
+## Directories
+
+**Host root**:
+The project directory on the host that `e2e` syncs to the worker.
+_Avoid_: Project dir, source dir
+
+**Worker root**:
+The worker's mirror of the host root; files that exist only on the worker are removed on sync, except paths matching an exclude pattern.
+_Avoid_: Guest root, remote dir, checkout
+
+**Worker out**:
+The directory on the worker where a run's project command leaves what it wants brought back; emptied by the clear phase.
+_Avoid_: Guest out, output dir
+
+**Host out**:
+The host's copy of worker out after the latest pull, overwritten by every pull; a staging area, not a place to keep things.
+_Avoid_: Results, artifacts dir, output dir
+
+**History**:
+The host directory that keeps one run folder per run and one session folder per session; unlike host out, nothing in it is overwritten by a pull.
+_Avoid_: Results, collection, archive, cache
+
+**Run folder**:
+The folder in the history that keeps what one run brought back, assembled from host out after the pull.
+
+**Session folder**:
+The folder in the history that keeps one session's screenshots and session archive.
