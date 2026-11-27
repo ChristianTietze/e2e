@@ -78,7 +78,7 @@ struct CLI {
           doctor [options]                 verify host, guest, and connectivity
           config [<key>]                   print resolved configuration
           config set [KEY VALUE]           update dotenv file
-          exec [options] -- <cmd...>       sync, run, pull artifacts
+          exec [options] -- <cmd...>       sync, execute, pull
           provision --script <path>        run a guest setup script
 
         options (common):
@@ -547,12 +547,12 @@ struct CLI {
     ) {
         writer("[e2e] dry run: nothing executed. These commands would run, in order:")
         writer("[preflight] \(ShellWords(SSHRsync.preflightArgs(config: config)).line)")
-        writer("[sync host->guest] \(ShellWords(SSHRsync.rsyncHostToGuestArgs(config: config)).line)")
+        writer("[sync] \(ShellWords(SSHRsync.rsyncHostToGuestArgs(config: config)).line)")
         if config.clearGuestOut {
-            writer("[clear guest out] \(ShellWords(SSHRsync.clearGuestOutArgs(config: config)).line)")
+            writer("[clear] \(ShellWords(SSHRsync.clearGuestOutArgs(config: config)).line)")
         }
-        writer("[guest exec] \(ShellWords(SSHRsync.guestExecArgs(config: config, guestCommand: guestCommand)).line)")
-        writer("[pull artifacts] \(ShellWords(SSHRsync.rsyncGuestToHostArgs(config: config)).line)")
+        writer("[execute] \(ShellWords(SSHRsync.guestExecArgs(config: config, guestCommand: guestCommand)).line)")
+        writer("[pull] \(ShellWords(SSHRsync.rsyncGuestToHostArgs(config: config)).line)")
     }
 
     private func makeTraceSink(config: E2EConfig) -> any TraceSink {

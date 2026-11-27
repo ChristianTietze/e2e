@@ -16,8 +16,8 @@ struct TraceEvent: Codable, Equatable {
         case failed
         /// The runner threw instead of returning an exit code.
         case error
-        /// The pull failed after the guest command had, so the guest's exit code stands.
-        case ignoredDueToGuestFailure
+        /// The pull failed after the project command had, so the project command's exit code stands.
+        case ignoredDueToProjectCommandFailure
         /// What the runner threw, on `command_error`.
         case errorText(String)
 
@@ -25,7 +25,7 @@ struct TraceEvent: Codable, Equatable {
             switch self {
             case .failed: "failed"
             case .error: "error"
-            case .ignoredDueToGuestFailure: "ignored_due_to_guest_failure"
+            case .ignoredDueToProjectCommandFailure: "ignored_due_to_project_command_failure"
             case let .errorText(text): text
             }
         }
@@ -36,7 +36,12 @@ struct TraceEvent: Codable, Equatable {
         }
     }
 
+    /// The trace format version, written on `phase_start` only.
+    static let formatVersion = 2
+
     let kind: Kind
+    /// `formatVersion` on `phase_start`, nil on every other kind.
+    let traceVersion: Int?
     let phase: ExecCommand.Phase?
     let argv: [String]?
     let exitCode: Int32?
@@ -54,6 +59,7 @@ struct TraceEvent: Codable, Equatable {
         note: Note? = nil
     ) {
         self.kind = kind
+        self.traceVersion = kind == .phaseStart ? Self.formatVersion : nil
         self.phase = phase
         self.argv = argv
         self.exitCode = exitCode
@@ -72,7 +78,7 @@ extension TraceEvent {
             if kind == .commandError {
                 return .errorText(text)
             }
-            guard let note = [Note.failed, .error, .ignoredDueToGuestFailure].first(where: { $0.wireValue == text }) else {
+            guard let note = [Note.failed, .error, .ignoredDueToProjectCommandFailure].first(where: { $0.wireValue == text }) else {
                 throw DecodingError.dataCorruptedError(forKey: .note, in: container, debugDescription: "unknown note '\(text)'")
             }
             return note

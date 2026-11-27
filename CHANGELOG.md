@@ -13,6 +13,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** each phase has one name, in the trace, in status lines, in error messages and in dry runs: `preflight`, `sync`, `clear`, `execute`, `pull`. `phase_start` events carry `"traceVersion":2`, absent in earlier traces. How to migrate: in tools that read `E2E_TRACE_FILE` or match stderr, replace
+
+  | 0.7 | 0.8 |
+  |---|---|
+  | `"phase":"sync_host_to_guest"` | `"phase":"sync"` |
+  | `"phase":"clear_guest_out"` | `"phase":"clear"` |
+  | `"phase":"guest_exec"` | `"phase":"execute"` |
+  | `"phase":"pull_guest_to_host"` | `"phase":"pull"` |
+  | `"note":"ignored_due_to_guest_failure"` | `"note":"ignored_due_to_project_command_failure"` |
+  | `[e2e] sync host->guest`, `[sync host->guest]` | `[e2e] sync`, `[sync]` |
+  | `[e2e] clear guest out`, `[clear guest out]` | `[e2e] clear`, `[clear]` |
+  | `[e2e] guest exec`, `[guest exec]` | `[e2e] execute`, `[execute]` |
+  | `[e2e] pull artifacts`, `[pull artifacts]` | `[e2e] pull`, `[pull]` |
+
+  Event kinds, ordering, `argv`, `exitCode`, `durationMs` and `timestamp` are unchanged.
 - **Breaking:** the ssh connect timeout is named for what it bounds: `E2E_TIMEOUT_SSH` is `E2E_CONNECT_TIMEOUT` and `--timeout-ssh` is `--connect-timeout` (`-t` is unchanged), for `exec`, `provision`, `doctor` and `ui`. It sets only how long ssh may take to connect; a project command still runs as long as it takes. `--timeout-ssh` is a usage error (exit `2`) that names `--connect-timeout`. How to migrate: rename `E2E_TIMEOUT_SSH` in env files and the environment, and replace `--timeout-ssh` with `--connect-timeout` in scripts and agent instructions.
 - **Breaking:** the config keys that named the guest name the worker: `E2E_GUEST_ROOT` is `E2E_WORKER_ROOT`, `E2E_GUEST_OUT` is `E2E_WORKER_OUT`, `E2E_CLEAR_GUEST_OUT` is `E2E_CLEAR_WORKER_OUT`. Values are unchanged and the old names are not read. How to migrate: install 0.8 first, then rename the keys in every env file (`.e2e.env` and files passed with `--env-file`), shell profile and CI config, for example `sed -i '' -e 's/E2E_GUEST_ROOT/E2E_WORKER_ROOT/' -e 's/E2E_CLEAR_GUEST_OUT/E2E_CLEAR_WORKER_OUT/' -e 's/E2E_GUEST_OUT/E2E_WORKER_OUT/' .e2e.env`.
 - `e2e config` prints `E2E_RSYNC_EXCLUDES` as the patterns rsync receives, joined by commas: `.git, .build,` prints as `.git,.build`.

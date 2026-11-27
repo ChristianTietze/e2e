@@ -8,7 +8,7 @@
 
 - Keep host mouse/keyboard free while XCUITests run in the guest.
 - Reuse your existing project commands (`make`, `xcodebuild`, scripts).
-- Get deterministic orchestration: sync -> run -> pull artifacts.
+- Get deterministic orchestration: sync -> execute -> pull.
 - Drive a guest app by hand or from an agent (`e2e ui`): click, type, read the accessibility tree, take screenshots.
 - Capture machine-readable JSONL traces for debugging and regression tests.
 
@@ -23,7 +23,7 @@ e2e init                        # scaffold .e2e.env and e2e/excludes.rsync
 nano .e2e.env                   # fill in SSH host, paths, etc.
 e2e doctor                      # verify host, guest, and connectivity
 e2e config                      # inspect resolved configuration
-e2e exec -- make smoke          # sync, run, pull artifacts
+e2e exec -- make smoke          # sync, execute, pull
 ```
 
 ## Commands
@@ -138,10 +138,10 @@ The main command. Syncs your project to the guest, runs a command there, and pul
 **Pipeline phases:**
 
 1. **Preflight** — SSH connectivity check (`ssh … 'echo ok'`).
-2. **Sync host → guest** — `rsync` the project from `E2E_HOST_ROOT` to `E2E_WORKER_ROOT`.
-3. **Clear guest output** — `rm -rf` + `mkdir -p` on `E2E_WORKER_OUT` (unless `--no-clear-out`).
-4. **Guest exec** — runs your command via `ssh … "cd '<guest_root>' && '<arg>' '<arg>' …"`.
-5. **Pull guest → host** — `rsync` artifacts from `E2E_WORKER_OUT` to `E2E_HOST_OUT`.
+2. **Sync** — `rsync` the project from `E2E_HOST_ROOT` to `E2E_WORKER_ROOT`.
+3. **Clear** — `rm -rf` + `mkdir -p` on `E2E_WORKER_OUT` (unless `--no-clear-out`).
+4. **Execute** — runs your command via `ssh … "cd '<guest_root>' && '<arg>' '<arg>' …"`.
+5. **Pull** — `rsync` artifacts from `E2E_WORKER_OUT` to `E2E_HOST_OUT`.
 
 Each argument after `--` is quoted on its own, so shell syntax such as `&&`, pipes or globs reaches the guest as literal text. Wrap it in a shell when you need it: `e2e exec -- sh -c 'make build && make smoke'`.
 
@@ -152,28 +152,28 @@ Status lines go to stderr:
 ```
 [e2e] preflight...
 [e2e] preflight completed in 0.20s
-[e2e] sync host->guest...
-[e2e] sync host->guest completed in 0.19s
-[e2e] clear guest out...
-[e2e] clear guest out completed in 0.02s
-[e2e] guest exec...
-[e2e] guest exec completed in 0.02s
-[e2e] pull artifacts...
-[e2e] pull artifacts completed in 0.02s
+[e2e] sync...
+[e2e] sync completed in 0.19s
+[e2e] clear...
+[e2e] clear completed in 0.02s
+[e2e] execute...
+[e2e] execute completed in 0.02s
+[e2e] pull...
+[e2e] pull completed in 0.02s
 [e2e] total runtime 0.47s
 ```
 
-The guest exec line reads `completed` whatever the command's exit code. A failed preflight, sync, clear or pull prints `failed after` and stops with `error: preflight failed (exit 255)`.
+The execute line reads `completed` whatever the command's exit code. A failed preflight, sync, clear or pull prints `failed after` and stops with `error: preflight failed (exit 255)`.
 
 `--dry-run` prints one line per phase, ready to paste into a shell:
 
 ```
 [e2e] dry run: nothing executed. These commands would run, in order:
 [preflight] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local 'echo ok'
-[sync host->guest] rsync -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' /Users/me/project/ runner@vm.local:/Users/runner/work/project/
-[clear guest out] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local "rm -rf '/Users/runner/work/project/e2e-out' && mkdir -p '/Users/runner/work/project/e2e-out'"
-[guest exec] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local "cd '/Users/runner/work/project' && 'make' 'smoke'"
-[pull artifacts] rsync -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' runner@vm.local:/Users/runner/work/project/e2e-out/ /Users/me/project/e2e-out/
+[sync] rsync -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' /Users/me/project/ runner@vm.local:/Users/runner/work/project/
+[clear] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local "rm -rf '/Users/runner/work/project/e2e-out' && mkdir -p '/Users/runner/work/project/e2e-out'"
+[execute] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local "cd '/Users/runner/work/project' && 'make' 'smoke'"
+[pull] rsync -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' runner@vm.local:/Users/runner/work/project/e2e-out/ /Users/me/project/e2e-out/
 ```
 
 **Examples:**
@@ -291,17 +291,18 @@ E2E_TRACE_FILE=.e2e-trace.jsonl e2e exec -- make smoke
 Each line is one JSON object. Fields without a value are left out, and key order is unspecified.
 
 - `kind`: `phase_start | phase_end | command_start | command_exit | command_error | process_exit`
-- `phase`: phase name (`preflight`, `sync_host_to_guest`, `clear_guest_out`, `guest_exec`, `pull_guest_to_host`); absent on `process_exit`
+- `traceVersion`: `2`, on `phase_start` only, so a consumer can tell a 0.8 trace from an older one (which has no `traceVersion`)
+- `phase`: phase name (`preflight`, `sync`, `clear`, `execute`, `pull`); absent on `process_exit`
 - `argv`: command argv array, on command events
 - `exitCode`: integer
 - `durationMs`: integer duration in milliseconds, on `phase_end` and `process_exit`
 - `timestamp`: ISO-8601 string in UTC with milliseconds, for example `2026-11-26T06:13:07.250Z`
-- `note`: `failed`, `error`, `ignored_due_to_guest_failure`, or the error text of a `command_error`
+- `note`: `failed`, `error`, `ignored_due_to_project_command_failure`, or the error text of a `command_error`
 
 A run whose preflight cannot reach the guest:
 
 ```json
-{"kind":"phase_start","phase":"preflight","timestamp":"2026-11-26T06:12:27.842Z"}
+{"traceVersion":2,"kind":"phase_start","phase":"preflight","timestamp":"2026-11-26T06:12:27.842Z"}
 {"kind":"command_start","phase":"preflight","argv":["ssh","-p","22","-o","ConnectTimeout=5","-o","BatchMode=yes","-o","StrictHostKeyChecking=accept-new","runner@vm.local","echo ok"],"timestamp":"2026-11-26T06:12:27.843Z"}
 {"kind":"command_exit","phase":"preflight","argv":["ssh","-p","22","-o","ConnectTimeout=5","-o","BatchMode=yes","-o","StrictHostKeyChecking=accept-new","runner@vm.local","echo ok"],"exitCode":255,"timestamp":"2026-11-26T06:12:27.867Z"}
 {"kind":"phase_end","phase":"preflight","exitCode":255,"durationMs":25,"timestamp":"2026-11-26T06:12:27.867Z","note":"failed"}

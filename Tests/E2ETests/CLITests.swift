@@ -150,14 +150,14 @@ struct CLISuite {
         CLI.dryRun(guestCommand: ["echo", "ok"], config: config, writer: { lines.append($0) })
 
         let ssh = "ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
-        let clear = "[clear guest out] \(ssh) builder@vm.local \"rm -rf '/guest/project/out' && mkdir -p '/guest/project/out'\""
+        let clear = "[clear] \(ssh) builder@vm.local \"rm -rf '/guest/project/out' && mkdir -p '/guest/project/out'\""
         #expect(lines == [
             "[e2e] dry run: nothing executed. These commands would run, in order:",
             "[preflight] \(ssh) builder@vm.local 'echo ok'",
-            "[sync host->guest] rsync -az --delete --mkpath -e '\(ssh)' /host/project/ builder@vm.local:/guest/project/",
+            "[sync] rsync -az --delete --mkpath -e '\(ssh)' /host/project/ builder@vm.local:/guest/project/",
         ] + (clearGuestOut ? [clear] : []) + [
-            "[guest exec] \(ssh) builder@vm.local \"cd '/guest/project' && 'echo' 'ok'\"",
-            "[pull artifacts] rsync -az --delete --mkpath -e '\(ssh)' builder@vm.local:/guest/project/out/ /host/out/",
+            "[execute] \(ssh) builder@vm.local \"cd '/guest/project' && 'echo' 'ok'\"",
+            "[pull] rsync -az --delete --mkpath -e '\(ssh)' builder@vm.local:/guest/project/out/ /host/out/",
         ])
     }
 

@@ -138,7 +138,7 @@ sed -i '' -e 's/E2E_GUEST_ROOT/E2E_WORKER_ROOT/' -e 's/E2E_CLEAR_GUEST_OUT/E2E_C
 - Retired key and flag fail through 01.
 - `e2e ui -t 10 status` and `e2e ui --connect-timeout 10 status` both work.
 
-## [ ] 04 Rename trace phases and status lines to sync, clear, execute, pull
+## [x] 04 Rename trace phases and status lines to sync, clear, execute, pull
 
 #### Problem
 

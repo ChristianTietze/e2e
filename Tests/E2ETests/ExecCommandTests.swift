@@ -75,7 +75,7 @@ struct ExecCommandSuite {
 
         #expect(try exitCode.get() == 11)
         #expect(recorder.trace.last == "process_exit - 11 -")
-        #expect(recorder.trace.dropLast().last == "phase_end pull_guest_to_host \(pull.map(String.init) ?? "-") ignored_due_to_guest_failure")
+        #expect(recorder.trace.dropLast().last == "phase_end pull \(pull.map(String.init) ?? "-") ignored_due_to_project_command_failure")
     }
 
     @Test
@@ -85,14 +85,14 @@ struct ExecCommandSuite {
         #expect(throws: SpawnError.self) { try exitCode.get() }
         #expect(recorder.lastArguments.suffix(2) == ["cd '/guest/project' && 'run-tests'", "/host/out/"])
         #expect(recorder.trace.suffix(9) == [
-            "phase_start guest_exec - -",
-            "command_start guest_exec - -",
-            "command_error guest_exec - spawn failed",
-            "phase_end guest_exec - error",
-            "phase_start pull_guest_to_host - -",
-            "command_start pull_guest_to_host - -",
-            "command_exit pull_guest_to_host 0 -",
-            "phase_end pull_guest_to_host 0 -",
+            "phase_start execute - -",
+            "command_start execute - -",
+            "command_error execute - spawn failed",
+            "phase_end execute - error",
+            "phase_start pull - -",
+            "command_start pull - -",
+            "command_exit pull 0 -",
+            "phase_end pull 0 -",
             "process_exit - 1 -",
         ])
     }
@@ -103,8 +103,8 @@ struct ExecCommandSuite {
 
         #expect(throws: SpawnError.self) { try exitCode.get() }
         #expect(recorder.trace.suffix(3) == [
-            "command_error pull_guest_to_host - spawn failed",
-            "phase_end pull_guest_to_host - error",
+            "command_error pull - spawn failed",
+            "phase_end pull - error",
             "process_exit - 1 -",
         ])
     }
@@ -117,14 +117,14 @@ struct ExecCommandSuite {
         #expect(recorder.statusShape == [
             "[e2e] preflight...",
             "[e2e] preflight completed in Ns",
-            "[e2e] sync host->guest...",
-            "[e2e] sync host->guest completed in Ns",
-            "[e2e] clear guest out...",
-            "[e2e] clear guest out completed in Ns",
-            "[e2e] guest exec...",
-            "[e2e] guest exec completed in Ns",
-            "[e2e] pull artifacts...",
-            "[e2e] pull artifacts completed in Ns",
+            "[e2e] sync...",
+            "[e2e] sync completed in Ns",
+            "[e2e] clear...",
+            "[e2e] clear completed in Ns",
+            "[e2e] execute...",
+            "[e2e] execute completed in Ns",
+            "[e2e] pull...",
+            "[e2e] pull completed in Ns",
             "[e2e] total runtime Ns",
         ])
     }
@@ -136,13 +136,13 @@ struct ExecCommandSuite {
         #expect(recorder.statusShape.filter { !$0.contains(" in Ns") && !$0.contains("runtime") } == [
             "[e2e] preflight...",
             "[e2e] $ \(ssh) builder@vm.local 'echo ok'",
-            "[e2e] sync host->guest...",
+            "[e2e] sync...",
             "[e2e] $ rsync -az --delete --mkpath -e '\(ssh)' /host/project/ builder@vm.local:/guest/project/",
-            "[e2e] clear guest out...",
+            "[e2e] clear...",
             "[e2e] $ \(ssh) builder@vm.local \"rm -rf '/guest/project/out' && mkdir -p '/guest/project/out'\"",
-            "[e2e] guest exec...",
+            "[e2e] execute...",
             "[e2e] $ \(ssh) builder@vm.local \"cd '/guest/project' && 'run-tests'\"",
-            "[e2e] pull artifacts...",
+            "[e2e] pull...",
             "[e2e] $ rsync -az --delete --mkpath -e '\(ssh)' builder@vm.local:/guest/project/out/ /host/out/",
         ])
     }

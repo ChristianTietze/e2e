@@ -6,7 +6,7 @@ This project prioritizes correctness of orchestration behavior and deterministic
 
 These hold across every command. Change them only on purpose.
 
-- `exec` runs its phases in a fixed order: preflight, sync host->guest, clear guest out (optional), guest exec, pull artifacts. Config, preflight and sync failures stop the run before the guest command.
+- `exec` runs its phases in a fixed order: preflight, sync, clear (optional), execute, pull. Config, preflight and sync failures stop the run before the guest command.
 - Pull runs after every guest command attempt, so failed runs still bring back their artifacts. The guest command's exit code wins. A pull failure decides the exit code only when the guest command exited `0`.
 - A failed phase exits with that phase command's own exit code (for example `255` from ssh). Usage errors exit `2`; config and internal errors exit `1`.
 - Spawn processes from argv arrays, never from a host shell string. Two strings are split by another program, so each is quoted by that program's rules: the guest shell gets `cd <guest root> && <command>` with every part quoted by `SSHRsync.shellQuote`, and rsync gets its `-e` ssh command as `RsyncWords`, quoted by [rsync's own `--rsh` rules](https://download.samba.org/pub/rsync/rsync.1#opt--rsh), not a shell's.
@@ -96,12 +96,13 @@ Swift test layers:
 One JSON object per line. Absent values are omitted, not written as `null`, and key order is unspecified.
 
 - `kind`: `phase_start`, `phase_end`, `command_start`, `command_exit`, `command_error`, `process_exit`
-- `phase`: `preflight`, `sync_host_to_guest`, `clear_guest_out`, `guest_exec`, `pull_guest_to_host`
+- `traceVersion`: int, on `phase_start` only; `2` since 0.8 (`TraceEvent.formatVersion`), absent before. Bump it with any breaking change to this contract.
+- `phase`: `preflight`, `sync`, `clear`, `execute`, `pull`
 - `argv`: `[string]`, on command events
 - `exitCode`: int
 - `durationMs`: int, on `phase_end` and `process_exit`
 - `timestamp`: ISO-8601 string in UTC with milliseconds (`TraceEvent.timestampFormat`)
-- `note`: `failed` (non-zero exit), `error` (runner threw), `ignored_due_to_guest_failure` (pull failed after the guest command failed), or the error text on `command_error`
+- `note`: `failed` (non-zero exit), `error` (runner threw), `ignored_due_to_project_command_failure` (pull failed after the guest command failed), or the error text on `command_error`
 
 Ordering:
 

@@ -11,7 +11,7 @@ How it is used:
 Phase inference:
 - preflight: last argv item is exactly "echo ok"
 - clear: last argv item starts with "rm -rf " and contains " && mkdir -p "
-- exec: last argv item starts with "cd " and contains " && "
+- execute: last argv item starts with "cd " and contains " && "
 - doctor: last argv item is one of "rsync --version", "xcodebuild -version", "mise --version"
 - ui: last argv item starts with "python3 -c " (the `e2e ui` guest script); prints `FAKE_UI_REPLY` (default "{}")
 - otherwise: "unknown"
@@ -33,7 +33,7 @@ def infer_phase(argv: list[str]) -> str:
     if last_arg.startswith("rm -rf ") and " && mkdir -p " in last_arg:
         return "clear"
     if last_arg.startswith("cd ") and " && " in last_arg:
-        return "exec"
+        return "execute"
     if last_arg in {"rsync --version", "xcodebuild -version", "mise --version"}:
         return "doctor"
     if last_arg.startswith("python3 -c "):

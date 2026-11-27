@@ -14,7 +14,7 @@ struct EndToEndTests {
         let result = try await e2e.run(["exec", "--", "echo", "ok"])
 
         #expect(result.exitCode == 0)
-        #expect(result.phases == ["preflight", "sync", "clear", "exec", "pull"])
+        #expect(result.phases == ["preflight", "sync", "clear", "execute", "pull"])
         #expect(result.stderr.contains("[e2e] total runtime"))
     }
 
@@ -23,7 +23,7 @@ struct EndToEndTests {
         let result = try await e2e.run(["exec", "--no-clear-out", "--", "echo", "ok"])
 
         #expect(result.exitCode == 0)
-        #expect(result.phases == ["preflight", "sync", "exec", "pull"])
+        #expect(result.phases == ["preflight", "sync", "execute", "pull"])
     }
 
     @Test
@@ -32,7 +32,7 @@ struct EndToEndTests {
 
         #expect(result.exitCode == 0)
         #expect(result.stderr.contains("""
-            [e2e] guest exec...
+            [e2e] execute...
             [e2e] $ ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
             runner@vm.local "cd '/guest/work' && 'echo' 'ok'"
 
@@ -47,9 +47,9 @@ struct EndToEndTests {
         #expect(result.phases == [])
         #expect(result.traceEvents.isEmpty)
         #expect(result.stderr.contains("""
-            [sync host->guest] rsync -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' \
+            [sync] rsync -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' \
             \(e2e.hostRoot.path)/ runner@vm.local:/guest/work/
-            [guest exec] ssh
+            [execute] ssh
             """))
     }
 
@@ -57,11 +57,11 @@ struct EndToEndTests {
     func `guest failure returns guest code and still pulls`() async throws {
         let result = try await e2e.run(
             ["exec", "--", "echo", "ok"],
-            environment: ["FAKE_FAIL_PHASE": "exec", "FAKE_FAIL_CODE": "23"]
+            environment: ["FAKE_FAIL_PHASE": "execute", "FAKE_FAIL_CODE": "23"]
         )
 
         #expect(result.exitCode == 23)
-        #expect(result.phases == ["preflight", "sync", "clear", "exec", "pull"])
+        #expect(result.phases == ["preflight", "sync", "clear", "execute", "pull"])
     }
 
     @Test
@@ -72,7 +72,7 @@ struct EndToEndTests {
         )
 
         #expect(result.exitCode == 31)
-        #expect(result.phases == ["preflight", "sync", "clear", "exec", "pull"])
+        #expect(result.phases == ["preflight", "sync", "clear", "execute", "pull"])
     }
 
     @Test
@@ -87,14 +87,14 @@ struct EndToEndTests {
         )
 
         #expect(result.exitCode == 0)
-        #expect(result.phases == ["preflight", "sync", "exec", "pull"])
+        #expect(result.phases == ["preflight", "sync", "execute", "pull"])
         #expect(result.fakeCalls[2].argv.last == "cd '/guest/work' && 'bash' 'e2e/setup-guest.sh'")
     }
 
     @Test(arguments: [
         ("preflight", Int32(255), ["preflight"], "[e2e] preflight failed after", "error: preflight failed (exit 255)\n"),
-        ("sync", Int32(12), ["preflight", "sync"], "[e2e] sync host->guest failed after", "error: sync host->guest failed (exit 12)\n"),
-        ("clear", Int32(3), ["preflight", "sync", "clear"], "[e2e] clear guest out failed after", "error: clear guest out failed (exit 3)\n"),
+        ("sync", Int32(12), ["preflight", "sync"], "[e2e] sync failed after", "error: sync failed (exit 12)\n"),
+        ("clear", Int32(3), ["preflight", "sync", "clear"], "[e2e] clear failed after", "error: clear failed (exit 3)\n"),
     ])
     func `a failed phase before the guest command stops the run with its own exit code`(
         failPhase: String,
@@ -150,6 +150,6 @@ struct EndToEndTests {
         )
 
         #expect(result.exitCode == 0)
-        #expect(result.phases == ["preflight", "sync", "clear", "exec", "pull"])
+        #expect(result.phases == ["preflight", "sync", "clear", "execute", "pull"])
     }
 }

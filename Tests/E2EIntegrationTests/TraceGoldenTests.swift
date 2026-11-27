@@ -19,25 +19,25 @@ struct TraceGoldenTests {
             .init(kind: "command_exit", phase: "preflight", exitCode: 0, note: nil),
             .init(kind: "phase_end", phase: "preflight", exitCode: 0, note: nil),
 
-            .init(kind: "phase_start", phase: "sync_host_to_guest", exitCode: nil, note: nil),
-            .init(kind: "command_start", phase: "sync_host_to_guest", exitCode: nil, note: nil),
-            .init(kind: "command_exit", phase: "sync_host_to_guest", exitCode: 0, note: nil),
-            .init(kind: "phase_end", phase: "sync_host_to_guest", exitCode: 0, note: nil),
+            .init(kind: "phase_start", phase: "sync", exitCode: nil, note: nil),
+            .init(kind: "command_start", phase: "sync", exitCode: nil, note: nil),
+            .init(kind: "command_exit", phase: "sync", exitCode: 0, note: nil),
+            .init(kind: "phase_end", phase: "sync", exitCode: 0, note: nil),
 
-            .init(kind: "phase_start", phase: "clear_guest_out", exitCode: nil, note: nil),
-            .init(kind: "command_start", phase: "clear_guest_out", exitCode: nil, note: nil),
-            .init(kind: "command_exit", phase: "clear_guest_out", exitCode: 0, note: nil),
-            .init(kind: "phase_end", phase: "clear_guest_out", exitCode: 0, note: nil),
+            .init(kind: "phase_start", phase: "clear", exitCode: nil, note: nil),
+            .init(kind: "command_start", phase: "clear", exitCode: nil, note: nil),
+            .init(kind: "command_exit", phase: "clear", exitCode: 0, note: nil),
+            .init(kind: "phase_end", phase: "clear", exitCode: 0, note: nil),
 
-            .init(kind: "phase_start", phase: "guest_exec", exitCode: nil, note: nil),
-            .init(kind: "command_start", phase: "guest_exec", exitCode: nil, note: nil),
-            .init(kind: "command_exit", phase: "guest_exec", exitCode: 0, note: nil),
-            .init(kind: "phase_end", phase: "guest_exec", exitCode: 0, note: nil),
+            .init(kind: "phase_start", phase: "execute", exitCode: nil, note: nil),
+            .init(kind: "command_start", phase: "execute", exitCode: nil, note: nil),
+            .init(kind: "command_exit", phase: "execute", exitCode: 0, note: nil),
+            .init(kind: "phase_end", phase: "execute", exitCode: 0, note: nil),
 
-            .init(kind: "phase_start", phase: "pull_guest_to_host", exitCode: nil, note: nil),
-            .init(kind: "command_start", phase: "pull_guest_to_host", exitCode: nil, note: nil),
-            .init(kind: "command_exit", phase: "pull_guest_to_host", exitCode: 0, note: nil),
-            .init(kind: "phase_end", phase: "pull_guest_to_host", exitCode: 0, note: nil),
+            .init(kind: "phase_start", phase: "pull", exitCode: nil, note: nil),
+            .init(kind: "command_start", phase: "pull", exitCode: nil, note: nil),
+            .init(kind: "command_exit", phase: "pull", exitCode: 0, note: nil),
+            .init(kind: "phase_end", phase: "pull", exitCode: 0, note: nil),
 
             .init(kind: "process_exit", phase: nil, exitCode: 0, note: nil)
         ])
@@ -69,7 +69,7 @@ struct TraceGoldenTests {
     func `exec failure trace sequence is stable and still pulls`() async throws {
         let result = try await e2e.run(
             ["exec", "--", "echo", "ok"],
-            environment: ["FAKE_FAIL_PHASE": "exec", "FAKE_FAIL_CODE": "23"]
+            environment: ["FAKE_FAIL_PHASE": "execute", "FAKE_FAIL_CODE": "23"]
         )
 
         #expect(result.normalizedTrace == [
@@ -78,25 +78,25 @@ struct TraceGoldenTests {
             .init(kind: "command_exit", phase: "preflight", exitCode: 0, note: nil),
             .init(kind: "phase_end", phase: "preflight", exitCode: 0, note: nil),
 
-            .init(kind: "phase_start", phase: "sync_host_to_guest", exitCode: nil, note: nil),
-            .init(kind: "command_start", phase: "sync_host_to_guest", exitCode: nil, note: nil),
-            .init(kind: "command_exit", phase: "sync_host_to_guest", exitCode: 0, note: nil),
-            .init(kind: "phase_end", phase: "sync_host_to_guest", exitCode: 0, note: nil),
+            .init(kind: "phase_start", phase: "sync", exitCode: nil, note: nil),
+            .init(kind: "command_start", phase: "sync", exitCode: nil, note: nil),
+            .init(kind: "command_exit", phase: "sync", exitCode: 0, note: nil),
+            .init(kind: "phase_end", phase: "sync", exitCode: 0, note: nil),
 
-            .init(kind: "phase_start", phase: "clear_guest_out", exitCode: nil, note: nil),
-            .init(kind: "command_start", phase: "clear_guest_out", exitCode: nil, note: nil),
-            .init(kind: "command_exit", phase: "clear_guest_out", exitCode: 0, note: nil),
-            .init(kind: "phase_end", phase: "clear_guest_out", exitCode: 0, note: nil),
+            .init(kind: "phase_start", phase: "clear", exitCode: nil, note: nil),
+            .init(kind: "command_start", phase: "clear", exitCode: nil, note: nil),
+            .init(kind: "command_exit", phase: "clear", exitCode: 0, note: nil),
+            .init(kind: "phase_end", phase: "clear", exitCode: 0, note: nil),
 
-            .init(kind: "phase_start", phase: "guest_exec", exitCode: nil, note: nil),
-            .init(kind: "command_start", phase: "guest_exec", exitCode: nil, note: nil),
-            .init(kind: "command_exit", phase: "guest_exec", exitCode: 23, note: nil),
-            .init(kind: "phase_end", phase: "guest_exec", exitCode: 23, note: "failed"),
+            .init(kind: "phase_start", phase: "execute", exitCode: nil, note: nil),
+            .init(kind: "command_start", phase: "execute", exitCode: nil, note: nil),
+            .init(kind: "command_exit", phase: "execute", exitCode: 23, note: nil),
+            .init(kind: "phase_end", phase: "execute", exitCode: 23, note: "failed"),
 
-            .init(kind: "phase_start", phase: "pull_guest_to_host", exitCode: nil, note: nil),
-            .init(kind: "command_start", phase: "pull_guest_to_host", exitCode: nil, note: nil),
-            .init(kind: "command_exit", phase: "pull_guest_to_host", exitCode: 0, note: nil),
-            .init(kind: "phase_end", phase: "pull_guest_to_host", exitCode: 0, note: nil),
+            .init(kind: "phase_start", phase: "pull", exitCode: nil, note: nil),
+            .init(kind: "command_start", phase: "pull", exitCode: nil, note: nil),
+            .init(kind: "command_exit", phase: "pull", exitCode: 0, note: nil),
+            .init(kind: "phase_end", phase: "pull", exitCode: 0, note: nil),
 
             .init(kind: "process_exit", phase: nil, exitCode: 23, note: nil)
         ])

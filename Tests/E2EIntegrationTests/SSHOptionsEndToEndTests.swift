@@ -15,8 +15,8 @@ struct SSHOptionsEndToEndTests {
     }
 
     @Test(arguments: [
-        (["exec", "--", "echo", "ok"], ["preflight", "sync", "clear", "exec", "pull"]),
-        (["provision", "--script", "setup.sh"], ["preflight", "sync", "exec", "pull"]),
+        (["exec", "--", "echo", "ok"], ["preflight", "sync", "clear", "execute", "pull"]),
+        (["provision", "--script", "setup.sh"], ["preflight", "sync", "execute", "pull"]),
         (["doctor"], ["host_rsync", "preflight", "doctor", "doctor", "doctor"]),
         (["ui", "check"], ["ui"]),
     ])
