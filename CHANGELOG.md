@@ -13,6 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** messages, help and doctor checks say worker where they said guest, VM or runner, and test runner for the XCTest process. Strings scripts may match:
+
+  | 0.7 | 0.8 |
+  |---|---|
+  | `Starting guest session <id>` | `Starting worker session <id>` |
+  | `Guest unreachable. Check VirtualBuddy and the configured SSH address.` | `Worker unreachable. Verify the worker is running and reachable at E2E_SSH_HOST.` |
+  | `ssh connectivity to guest` | `ssh reaches the worker` |
+  | `guest tool reachable: X` | `worker tool reachable: X` |
+  | `host/guest xcodebuild -version parity` | `host/worker xcodebuild -version parity` |
+  | `Guest runner active: X` | `Test runner active on the worker: X` |
+  | `Runner ended or action unresolved; ...` | `Test runner ended or the last request has no receipt; ...` |
+  | `missing guest command after '--'` | `missing project command after '--'` |
+
+  Exit codes are unchanged. How to migrate: session recovery that parses stderr for `Starting guest session ([0-9a-f]{32})` must match `Starting worker session ([0-9a-f]{32})`, or a failed `start` skips its cleanup and leaves the session running on the worker; scripts that grep `e2e doctor` output use the new check names.
 - **Breaking:** each phase has one name, in the trace, in status lines, in error messages and in dry runs: `preflight`, `sync`, `clear`, `execute`, `pull`. `phase_start` events carry `"traceVersion":2`, absent in earlier traces. How to migrate: in tools that read `E2E_TRACE_FILE` or match stderr, replace
 
   | 0.7 | 0.8 |
@@ -37,7 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A quoted `E2E_SSH_OPTS` value now reaches ssh as one argument in the sync and pull phases too. rsync split `-o 'ProxyCommand=ssh -W %h:%p jump'` into four ssh arguments, and refused to start ssh for a value containing an apostrophe.
-- `e2e ui stop` and `abort` exit with ssh's code and explain how to retry when fetching the session archive or releasing the guest session fails, instead of exiting 1 with a Python traceback.
+- `e2e ui stop` and `abort` exit with ssh's code and explain how to retry when fetching the session archive or releasing the worker session fails, instead of exiting 1 with a Python traceback.
 
 ## [0.7.0] - 2026-11-26
 

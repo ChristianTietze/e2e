@@ -73,13 +73,13 @@ struct CLI {
         usage: e2e <command>
 
         commands:
-          ui <action>                      drive a guest macOS application
+          ui <action>                      drive a macOS app on the worker
           init                             scaffold .e2e.env and e2e/excludes.rsync
-          doctor [options]                 verify host, guest, and connectivity
+          doctor [options]                 verify the host, the worker and the connection
           config [<key>]                   print resolved configuration
           config set [KEY VALUE]           update dotenv file
           exec [options] -- <cmd...>       sync, execute, pull
-          provision --script <path>        run a guest setup script
+          provision --script <path>        run a setup script on the worker
 
         options (common):
           -e, --env-file <path>            dotenv file (default: .e2e.env)
@@ -91,12 +91,12 @@ struct CLI {
     static let execUsage = """
         usage: e2e exec [options] -- <cmd...>
 
-        Sync local tree to guest, run <cmd> on guest, pull artifacts back.
+        Sync the host root to the worker, execute <cmd> there, pull worker out to host out.
 
         options:
           -v, --verbose, --print-command   print each shell command before running
           -n, --dry-run                    print commands without executing
-          --no-clear-out                   skip clearing guest output directory
+          --no-clear-out                   skip clearing worker out
           -e, --env-file <path>            dotenv file (default: .e2e.env)
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
         """
@@ -104,7 +104,7 @@ struct CLI {
     static let doctorUsage = """
         usage: e2e doctor [options]
 
-        Verify host tools, guest connectivity, and remote environment.
+        Verify host tools, the connection to the worker, and tools on the worker.
 
         options:
           -e, --env-file <path>            dotenv file (default: .e2e.env)
@@ -132,7 +132,7 @@ struct CLI {
     static let provisionUsage = """
         usage: e2e provision [options] --script <path>
 
-        Sync tree and run a setup script on the guest.
+        Sync the host root and run a setup script on the worker.
 
         options:
           -s, --script <path>              path to provision script (required)
@@ -316,13 +316,13 @@ struct CLI {
 
     func parseExecInvocation(arguments: [String]) throws -> ExecInvocation {
         guard let separatorIndex = arguments.firstIndex(of: "--") else {
-            throw UsageError(message: "missing '--' separator before guest command")
+            throw UsageError(message: "missing '--' separator before the project command")
         }
 
         let options = try parseExecOptions(arguments: Array(arguments[..<separatorIndex]))
         let guestCommand = Array(arguments[(separatorIndex + 1)...])
         guard !guestCommand.isEmpty else {
-            throw UsageError(message: "missing guest command after '--'")
+            throw UsageError(message: "missing project command after '--'")
         }
 
         return ExecInvocation(options: options, guestCommand: guestCommand)

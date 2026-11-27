@@ -49,7 +49,7 @@ struct DoctorCommandSuite {
         #expect(exitCode == 1)
         #expect(lines.contains("[ ] host tool missing: xcodebuild"))
         #expect(lines.contains("[ ] host rsync does not support --mkpath"))
-        #expect(lines.contains("[ ] guest tool reachable: mise"))
-        #expect(lines.contains("[ ] host/guest xcodebuild -version parity"))
+        #expect(lines.contains("[ ] worker tool reachable: mise"))
+        #expect(lines.contains("[ ] host/worker xcodebuild -version parity"))
     }
 }

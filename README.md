@@ -2,26 +2,26 @@
 
 > "Automation Running"? Not on my machine!
 
-`e2e` runs your existing test/build commands inside a macOS VM over SSH + rsync, so UI automation stays isolated from your host desktop.
+`e2e` runs your existing test/build commands on a worker, a second Mac (usually a VM on your host), over SSH + rsync, so UI automation stays isolated from your host desktop.
 
 ## Why use this
 
-- Keep host mouse/keyboard free while XCUITests run in the guest.
+- Keep host mouse/keyboard free while XCUITests run on the worker.
 - Reuse your existing project commands (`make`, `xcodebuild`, scripts).
 - Get deterministic orchestration: sync -> execute -> pull.
-- Drive a guest app by hand or from an agent (`e2e ui`): click, type, read the accessibility tree, take screenshots.
+- Drive an app on the worker by hand or from an agent (`e2e ui`): click, type, read the accessibility tree, take screenshots.
 - Capture machine-readable JSONL traces for debugging and regression tests.
 
 ## Install or update locally
 
-From this checkout, run `./scripts/install-local`. It builds the current source in release mode and installs the executable and its guest driver together. Put `$HOME/.local/bin` first on your `PATH`. From any directory, `command -v e2e` should print `$HOME/.local/bin/e2e`, and `e2e ui observe --help` should list `--tree-only`. Rerun the same installer after updating the checkout.
+From this checkout, run `./scripts/install-local`. It builds the current source in release mode and installs the executable and its XCTest driver together. Put `$HOME/.local/bin` first on your `PATH`. From any directory, `command -v e2e` should print `$HOME/.local/bin/e2e`, and `e2e ui observe --help` should list `--tree-only`. Rerun the same installer after updating the checkout.
 
 ## Quick start
 
 ```bash
 e2e init                        # scaffold .e2e.env and e2e/excludes.rsync
-nano .e2e.env                   # fill in SSH host, paths, etc.
-e2e doctor                      # verify host, guest, and connectivity
+nano .e2e.env                   # fill in the worker's hostname, paths, etc.
+e2e doctor                      # verify the host, the worker and the connection
 e2e config                      # inspect resolved configuration
 e2e exec -- make smoke          # sync, execute, pull
 ```
@@ -54,12 +54,12 @@ Runs a checklist that validates your setup end-to-end:
 | 1 | config loaded            | parses config and checks required keys                   |
 | 2 | host tools present       | looks for `ssh`, `rsync`, `xcodebuild` on PATH           |
 | 3 | host rsync `--mkpath`    | runs `rsync --mkpath --version` to verify support        |
-| 4 | SSH connectivity         | `ssh <opts> user@host "echo ok"`                         |
-| 5 | guest tools reachable    | checks `rsync`, `xcodebuild`, `mise` over SSH            |
+| 4 | ssh reaches the worker   | `ssh <opts> user@host "echo ok"`                         |
+| 5 | worker tools reachable   | checks `rsync`, `xcodebuild`, `mise` over SSH            |
 | 6 | host xcodebuild readable | runs `xcodebuild -version` locally                       |
-| 7 | host/guest Xcode parity  | compares `xcodebuild -version` output; fails on mismatch |
+| 7 | host/worker Xcode parity | compares `xcodebuild -version` output; fails on mismatch |
 
-Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint) or `[-]` (skipped). When SSH is unreachable, the guest checks are skipped rather than reported as missing tools:
+Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint) or `[-]` (skipped). When SSH is unreachable, the worker checks are skipped rather than reported as missing tools:
 
 ```
 [x] config loaded
@@ -67,12 +67,12 @@ Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint) or `[
 [x] host tool present: rsync
 [x] host tool present: xcodebuild
 [x] host rsync supports --mkpath
-[ ] ssh connectivity to guest
+[ ] ssh reaches the worker
     hint: verify E2E_SSH_HOST/E2E_SSH_USER/E2E_SSH_PORT, SSH key access, and E2E_SSH_OPTS
-[-] guest tool reachable: rsync (skipped: no SSH connection)
-[-] guest tool reachable: xcodebuild (skipped: no SSH connection)
-[-] guest tool reachable: mise (skipped: no SSH connection)
-[-] host/guest xcodebuild -version parity (skipped: no SSH connection)
+[-] worker tool reachable: rsync (skipped: no SSH connection)
+[-] worker tool reachable: xcodebuild (skipped: no SSH connection)
+[-] worker tool reachable: mise (skipped: no SSH connection)
+[-] host/worker xcodebuild -version parity (skipped: no SSH connection)
 ```
 
 Exits `0` when all checks pass, `1` if any check fails.
@@ -123,7 +123,7 @@ e2e config set                                # interactive walkthrough
 e2e exec [options] -- <command...>
 ```
 
-The main command. Syncs your project to the guest, runs a command there, and pulls artifacts back.
+The main command. Syncs your project to the worker, runs a command there, and pulls artifacts back.
 
 **Options:**
 
@@ -140,12 +140,12 @@ The main command. Syncs your project to the guest, runs a command there, and pul
 1. **Preflight** — SSH connectivity check (`ssh … 'echo ok'`).
 2. **Sync** — `rsync` the project from `E2E_HOST_ROOT` to `E2E_WORKER_ROOT`.
 3. **Clear** — `rm -rf` + `mkdir -p` on `E2E_WORKER_OUT` (unless `--no-clear-out`).
-4. **Execute** — runs your command via `ssh … "cd '<guest_root>' && '<arg>' '<arg>' …"`.
+4. **Execute** — runs your command via `ssh … "cd '<worker_root>' && '<arg>' '<arg>' …"`.
 5. **Pull** — `rsync` artifacts from `E2E_WORKER_OUT` to `E2E_HOST_OUT`.
 
-Each argument after `--` is quoted on its own, so shell syntax such as `&&`, pipes or globs reaches the guest as literal text. Wrap it in a shell when you need it: `e2e exec -- sh -c 'make build && make smoke'`.
+Each argument after `--` is quoted on its own, so shell syntax such as `&&`, pipes or globs reaches the worker as literal text. Wrap it in a shell when you need it: `e2e exec -- sh -c 'make build && make smoke'`.
 
-Pull always runs even if the guest command fails, so you still get test artifacts. If the guest command succeeded but pull fails, the pull exit code is returned. If the guest command failed, its exit code is returned regardless of pull outcome.
+Pull always runs even if the project command fails, so you still get test artifacts. If the project command succeeded but pull fails, the pull exit code is returned. If the project command failed, its exit code is returned regardless of pull outcome.
 
 Status lines go to stderr:
 
@@ -191,12 +191,12 @@ e2e exec --env-file .e2e.local --connect-timeout 10 -- make smoke
 e2e provision -s|--script <path> [-e|--env-file <path>] [-t|--connect-timeout <seconds>]
 ```
 
-Runs a provisioning script on the guest. The script must be inside `E2E_HOST_ROOT` so it gets synced over before execution.
+Runs a provisioning script on the worker. The script must be inside `E2E_HOST_ROOT` so it gets synced over before execution.
 
 Under the hood this is `e2e exec` with:
 
 - the command set to `bash <relative-script-path>`
-- guest output clearing disabled
+- clearing worker out disabled
 
 ```bash
 e2e provision --script setup/bootstrap.sh
@@ -206,7 +206,7 @@ e2e provision --script setup/bootstrap.sh
 
 ```
 e2e ui check
-e2e ui start (--bundle-id ID | --app GUEST_PATH) [--idle SECONDS] [-- ARGS...]
+e2e ui start (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]
 e2e ui [--session ID] status
 e2e ui --session ID observe [--tree-only]
 e2e ui --session ID click (--id ID | --label LABEL | --point X Y)
@@ -218,17 +218,17 @@ e2e ui --session ID stop
 e2e ui --session ID abort
 ```
 
-Drives a native app on the guest desktop through a resumable XCTest session. Every action except `check`, `start` and bare `status` needs the session ID that `start` returns. Put `-e`/`--env-file` and `-t`/`--connect-timeout` before the action. Replies are JSON on stdout.
+Drives a native app on the worker's desktop through a resumable XCTest session. Every action except `check`, `start` and bare `status` needs the session ID that `start` returns. Put `-e`/`--env-file` and `-t`/`--connect-timeout` before the action. Replies are JSON on stdout.
 
-From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com.apple.TextEdit`. Save the session ID returned by start. With that ID in `SID`, run `e2e ui --session "$SID" key cmd+n`, `e2e ui --session "$SID" type "Guest smoke check"`, then `e2e ui --session "$SID" observe` to retrieve the tree and screenshot. Run `e2e ui --session "$SID" stop` to collect the session archive. Use `observe --tree-only` to return the accessibility tree without capturing or transferring a PNG. Run `e2e ui click --help` for selector syntax or `e2e ui --help` for all actions. Set a session timeout with `start --idle SECONDS` (default 1800). Use `e2e ui --env-file PATH ACTION` when the project config lives elsewhere.
+From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com.apple.TextEdit`. Save the session ID returned by start. With that ID in `SID`, run `e2e ui --session "$SID" key cmd+n`, `e2e ui --session "$SID" type "e2e smoke text"`, then `e2e ui --session "$SID" observe` to retrieve the tree and screenshot. Run `e2e ui --session "$SID" stop` to collect the session archive. Use `observe --tree-only` to return the accessibility tree without capturing or transferring a PNG. Run `e2e ui click --help` for selector syntax or `e2e ui --help` for all actions. Set a session timeout with `start --idle SECONDS` (default 1800). Use `e2e ui --env-file PATH ACTION` when the project config lives elsewhere.
 
-The signed-in Apple Silicon guest needs Xcode with working UI testing and Python 3. The first start builds the bundled XCTest project on the guest. A later start reuses it. For local development invoke `swift run --package-path /path/to/e2e e2e ui --help`. Install the optional agent skill by linking `skills/guest-ui` into your agent skills directory.
+The worker, an Apple Silicon Mac with a signed-in user, needs Xcode with working UI testing and Python 3. The first start builds the bundled XCTest project on the worker. A later start reuses it. For local development invoke `swift run --package-path /path/to/e2e e2e ui --help`. Install the optional agent skill by linking `skills/guest-ui` into your agent skills directory.
 
-`start --app PATH -- ARG...` targets the app bundle at the given path in the guest, including when multiple builds share a bundle identifier. One active session per guest login is supported. Update every host that uses the guest login. Older clients send their own guest handler and can issue commands without a session ID. External UI jobs can race the preflight check. Bare `e2e ui status` reports the active session ID or null. If start disconnects before returning, compare that ID with the one start printed to stderr before connecting. For your session, run `e2e ui --session "$SID" status` after an interruption and verify any uncertain input before retrying. Screenshots and archives live under `E2E_HOST_OUT/ui`; preserve evidence you want to keep before another workflow clears that directory.
+`start --app PATH -- ARG...` targets the app bundle at the given path on the worker, including when multiple builds share a bundle identifier. One active session per worker login is supported. Update every host that uses the worker login. Older clients send their own worker script and can issue commands without a session ID. External UI jobs can race the preflight check. Bare `e2e ui status` reports the active session ID or null. If start disconnects before returning, compare that ID with the one start printed to stderr before connecting. For your session, run `e2e ui --session "$SID" status` after an interruption and verify any uncertain input before retrying. Screenshots and archives live under `E2E_HOST_OUT/ui`; preserve evidence you want to keep before another workflow clears that directory.
 
 For a repeatable TextEdit smoke run, execute `scripts/ui-smoke` from a configured project (optionally pass `--env-file PATH`). It opens a disposable document, verifies a unique typed marker in the accessibility tree and retrieves a PNG and session archive.
 
-If an action remains unresolved and `stop` cannot finish, use `e2e ui --session ID abort` with the ID returned by your `start`. Abort asks the session's XCTest job to stop, then ends its process group if needed. It collects the session archive, including logs, numbered requests and any results available when the runner exits. An `unknown` outcome means the last request has no receipt. Verify its effect in the app before repeating it. If a runner survives outside the session's process group, or a session started with an earlier driver is still running, identify and end that session's runner in the guest and retry abort to collect evidence.
+If an action remains unresolved and `stop` cannot finish, use `e2e ui --session ID abort` with the ID returned by your `start`. Abort asks the session's test runner to stop, then ends its process group if needed. It collects the session archive, including logs, numbered requests and any results available when the runner exits. An `unknown` outcome means the last request has no receipt. Verify its effect in the app before repeating it. If a runner survives outside the session's process group, or a session started with an earlier driver is still running, identify and end that session's test runner on the worker and retry abort to collect evidence.
 
 ## Exit codes
 
@@ -239,9 +239,9 @@ If an action remains unresolved and `stop` cannot finish, use `e2e ui --session 
 | `2`      | usage / argument error, or `E2E_HOST_ROOT` does not exist   |
 | any else | from `exec` and `provision`: see below                      |
 
-`exec` and `provision` forward the guest command's exit code. When an earlier phase fails, they exit with that phase command's own code, for example `255` when ssh cannot connect during preflight. A failed pull decides the exit code only when the guest command exited `0`.
+`exec` and `provision` forward the project command's exit code. When an earlier phase fails, they exit with that phase command's own code, for example `255` when ssh cannot connect during preflight. A failed pull decides the exit code only when the project command exited `0`.
 
-`doctor` exits `1` when any check fails. For `config set`, exit code `2` indicates an unknown key and exit code `1` indicates an invalid value or a write failure. `e2e ui` exits `1` when the guest reports an error and forwards ssh's code (for example `255`) when the guest is unreachable.
+`doctor` exits `1` when any check fails. For `config set`, exit code `2` indicates an unknown key and exit code `1` indicates an invalid value or a write failure. `e2e ui` exits `1` when the worker reports an error and forwards ssh's code (for example `255`) when the worker is unreachable.
 
 ## Configuration
 
@@ -255,7 +255,7 @@ If an action remains unresolved and `stop` cannot finish, use `e2e ui --session 
 
 | Key               | Description                          |
 |-------------------|--------------------------------------|
-| `E2E_SSH_HOST`    | hostname or IP of guest VM           |
+| `E2E_SSH_HOST`    | hostname or IP of the worker         |
 | `E2E_SSH_USER`    | SSH username                         |
 | `E2E_HOST_ROOT`   | host root: project directory to sync |
 | `E2E_WORKER_ROOT` | worker root                          |
@@ -299,7 +299,7 @@ Each line is one JSON object. Fields without a value are left out, and key order
 - `timestamp`: ISO-8601 string in UTC with milliseconds, for example `2026-11-26T06:13:07.250Z`
 - `note`: `failed`, `error`, `ignored_due_to_project_command_failure`, or the error text of a `command_error`
 
-A run whose preflight cannot reach the guest:
+A run whose preflight cannot reach the worker:
 
 ```json
 {"traceVersion":2,"kind":"phase_start","phase":"preflight","timestamp":"2026-11-26T06:12:27.842Z"}

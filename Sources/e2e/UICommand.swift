@@ -5,7 +5,7 @@ private enum UIAction: String, CaseIterable {
 
     var usage: String {
         switch self {
-        case .start: return "start (--bundle-id ID | --app GUEST_PATH) [--idle SECONDS] [-- ARGS...]"
+        case .start: return "start (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]"
         case .observe: return "observe [--tree-only]"
         case .click: return "click (--id ID | --label LABEL | --point X Y)"
         case .read: return "read (--id ID | --label LABEL)"
@@ -97,7 +97,7 @@ extension CLI {
                 valid = operands.count == 2 && ["--id", "--label"].contains(operands[0])
             }
         case .start:
-            // argparse on the guest owns the launch options and fixture separator.
+            // argparse on the worker owns the launch options and fixture separator.
             valid = !operands.isEmpty
         }
         guard valid else { throw UsageError(message: "expected \(action.synopsis)") }

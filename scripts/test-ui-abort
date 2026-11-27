@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise guest abort against real subprocesses without SSH, Xcode, or a desktop."""
+"""Exercise worker abort against real subprocesses without SSH, Xcode, or a desktop."""
 import json
 import os
 from pathlib import Path

@@ -108,9 +108,9 @@ esac''',
         env = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"])
         start = self.ui("start", "--bundle-id", "com.apple.TextEdit", env=env)
         self.assertEqual(start.returncode, 255, start.stderr)
-        self.assertIn("Guest unreachable", start.stderr)
+        self.assertIn("Worker unreachable", start.stderr)
         announced = start.stderr.splitlines()[0]
-        self.assertRegex(announced, r"^Starting guest session [0-9a-f]{32}$")
+        self.assertRegex(announced, r"^Starting worker session [0-9a-f]{32}$")
         expected = announced.split()[-1]
 
         discovery = self.ui("status")
@@ -129,7 +129,7 @@ esac''',
 
         failed = self.ui("--session", CURRENT, "stop", env=dict(os.environ, FAKE_FETCH_EXIT="255"))
         self.assertEqual(failed.returncode, 255, failed.stderr)
-        self.assertEqual(failed.stderr.splitlines()[-1], "Session archive not fetched; the guest keeps the evidence. "
+        self.assertEqual(failed.stderr.splitlines()[-1], "Session archive not fetched; the worker keeps the evidence. "
                          f"Retry with: e2e ui --session {CURRENT} stop")
 
         retried = self.ui("--session", CURRENT, "stop")

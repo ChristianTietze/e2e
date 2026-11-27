@@ -6,13 +6,13 @@ This project prioritizes correctness of orchestration behavior and deterministic
 
 These hold across every command. Change them only on purpose.
 
-- `exec` runs its phases in a fixed order: preflight, sync, clear (optional), execute, pull. Config, preflight and sync failures stop the run before the guest command.
-- Pull runs after every guest command attempt, so failed runs still bring back their artifacts. The guest command's exit code wins. A pull failure decides the exit code only when the guest command exited `0`.
+- `exec` runs its phases in a fixed order: preflight, sync, clear (optional), execute, pull. Config, preflight and sync failures stop the run before the project command.
+- Pull runs after every project command attempt, so failed runs still bring back their artifacts. The project command's exit code wins. A pull failure decides the exit code only when the project command exited `0`.
 - A failed phase exits with that phase command's own exit code (for example `255` from ssh). Usage errors exit `2`; config and internal errors exit `1`.
-- Spawn processes from argv arrays, never from a host shell string. Two strings are split by another program, so each is quoted by that program's rules: the guest shell gets `cd <guest root> && <command>` with every part quoted by `SSHRsync.shellQuote`, and rsync gets its `-e` ssh command as `RsyncWords`, quoted by [rsync's own `--rsh` rules](https://download.samba.org/pub/rsync/rsync.1#opt--rsh), not a shell's.
+- Spawn processes from argv arrays, never from a host shell string. Two strings are split by another program, so each is quoted by that program's rules: the worker's shell gets `cd <worker root> && <command>` with every part quoted by `SSHRsync.shellQuote`, and rsync gets its `-e` ssh command as `RsyncWords`, quoted by [rsync's own `--rsh` rules](https://download.samba.org/pub/rsync/rsync.1#opt--rsh), not a shell's.
 - Parse config values into their domain types once, in `ConfigLoader`: option strings into `ShellWords`, paths into `HostPath` or `GuestPath`, and the connection into `SSHEndpoint`. Each key's name, value kind and default live in `ConfigKey`.
 - SSH stays non-interactive: the default `E2E_SSH_OPTS` include `BatchMode=yes`, and nothing asks for host GUI input.
-- Treat the dotenv file as untrusted input: validate required keys, typed values and their ranges, and normalize host paths lexically. Never normalize or resolve a guest path on the host.
+- Treat the dotenv file as untrusted input: validate required keys, typed values and their ranges, and normalize host paths lexically. Never normalize or resolve a worker path on the host.
 - Tracing must never change command behavior; trace write failures are swallowed.
 - Out of scope: wrappers for `make`, `mise` or `xcodebuild`, VM creation or boot, and continuous sync. Projects bring their own commands.
 
@@ -20,40 +20,40 @@ These hold across every command. Change them only on purpose.
 
 - Swift package, macOS 13+, one dependency: `swift-subprocess` (`Subprocess` module), used by `ProcessRunner`.
 - Argument parsing is hand-written in `CLI` for every command; there is no argument-parser dependency.
-- `e2e ui` hands off to Python: the host client talks to a guest script over the configured SSH command, and the guest drives the app through a bundled XCTest project.
+- `e2e ui` hands off to Python: the host client talks to a worker script over the configured SSH command, and the worker drives the app through a bundled XCTest project.
 
 Source map:
 
-| File | Role |
-|---|---|
-| `Sources/e2e/main.swift` | entry point |
-| `Sources/e2e/CLI.swift` | parsing, usage texts, dispatch, `init`, `provision`, dry run |
-| `Sources/e2e/Config.swift` | `E2EConfig` value |
-| `Sources/e2e/ConfigKey.swift` | the `E2E_*` keys in `e2e config` order, each with its value kind and default |
-| `Sources/e2e/ConfigLoader.swift` | dotenv parsing, env merge, validation |
-| `Sources/e2e/ConfigCommand.swift` | `e2e config` (values and their sources) |
-| `Sources/e2e/ConfigSetCommand.swift` | `e2e config set` (key/value and interactive) |
-| `Sources/e2e/DoctorCommand.swift` | `e2e doctor` checklist |
-| `Sources/e2e/ExecCommand.swift` | phase pipeline, exit semantics, status lines; `Phase` with its trace and display names |
-| `Sources/e2e/SSHRsync.swift` | deterministic ssh/rsync argv rendering |
-| `Sources/e2e/ProcessRunner.swift` | subprocess execution |
-| `Sources/e2e/Trace.swift` | `TraceEvent` and its `Note`, `TraceSink`, JSONL file sink |
-| `Sources/e2e/UICommand.swift` | `e2e ui` action parsing and validation |
-| `Sources/e2e/UI/client.py` | host transport: sends one request over ssh, stores screenshots and session archives under `E2E_HOST_OUT/ui` |
-| `Sources/e2e/UI/guest.py` | one serialized guest operation per request; session state under `/tmp/e2e-ui-<uid>` |
-| `Sources/e2e/UI/supervisor.py` | owns and cancels the detached `xcodebuild` process group |
-| `Sources/e2e/UI/GuestDriverProof.xcodeproj`, `ProofApp/`, `ProofTests/` | XCTest driver that executes the numbered requests |
+| File                                                                    | Role                                                                                                        |
+|-------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------|
+| `Sources/e2e/main.swift`                                                | entry point                                                                                                 |
+| `Sources/e2e/CLI.swift`                                                 | parsing, usage texts, dispatch, `init`, `provision`, dry run                                                |
+| `Sources/e2e/Config.swift`                                              | `E2EConfig` value                                                                                           |
+| `Sources/e2e/ConfigKey.swift`                                           | the `E2E_*` keys in `e2e config` order, each with its value kind and default                                |
+| `Sources/e2e/ConfigLoader.swift`                                        | dotenv parsing, env merge, validation                                                                       |
+| `Sources/e2e/ConfigCommand.swift`                                       | `e2e config` (values and their sources)                                                                     |
+| `Sources/e2e/ConfigSetCommand.swift`                                    | `e2e config set` (key/value and interactive)                                                                |
+| `Sources/e2e/DoctorCommand.swift`                                       | `e2e doctor` checklist                                                                                      |
+| `Sources/e2e/ExecCommand.swift`                                         | phase pipeline, exit semantics, status lines; `Phase` with its trace and display names                      |
+| `Sources/e2e/SSHRsync.swift`                                            | deterministic ssh/rsync argv rendering                                                                      |
+| `Sources/e2e/ProcessRunner.swift`                                       | subprocess execution                                                                                        |
+| `Sources/e2e/Trace.swift`                                               | `TraceEvent` and its `Note`, `TraceSink`, JSONL file sink                                                   |
+| `Sources/e2e/UICommand.swift`                                           | `e2e ui` action parsing and validation                                                                      |
+| `Sources/e2e/UI/client.py`                                              | host transport: sends one request over ssh, stores screenshots and session archives under `E2E_HOST_OUT/ui` |
+| `Sources/e2e/UI/guest.py`                                               | one serialized worker operation per request; session state under `/tmp/e2e-ui-<uid>`                        |
+| `Sources/e2e/UI/supervisor.py`                                          | owns and cancels the detached `xcodebuild` process group                                                    |
+| `Sources/e2e/UI/GuestDriverProof.xcodeproj`, `ProofApp/`, `ProofTests/` | XCTest driver that executes the numbered requests                                                           |
 
 Domain types:
 
-| File | Type |
-|---|---|
-| `Sources/e2e/HostPath.swift` | `HostPath`: an absolute host path, normalized lexically |
-| `Sources/e2e/GuestPath.swift` | `GuestPath`: a guest path, passed on as configured |
-| `Sources/e2e/SSHEndpoint.swift` | `SSHEndpoint`: the `user@host` destination, the port (1 to 65535) and ssh's connect timeout (at least 1 second) |
+| File                              | Type                                                                                                                        |
+|-----------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
+| `Sources/e2e/HostPath.swift`      | `HostPath`: an absolute host path, normalized lexically                                                                     |
+| `Sources/e2e/GuestPath.swift`     | `GuestPath`: a guest path, passed on as configured                                                                          |
+| `Sources/e2e/SSHEndpoint.swift`   | `SSHEndpoint`: the `user@host` destination, the port (1 to 65535) and ssh's connect timeout (at least 1 second)             |
 | `Sources/e2e/RsyncEndpoint.swift` | `RsyncEndpoint`: a host or guest directory as an rsync argument, with the trailing slash that makes rsync copy its contents |
-| `Sources/e2e/ShellWords.swift` | `ShellWords`: splitting option strings and rendering argv as a POSIX shell line |
-| `Sources/e2e/RsyncWords.swift` | `RsyncWords`: rendering words as rsync's `-e` command string |
+| `Sources/e2e/ShellWords.swift`    | `ShellWords`: splitting option strings and rendering argv as a POSIX shell line                                             |
+| `Sources/e2e/RsyncWords.swift`    | `RsyncWords`: rendering words as rsync's `-e` command string                                                                |
 
 The `UI` directory ships as a package resource. `scripts/install-local` installs the executable together with its resource bundle; a bare copy of the binary cannot run `e2e ui`.
 
@@ -68,28 +68,28 @@ Keep commits small and atomic.
 
 ## Testing
 
-| Command | Covers | Needs |
-|---|---|---|
-| `swift test --package-path .` | unit tests (`Tests/E2ETests`) and compiled-binary tests (`Tests/E2EIntegrationTests`) | nothing |
-| `python3 -m unittest discover -s Tests/UI` | UI client and guest session logic, archives | nothing |
-| `scripts/test-ui-abort` | guest abort against real subprocesses | nothing (no SSH or Xcode) |
-| `scripts/ui-smoke [--env-file PATH]` | TextEdit round trip: type, observe, stop, archive | a configured project and a signed-in guest |
+| Command                                    | Covers                                                                                | Needs                                                   |
+|--------------------------------------------|---------------------------------------------------------------------------------------|---------------------------------------------------------|
+| `swift test --package-path .`              | unit tests (`Tests/E2ETests`) and compiled-binary tests (`Tests/E2EIntegrationTests`) | nothing                                                 |
+| `python3 -m unittest discover -s Tests/UI` | UI client and worker session logic, archives                                          | nothing                                                 |
+| `scripts/test-ui-abort`                    | worker abort against real subprocesses                                                | nothing (no SSH or Xcode)                               |
+| `scripts/ui-smoke [--env-file PATH]`       | TextEdit round trip: type, observe, stop, archive                                     | a configured project and a worker with a signed-in user |
 
 Swift test layers:
 
 1. Unit tests: config parsing, defaults and precedence; command rendering and quoting; pipeline order and exit semantics; trace emission; CLI parsing; doctor checks.
-2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a VM (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`).
+2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a worker (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`).
 3. Golden trace tests: stable JSONL event sequences for success and failure flows, ignoring timestamps (`TraceGoldenTests`).
 
 ### Fixture scripts
 
 `Tests/E2EIntegrationTests/Fixtures/fake-bin/ssh`, `rsync` and `xcodebuild`:
 
-- log each invocation to `FAKE_CALLS_FILE` as JSONL, including the request `e2e ui` sends to the guest,
+- log each invocation to `FAKE_CALLS_FILE` as JSONL, including the request `e2e ui` sends to the worker,
 - infer the phase from the argv shape (see each script's docstring),
 - fail on demand with `FAKE_FAIL_PHASE` and `FAKE_FAIL_CODE`,
 - report versions from `FAKE_GUEST_XCODE_VERSION`, `FAKE_HOST_XCODE_VERSION`, `FAKE_GUEST_RSYNC_VERSION`, `FAKE_GUEST_MISE_VERSION`,
-- answer the `e2e ui` guest script with `FAKE_UI_REPLY` (default `{}`).
+- answer the `e2e ui` worker script with `FAKE_UI_REPLY` (default `{}`).
 
 ## JSONL trace contract
 
@@ -102,7 +102,7 @@ One JSON object per line. Absent values are omitted, not written as `null`, and 
 - `exitCode`: int
 - `durationMs`: int, on `phase_end` and `process_exit`
 - `timestamp`: ISO-8601 string in UTC with milliseconds (`TraceEvent.timestampFormat`)
-- `note`: `failed` (non-zero exit), `error` (runner threw), `ignored_due_to_project_command_failure` (pull failed after the guest command failed), or the error text on `command_error`
+- `note`: `failed` (non-zero exit), `error` (runner threw), `ignored_due_to_project_command_failure` (pull failed after the project command failed), or the error text on `command_error`
 
 Ordering:
 

@@ -61,7 +61,7 @@ struct UIEndToEndTests {
 
     @Test(arguments: [
         (["FAKE_UI_REPLY": #"{"session": "s", "error": "No active session"}"#], Int32(1), #""error": "No active session""#),
-        (["FAKE_FAIL_PHASE": "ui", "FAKE_FAIL_CODE": "255"], Int32(255), "Guest unreachable."),
+        (["FAKE_FAIL_PHASE": "ui", "FAKE_FAIL_CODE": "255"], Int32(255), "Worker unreachable."),
     ])
     func `ui exits one for a guest error and forwards ssh failures`(
         environment: [String: String],

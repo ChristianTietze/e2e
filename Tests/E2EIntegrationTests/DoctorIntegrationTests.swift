@@ -19,11 +19,11 @@ struct DoctorIntegrationTests {
             [x] host tool present: rsync
             [x] host tool present: xcodebuild
             [x] host rsync supports --mkpath
-            [x] ssh connectivity to guest
-            [x] guest tool reachable: rsync
-            [x] guest tool reachable: xcodebuild
-            [x] guest tool reachable: mise
-            [x] host/guest xcodebuild -version parity
+            [x] ssh reaches the worker
+            [x] worker tool reachable: rsync
+            [x] worker tool reachable: xcodebuild
+            [x] worker tool reachable: mise
+            [x] host/worker xcodebuild -version parity
 
             """)
     }
@@ -48,8 +48,8 @@ struct DoctorIntegrationTests {
         ])
 
         #expect(result.exitCode == 1)
-        #expect(result.stderr.contains("[ ] host/guest xcodebuild -version parity"))
-        #expect(result.stderr.contains("align host and guest Xcode versions"))
+        #expect(result.stderr.contains("[ ] host/worker xcodebuild -version parity"))
+        #expect(result.stderr.contains("align host and worker Xcode versions"))
     }
 
     @Test
@@ -60,11 +60,11 @@ struct DoctorIntegrationTests {
         ])
 
         #expect(result.exitCode == 1)
-        #expect(result.stderr.contains("[ ] ssh connectivity to guest"))
-        #expect(result.stderr.contains("[-] guest tool reachable: rsync (skipped: no SSH connection)"))
-        #expect(result.stderr.contains("[-] guest tool reachable: xcodebuild (skipped: no SSH connection)"))
-        #expect(result.stderr.contains("[-] guest tool reachable: mise (skipped: no SSH connection)"))
-        #expect(result.stderr.contains("[-] host/guest xcodebuild -version parity (skipped: no SSH connection)"))
+        #expect(result.stderr.contains("[ ] ssh reaches the worker"))
+        #expect(result.stderr.contains("[-] worker tool reachable: rsync (skipped: no SSH connection)"))
+        #expect(result.stderr.contains("[-] worker tool reachable: xcodebuild (skipped: no SSH connection)"))
+        #expect(result.stderr.contains("[-] worker tool reachable: mise (skipped: no SSH connection)"))
+        #expect(result.stderr.contains("[-] host/worker xcodebuild -version parity (skipped: no SSH connection)"))
         #expect(!result.stderr.contains("in the guest"))
     }
 }

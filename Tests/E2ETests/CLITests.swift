@@ -117,8 +117,8 @@ struct CLISuite {
     @Test(arguments: [
         (["bogus"], "unknown command 'bogus'"),
         (["init", "extra"], "init does not accept positional arguments"),
-        (["exec", "--no-clear-out"], "missing '--' separator before guest command"),
-        (["exec", "--"], "missing guest command after '--'"),
+        (["exec", "--no-clear-out"], "missing '--' separator before the project command"),
+        (["exec", "--"], "missing project command after '--'"),
         (["exec", "--unknown", "--", "echo"], "unknown exec option '--unknown'"),
         (["exec", "--env-file", "--", "echo"], "missing value for --env-file"),
         (["exec", "--connect-timeout", "--", "echo"], "missing value for --connect-timeout"),

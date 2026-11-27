@@ -1,4 +1,4 @@
-"""One serialized guest operation. Detached XCTest reads immutable numbered requests."""
+"""One serialized worker operation. Detached XCTest reads immutable numbered requests."""
 import argparse
 import base64
 import fcntl
@@ -17,7 +17,7 @@ os.umask(0o077)
 root = Path("/tmp/e2e-ui-%d" % os.getuid())
 root.mkdir(exist_ok=True)
 if root.is_symlink() or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
-    sys.exit("Unsafe guest session directory")
+    sys.exit("Unsafe worker session directory")
 active = root / "active"
 payload = json.load(sys.stdin)
 action, *args = payload["args"]
@@ -27,11 +27,11 @@ def capture(*cmd):
 
 def check():
     if capture("stat", "-f", "%Su", "/dev/console") != capture("id", "-un"):
-        raise ValueError("SSH user must be signed in at the guest console")
+        raise ValueError("SSH user must be signed in at the worker console")
     runners = [p for p in capture("ps", "-axo", "comm=").splitlines()
                if re.search(r"-Runner\.app/Contents/MacOS/.*-Runner$", p)]
     if runners:
-        raise ValueError("Guest runner active: " + runners[0])
+        raise ValueError("Test runner active on the worker: " + runners[0])
     return capture("xcodebuild", "-version")
 
 def runner_state(session):
@@ -71,13 +71,13 @@ def abort(session):
     if args:
         raise ValueError("Abort takes no action arguments; use e2e ui --session ID abort")
     if not (session / "cache").exists() and not abort_ready(session):
-        raise ValueError("Legacy runner has no abort supervisor. End its process group in the guest, then retry abort. Evidence: " + str(session))
+        raise ValueError("Test runner from an older e2e has no abort supervisor. End its process group on the worker, then retry abort. Evidence: " + str(session))
     (session / "abort").touch(exist_ok=True)
     for _ in range(100):
         if abort_ready(session):
             return
         time.sleep(0.1)
-    raise ValueError("Session runner is still active. Inspect the guest process and retry abort. Evidence: " + str(session))
+    raise ValueError("The session's test runner is still active. Inspect it on the worker and retry abort. Evidence: " + str(session))
 
 def start(expected, lock_fd):
     if active.exists():
@@ -109,7 +109,7 @@ def start(expected, lock_fd):
             path = cache / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content)
-        print("Building guest XCTest driver", file=sys.stderr, flush=True)
+        print("Building the XCTest driver on the worker", file=sys.stderr, flush=True)
         subprocess.run(["xcodebuild", "build-for-testing", "-quiet", *cmd], cwd=cache, stdout=sys.stderr, check=True)
         (cache / "ready").touch()
     session = root / expected
@@ -184,9 +184,9 @@ def run(lock_fd):
     if action == "stop" and not alive:
         return {"evidence": str(session), "session": session.name, "results": str(output) if output else None}
     if action == "stop" and last and json.loads((session / ("request-%d" % step)).read_text()) == ["stop"]:
-        raise ValueError("Runner is shutting down; retry stop")
+        raise ValueError("Test runner is shutting down; retry stop")
     if not alive or (step and last is None):
-        raise ValueError("Runner ended or action unresolved; inspect status for this session before retry")
+        raise ValueError("Test runner ended or the last request has no receipt; inspect status for this session before retry")
     request = [action, *args]
     if action == "observe":
         valid = args in ([], ["--tree-only"])
@@ -225,7 +225,7 @@ def run(lock_fd):
                         break
                     time.sleep(.1)
                 if "evidence" not in reply:
-                    raise ValueError("Runner is still shutting down; retry stop")
+                    raise ValueError("Test runner is still shutting down; retry stop")
             return reply
         if not runner_state(session)[0]:
             break

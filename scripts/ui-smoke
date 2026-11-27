@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run from a configured project with an available, authorized test guest."""
+"""Run from a configured project with an available worker with a signed-in user."""
 import json
 import os
 from pathlib import Path

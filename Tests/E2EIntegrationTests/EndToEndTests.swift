@@ -115,7 +115,7 @@ struct EndToEndTests {
     }
 
     @Test(arguments: [
-        (["exec", "echo", "ok"], [:], Int32(2), "error: missing '--' separator before guest command\n"),
+        (["exec", "echo", "ok"], [:], Int32(2), "error: missing '--' separator before the project command\n"),
         (["exec", "--", "echo", "ok"], ["E2E_HOST_ROOT": "/missing/root"], Int32(2), "error: E2E_HOST_ROOT does not exist: /missing/root\n"),
         (["provision", "--script", "setup.sh"], ["E2E_HOST_ROOT": "/missing/root"], Int32(2), "error: E2E_HOST_ROOT does not exist: /missing/root\n"),
         (["exec", "--", "echo", "ok"], ["E2E_SSH_HOST": ""], Int32(1), "hint: set E2E_SSH_HOST in env or --env-file"),
