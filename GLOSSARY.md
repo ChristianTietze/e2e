@@ -43,7 +43,7 @@ A path that sync skips: it is not copied to the worker, and a copy already on th
 _Avoid_: Ignore, filter, inline exclude
 
 **Exclude file**:
-`e2e/excludes.rsync`, which holds exclude patterns one per line.
+A file of exclude patterns, one per line; `e2e/excludes.rsync` unless the config names another.
 _Avoid_: Ignore file, rsync filter
 
 ## Directories
