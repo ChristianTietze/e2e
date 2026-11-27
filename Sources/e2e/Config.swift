@@ -1,14 +1,16 @@
 struct E2EConfig {
-    let ssh: SSHEndpoint
+    let ssh: WorkerConnection
     let sshOpts: ShellWords
     let hostRoot: HostPath
-    let guestRoot: GuestPath
-    let guestOut: GuestPath
+    let workerRoot: WorkerPath
+    let workerOut: WorkerPath
     let hostOut: HostPath
+    /// Where run folders and session folders are kept; never written by a pull.
+    let historyDir: HostPath
     let rsyncOpts: ShellWords
     let rsyncExcludes: [String]
     let rsyncExcludeFile: HostPath?
-    let clearGuestOut: Bool
+    let clearWorkerOut: Bool
     let printCommand: Bool
     let traceFile: HostPath?
 }

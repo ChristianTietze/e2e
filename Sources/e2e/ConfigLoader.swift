@@ -5,50 +5,52 @@ enum ConfigLoaderError: Error, Equatable {
     case invalidInteger(key: ConfigKey, value: String)
     case invalidBoolean(key: ConfigKey, value: String)
     case outOfRange(key: ConfigKey, value: String, allowed: ClosedRange<Int>)
+    /// Every retired key that is set, never empty.
+    case retiredKeys([RetiredKeyUse])
 }
 
 struct ConfigSources {
-    let dotenv: [String: String]
+    let envFile: [String: String]
     let environment: [String: String]
-    let dotenvPath: String
+    let envFilePath: String
 }
 
 enum ConfigLoader {
     static func load(
-        dotenvPath: String = ".e2e.env",
+        envFilePath: String = ".e2e.env",
         workingDirectory: String = FileManager.default.currentDirectoryPath
     ) throws -> E2EConfig {
-        try load(from: ProcessInfo.processInfo.environment, dotenvPath: dotenvPath, workingDirectory: workingDirectory)
+        try load(from: ProcessInfo.processInfo.environment, envFilePath: envFilePath, workingDirectory: workingDirectory)
     }
 
     static func load(
         from env: [String: String],
-        dotenvPath: String,
+        envFilePath: String,
         workingDirectory: String = FileManager.default.currentDirectoryPath
     ) throws -> E2EConfig {
-        let dotenvValues = loadDotenvFile(at: dotenvPath, workingDirectory: workingDirectory)
-        return try load(from: env, dotenv: dotenvValues, workingDirectory: workingDirectory)
+        let envFileValues = loadEnvFile(at: envFilePath, workingDirectory: workingDirectory)
+        return try load(from: env, envFile: envFileValues, envFilePath: envFilePath, workingDirectory: workingDirectory)
     }
 
     static func loadWithSources(
-        dotenvPath: String = ".e2e.env",
+        envFilePath: String = ".e2e.env",
         workingDirectory: String = FileManager.default.currentDirectoryPath
     ) throws -> (E2EConfig, ConfigSources) {
         try loadWithSources(
             from: ProcessInfo.processInfo.environment,
-            dotenvPath: dotenvPath,
+            envFilePath: envFilePath,
             workingDirectory: workingDirectory
         )
     }
 
     static func loadWithSources(
         from env: [String: String],
-        dotenvPath: String,
+        envFilePath: String,
         workingDirectory: String = FileManager.default.currentDirectoryPath
     ) throws -> (E2EConfig, ConfigSources) {
-        let dotenvValues = loadDotenvFile(at: dotenvPath, workingDirectory: workingDirectory)
-        let config = try load(from: env, dotenv: dotenvValues, workingDirectory: workingDirectory)
-        let sources = ConfigSources(dotenv: dotenvValues, environment: env, dotenvPath: dotenvPath)
+        let envFileValues = loadEnvFile(at: envFilePath, workingDirectory: workingDirectory)
+        let config = try load(from: env, envFile: envFileValues, envFilePath: envFilePath, workingDirectory: workingDirectory)
+        let sources = ConfigSources(envFile: envFileValues, environment: env, envFilePath: envFilePath)
         return (config, sources)
     }
 
@@ -56,16 +58,22 @@ enum ConfigLoader {
         from env: [String: String],
         workingDirectory: String = FileManager.default.currentDirectoryPath
     ) throws -> E2EConfig {
-        try load(from: env, dotenv: [:], workingDirectory: workingDirectory)
+        try load(from: env, envFile: [:], workingDirectory: workingDirectory)
     }
 
     /// Relative paths in the values, and the default exclude file lookup, resolve against `workingDirectory`.
+    /// Throws for any retired key set in `envFile` or `env`, naming `envFilePath` as the file it came from.
     static func load(
         from env: [String: String],
-        dotenv: [String: String],
+        envFile: [String: String],
+        envFilePath: String = ".e2e.env",
         workingDirectory: String = FileManager.default.currentDirectoryPath
     ) throws -> E2EConfig {
-        var merged = dotenv
+        let retired = RetiredKeyUse.find(envFile: envFile, envFilePath: envFilePath, environment: env)
+        guard retired.isEmpty else {
+            throw ConfigLoaderError.retiredKeys(retired)
+        }
+        var merged = envFile
         for (key, value) in env {
             merged[key] = value
         }
@@ -74,32 +82,33 @@ enum ConfigLoader {
         let sshHost = try values.string(.sshHost)
         let sshUser = try values.string(.sshUser)
         let hostRoot = try values.string(.hostRoot)
-        let guestRoot = try values.string(.guestRoot)
-        let guestOut = try values.string(.guestOut)
+        let workerRoot = try values.string(.workerRoot)
+        let workerOut = try values.string(.workerOut)
         let hostOut = try values.string(.hostOut)
 
         return E2EConfig(
-            ssh: SSHEndpoint(
+            ssh: WorkerConnection(
                 user: sshUser,
-                host: sshHost,
+                hostname: sshHost,
                 port: try values.integer(.sshPort),
-                connectTimeout: try values.integer(.timeoutSSH)
+                connectTimeout: try values.integer(.connectTimeout)
             ),
             sshOpts: ShellWords(parsing: try values.string(.sshOpts)),
             hostRoot: HostPath(hostRoot, relativeTo: workingDirectory),
-            guestRoot: GuestPath(path: guestRoot),
-            guestOut: GuestPath(path: guestOut),
+            workerRoot: WorkerPath(path: workerRoot),
+            workerOut: WorkerPath(path: workerOut),
             hostOut: HostPath(hostOut, relativeTo: workingDirectory),
+            historyDir: values.hostPath(.historyDir, hostRoot: HostPath(hostRoot, relativeTo: workingDirectory)),
             rsyncOpts: ShellWords(parsing: try values.string(.rsyncOpts)),
             rsyncExcludes: excludePatterns(values.configured(.rsyncExcludes) ?? ""),
             rsyncExcludeFile: values.hostPath(.rsyncExcludeFile),
-            clearGuestOut: try values.boolean(.clearGuestOut),
+            clearWorkerOut: try values.boolean(.clearWorkerOut),
             printCommand: try values.boolean(.printCommand),
             traceFile: values.hostPath(.traceFile)
         )
     }
 
-    /// The merged dotenv and environment values, read by key with each key's default.
+    /// The merged env file and environment values, read by key with each key's default.
     private struct ConfiguredValues {
         let values: [String: String]
         let workingDirectory: String
@@ -135,6 +144,17 @@ enum ConfigLoader {
             try key.boolean(string(key))
         }
 
+        /// The configured path trimmed of surrounding whitespace, else the default inside `hostRoot`.
+        func hostPath(_ key: ConfigKey, hostRoot: HostPath) -> HostPath {
+            if let path = configured(key)?.trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty {
+                return HostPath(path, relativeTo: workingDirectory)
+            }
+            guard case let .inHostRoot(path) = key.defaultValue else {
+                preconditionFailure("\(key.rawValue) has no default inside the host root")
+            }
+            return HostPath(path, relativeTo: hostRoot.path)
+        }
+
         /// The configured path trimmed of surrounding whitespace, else the default file when it exists.
         func hostPath(_ key: ConfigKey) -> HostPath? {
             if let path = configured(key)?.trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty {
@@ -148,7 +168,7 @@ enum ConfigLoader {
         }
     }
 
-    private static func loadDotenvFile(at path: String, workingDirectory: String) -> [String: String] {
+    private static func loadEnvFile(at path: String, workingDirectory: String) -> [String: String] {
         let path = URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: workingDirectory, isDirectory: true)).path
         guard FileManager.default.fileExists(atPath: path),
               let content = try? String(contentsOfFile: path, encoding: .utf8)
@@ -170,7 +190,7 @@ enum ConfigLoader {
 
             let key = String(normalizedLine[..<separatorIndex]).trimmingCharacters(in: .whitespaces)
             let valueStart = normalizedLine.index(after: separatorIndex)
-            let value = parseDotenvValue(String(normalizedLine[valueStart...]))
+            let value = parseEnvFileValue(String(normalizedLine[valueStart...]))
             guard !key.isEmpty else {
                 continue
             }
@@ -180,7 +200,7 @@ enum ConfigLoader {
         return result
     }
 
-    private static func parseDotenvValue(_ rawValue: String) -> String {
+    private static func parseEnvFileValue(_ rawValue: String) -> String {
         let trimmed = rawValue.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else {
             return ""

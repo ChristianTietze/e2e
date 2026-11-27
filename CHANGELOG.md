@@ -7,6 +7,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Upgrading from 0.7: 0.8 renames keys, flags, reply fields and messages without aliases. Upgrade in this order:
+
+1. With 0.7 still installed, stop or abort every active `ui` session.
+2. Copy anything you want to keep out of `E2E_HOST_OUT/ui`; 0.8 writes screenshots and session archives to the history instead, and the next pull deletes that folder.
+3. Install 0.8 on every host that uses the worker (`./scripts/install-local`). Do this before step 4: 0.7 does not know the new keys.
+4. Rename keys in every env file (`.e2e.env` and files passed with `--env-file`, for example `~/.config/e2e/*.env`), in shell profiles and in CI: `E2E_GUEST_ROOT` to `E2E_WORKER_ROOT`, `E2E_GUEST_OUT` to `E2E_WORKER_OUT`, `E2E_CLEAR_GUEST_OUT` to `E2E_CLEAR_WORKER_OUT`, `E2E_TIMEOUT_SSH` to `E2E_CONNECT_TIMEOUT`. Set `E2E_HISTORY_DIR` if `e2e-history` in the host root does not suit you. Run `e2e doctor`; it names any retired key left over.
+5. Relink the agent skill as `worker-ui` wherever `guest-ui` is linked (for example `~/.agents/skills/guest-ui`).
+6. Update scripts and agent instructions: flags (`--connect-timeout`, `--text`), reply fields (`request`, `answered`), stderr patterns (`Starting worker session`), trace phases (`sync`, `clear`, `execute`, `pull`), `e2e config` source labels (`(not set)`), archive entries (`receipt-N`), and the history location for screenshots and archives.
+7. The first `ui start` rebuilds the XCTest driver on the worker; old builds under `/tmp/e2e-ui-<uid>/` can be deleted.
+
+### Added
+
+- A worker root takes one run at a time. `exec` and `provision` take a lock on the worker after preflight and hold it through one extra ssh connection until the run ends; a second run fails before sync with `error: worker busy: another run holds <worker root> (since <start> from host <host>); retry when it ends` and exit code `75`. Earlier versions let two runs overwrite each other's sync, clear and pull. A host process that dies releases the lock; a project command it started keeps running on the worker. Dry runs list the lock command as `[lock]`. How to migrate: run jobs against one worker root one after another, or give each its own worker root.
+- `E2E_HISTORY_DIR` (default `e2e-history` in the host root) keeps one run folder per run and one session folder per `ui` session, which no pull overwrites. After the pull, every `exec` and `provision` run copies host out into `runs/<UTC start>-<id>/`, also when the project command failed, and prints `[e2e] run folder: <path>`. When the history lies inside the host root, sync leaves it out. `e2e init` mentions adding it to `.gitignore`.
+- A config key renamed in 0.8 stops every command with a config error (exit `1`) that names its replacement and where it is set, for example `hint: E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8; rename it in ~/.config/e2e/worker.env`. Each retired key is listed, from the env file and from the environment, also when the new key is set too. `e2e config set` and `e2e config` refuse a retired key with the same message (exit `2`). Earlier versions ignored unknown `E2E_*` keys, so a renamed optional key would have fallen back to its default without a word. How to migrate: rename the keys `e2e doctor` lists.
+
+### Changed
+
+- **Breaking:** `e2e config` labels each value with the source that won, as the loader resolves it: `(from environment)`, `(from <env file path>)`, `(default)`, or the new `(not set)` for a key with no value (`E2E_RSYNC_EXCLUDES` unset, no `e2e/excludes.rsync`). Earlier versions printed `(from .e2e.env)` for a key set to an empty value there, though its default applied, and `(default)` for a key that has none. How to migrate: parsers that strip `(from …)` and `(default)` must also strip `(not set)`, or they pass it on as a value; an unset `E2E_TRACE_FILE` would be read as the path `(not set)`.
+- **Breaking:** `e2e ui` writes screenshots and session archives to the session folder `E2E_HISTORY_DIR/sessions/<session-id>/` instead of `E2E_HOST_OUT/ui/<session-id>/`, where the next pull deleted them. Replies name the new paths. How to migrate: copy anything you want to keep out of `E2E_HOST_OUT/ui` before upgrading; scripts that glob `E2E_HOST_OUT/ui/*/session.tar.gz` read the path from the `stop` or `abort` reply instead. If you pointed `E2E_HOST_OUT` at a cache directory to keep archives out of the project, set `E2E_HISTORY_DIR` to a kept location instead, and add it to `.gitignore` if it lies inside the project.
+- **Breaking:** exclude patterns (`E2E_RSYNC_EXCLUDES`, `E2E_RSYNC_EXCLUDE_FILE`) apply to sync only. Pull used them too, so a file in worker out matching a pattern such as `*.log` never reached host out, and excluded files already in host out survived every pull. How to migrate: if you relied on excludes to keep large files out of host out, stop writing them to worker out in your project command. With the default `E2E_RSYNC_OPTS` (`-az --delete --mkpath`) the first pull after upgrading removes stale excluded files from host out.
+- **Breaking:** `e2e ui click` and `read` select by `--text TEXT` instead of `--label LABEL`. `--text` matches an element whose title or accessibility label equals the text, ignoring surrounding whitespace; most AppKit controls carry their visible text as a title, which `--label` never matched. `read` returns the first non-empty of value, title and label. A selector with no match explains what `--text` compares; one with several matches sends no input and lists each match's identifier, title and label. `--label` is a usage error (exit `2`) that names `--text`. How to migrate: replace `--label` with `--text` in scripts and agent instructions. Every element `--label X` found, `--text X` also finds; when it also finds an element titled X you get a "Found 2 matches" error, never a wrong click, and `--id` disambiguates. Closes #5.
+- **Breaking:** `e2e ui` replies name the request number `request` everywhere: action replies said `step`, and `status` and `abort` said `last`. `outcome` is `answered` when the last request has a receipt (it said `observed`, even after a click), stays `unknown` when it has none, and is left out before the first request. Receipts are stored as `receipt-N` in the session directory and archive, not `result-N`; `request-N` and `window-N.png` are unchanged. How to migrate: read `reply["request"]` instead of `reply["step"]` and `reply["last"]`, compare `outcome` with `"answered"` instead of `"observed"` and treat a missing `outcome` as no request yet, and read `receipt-N` in archives 0.8 writes; archives 0.7 wrote keep `result-N`. Closes #7.
+- **Breaking:** the worker-side `ui` files and the agent skill are named for the worker: `guest.py` is `worker.py`, `GuestDriverProof` is `WorkerDriverProof`, `GuestDriver.swift` is `WorkerDriver.swift`, and `skills/guest-ui` is `skills/worker-ui`. The XCTest target keeps its name `ProofTests`, so 0.8 can abort a session 0.7 started. Each session records its driver version; a session started by 0.7 takes only `status` and `abort`, and every other action fails with `Session <id> was started by e2e 0.7; abort it, then start a new session.` How to migrate: with 0.7 still installed, stop or abort every active `ui` session, then rerun `./scripts/install-local` on each host. Where you linked `guest-ui` (for example `~/.agents/skills/guest-ui`), remove the link and link `skills/worker-ui`; the old link dangles after the update. The first `ui start` rebuilds the driver on the worker; old builds under `/tmp/e2e-ui-<uid>/` can be deleted.
+- **Breaking:** messages, help and doctor checks say worker where they said guest, VM or runner, and test runner for the XCTest process. Strings scripts may match:
+
+  | 0.7 | 0.8 |
+  |---|---|
+  | `Starting guest session <id>` | `Starting worker session <id>` |
+  | `Guest unreachable. Check VirtualBuddy and the configured SSH address.` | `Worker unreachable. Verify the worker is running and reachable at E2E_SSH_HOST.` |
+  | `ssh connectivity to guest` | `ssh reaches the worker` |
+  | `guest tool reachable: X` | `worker tool reachable: X` |
+  | `host/guest xcodebuild -version parity` | `host/worker xcodebuild -version parity` |
+  | `Guest runner active: X` | `Test runner active on the worker: X` |
+  | `Runner ended or action unresolved; ...` | `Test runner ended or the last request has no receipt; ...` |
+  | `missing guest command after '--'` | `missing project command after '--'` |
+
+  Exit codes are unchanged. How to migrate: session recovery that parses stderr for `Starting guest session ([0-9a-f]{32})` must match `Starting worker session ([0-9a-f]{32})`, or a failed `start` skips its cleanup and leaves the session running on the worker; scripts that grep `e2e doctor` output use the new check names.
+- **Breaking:** each phase has one name, in the trace, in status lines, in error messages and in dry runs: `preflight`, `sync`, `clear`, `execute`, `pull`. `phase_start` events carry `"traceVersion":2`, absent in earlier traces. How to migrate: in tools that read `E2E_TRACE_FILE` or match stderr, replace
+
+  | 0.7 | 0.8 |
+  |---|---|
+  | `"phase":"sync_host_to_guest"` | `"phase":"sync"` |
+  | `"phase":"clear_guest_out"` | `"phase":"clear"` |
+  | `"phase":"guest_exec"` | `"phase":"execute"` |
+  | `"phase":"pull_guest_to_host"` | `"phase":"pull"` |
+  | `"note":"ignored_due_to_guest_failure"` | `"note":"ignored_due_to_project_command_failure"` |
+  | `[e2e] sync host->guest`, `[sync host->guest]` | `[e2e] sync`, `[sync]` |
+  | `[e2e] clear guest out`, `[clear guest out]` | `[e2e] clear`, `[clear]` |
+  | `[e2e] guest exec`, `[guest exec]` | `[e2e] execute`, `[execute]` |
+  | `[e2e] pull artifacts`, `[pull artifacts]` | `[e2e] pull`, `[pull]` |
+
+  Event kinds, ordering, `argv`, `exitCode`, `durationMs` and `timestamp` are unchanged.
+- **Breaking:** the ssh connect timeout is named for what it bounds: `E2E_TIMEOUT_SSH` is `E2E_CONNECT_TIMEOUT` and `--timeout-ssh` is `--connect-timeout` (`-t` is unchanged), for `exec`, `provision`, `doctor` and `ui`. It sets only how long ssh may take to connect; a project command still runs as long as it takes. `--timeout-ssh` is a usage error (exit `2`) that names `--connect-timeout`. How to migrate: rename `E2E_TIMEOUT_SSH` in env files and the environment, and replace `--timeout-ssh` with `--connect-timeout` in scripts and agent instructions.
+- **Breaking:** the config keys that named the guest name the worker: `E2E_GUEST_ROOT` is `E2E_WORKER_ROOT`, `E2E_GUEST_OUT` is `E2E_WORKER_OUT`, `E2E_CLEAR_GUEST_OUT` is `E2E_CLEAR_WORKER_OUT`. Values are unchanged and the old names are not read. How to migrate: install 0.8 first, then rename the keys in every env file (`.e2e.env` and files passed with `--env-file`), shell profile and CI config, for example `sed -i '' -e 's/E2E_GUEST_ROOT/E2E_WORKER_ROOT/' -e 's/E2E_CLEAR_GUEST_OUT/E2E_CLEAR_WORKER_OUT/' -e 's/E2E_GUEST_OUT/E2E_WORKER_OUT/' .e2e.env`.
+- Help and README call `.e2e.env` the env file and say that it uses dotenv syntax, that `${VAR}` is not expanded and that its keys never reach the project command; list the load order down to each key's default; say that `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS` replace their defaults; and tell stop from abort. `scripts/check-wording` flags the words GLOSSARY.md says to avoid.
+
+### Fixed
+
+- A failed pull after a successful project command reports once: earlier versions also printed `[e2e] pull errored after` and wrote a second `phase_end` and a `command_error` for the pull to the trace.
+- `e2e ui abort` no longer fails with `[Errno 1] Operation not permitted` when it runs just as the session's test runner exits. macOS reports a process group whose members have all exited but not yet been reaped as not permitted rather than gone.
+
 ## [0.7.1] - 2026-11-27
 
 ### Changed

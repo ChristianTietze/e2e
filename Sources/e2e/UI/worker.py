@@ -1,4 +1,4 @@
-"""One serialized guest operation. Detached XCTest reads immutable numbered requests."""
+"""One serialized worker operation. Detached XCTest reads immutable numbered requests."""
 import argparse
 import base64
 import fcntl
@@ -17,8 +17,10 @@ os.umask(0o077)
 root = Path("/tmp/e2e-ui-%d" % os.getuid())
 root.mkdir(exist_ok=True)
 if root.is_symlink() or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
-    sys.exit("Unsafe guest session directory")
+    sys.exit("Unsafe worker session directory")
 active = root / "active"
+# Recorded in each session this worker script starts; e2e 0.7 recorded none.
+DRIVER = "2"
 payload = json.load(sys.stdin)
 action, *args = payload["args"]
 
@@ -27,17 +29,18 @@ def capture(*cmd):
 
 def check():
     if capture("stat", "-f", "%Su", "/dev/console") != capture("id", "-un"):
-        raise ValueError("SSH user must be signed in at the guest console")
+        raise ValueError("SSH user must be signed in at the worker console")
     runners = [p for p in capture("ps", "-axo", "comm=").splitlines()
                if re.search(r"-Runner\.app/Contents/MacOS/.*-Runner$", p)]
     if runners:
-        raise ValueError("Guest runner active: " + runners[0])
+        raise ValueError("Test runner active on the worker: " + runners[0])
     return capture("xcodebuild", "-version")
 
 def runner_state(session):
     logfile = session / "log"
     log = logfile.read_text(errors="replace") if logfile.exists() else ""
-    match = re.search(r"^E2E_OUTPUT (.+)$", log, re.M)
+    # A test runner built by e2e 0.7 announces E2E_OUTPUT.
+    match = re.search(r"^E2E_(?:TEST_)?OUTPUT (.+)$", log, re.M)
     output = Path(match[1]) if match else None
     alive = not (session / "ended").exists()
     if alive:
@@ -50,7 +53,8 @@ def abort_ready(session):
     if pidfile.exists():
         try:
             os.killpg(int(pidfile.read_text()), 0)
-        except ProcessLookupError:
+        # macOS answers EPERM for a group whose only members are zombies.
+        except (ProcessLookupError, PermissionError):
             pass
         else:
             return False
@@ -71,13 +75,13 @@ def abort(session):
     if args:
         raise ValueError("Abort takes no action arguments; use e2e ui --session ID abort")
     if not (session / "cache").exists() and not abort_ready(session):
-        raise ValueError("Legacy runner has no abort supervisor. End its process group in the guest, then retry abort. Evidence: " + str(session))
+        raise ValueError("Test runner from an older e2e has no abort supervisor. End its process group on the worker, then retry abort. Evidence: " + str(session))
     (session / "abort").touch(exist_ok=True)
     for _ in range(100):
         if abort_ready(session):
             return
         time.sleep(0.1)
-    raise ValueError("Session runner is still active. Inspect the guest process and retry abort. Evidence: " + str(session))
+    raise ValueError("The session's test runner is still active. Inspect it on the worker and retry abort. Evidence: " + str(session))
 
 def start(expected, lock_fd):
     if active.exists():
@@ -103,19 +107,20 @@ def start(expected, lock_fd):
     digest = hashlib.sha256((version + json.dumps(files, sort_keys=True)).encode()).hexdigest()
     cache = root / digest
     cache.mkdir(exist_ok=True)
-    cmd = ["-scheme", "GuestDriverProof", "-destination", "platform=macOS,arch=arm64", "-derivedDataPath", str(cache / "Derived")]
+    cmd = ["-scheme", "WorkerDriverProof", "-destination", "platform=macOS,arch=arm64", "-derivedDataPath", str(cache / "Derived")]
     if not (cache / "ready").exists():
         for name, content in files.items():
             path = cache / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content)
-        print("Building guest XCTest driver", file=sys.stderr, flush=True)
+        print("Building the XCTest driver on the worker", file=sys.stderr, flush=True)
         subprocess.run(["xcodebuild", "build-for-testing", "-quiet", *cmd], cwd=cache, stdout=sys.stderr, check=True)
         (cache / "ready").touch()
     session = root / expected
     session.mkdir()
     (session / "config").write_text(json.dumps(dict(target, idle=opts.idle, args=args[split+1:])))
     (session / "cache").write_text(str(cache))
+    (session / "driver").write_text(DRIVER)
     with (session / "log").open("w") as log:
         proc = subprocess.Popen(
             [sys.executable, "-c", payload["supervisor"], str(session), str(lock_fd),
@@ -156,17 +161,21 @@ def run(lock_fd):
     session = active.resolve()
     if session.name != expected:
         raise ValueError("Expected session " + expected + " but active session is " + session.name)
+    if action not in ("status", "abort", "_release") and not (session / "driver").exists():
+        raise ValueError("Session " + session.name + " was started by e2e 0.7; abort it, then start a new session.")
     if action == "abort":
         abort(session)
     alive, output = runner_state(session)
     abort_requested = (session / "abort").exists()
     if abort_requested:
         alive = not abort_ready(session)
-    step = max((int(p.name.split("-")[1]) for p in session.glob("request-*")), default=0)
+    number = max((int(p.name.split("-")[1]) for p in session.glob("request-*")), default=0)
     def receipt(i):
-        path = output / ("result-%d" % i) if output else None
+        path = output / ("receipt-%d" % i) if output else None
         return json.loads(path.read_text()) if path and path.exists() else None
-    last = receipt(step)
+    last = receipt(number)
+    # Whether the last request has a receipt; nothing to say before the first request.
+    outcome = {"outcome": "unknown" if last is None else "answered"} if number else {}
     if action == "_release":
         if alive:
             raise ValueError("Session changed; evidence retained")
@@ -176,17 +185,17 @@ def run(lock_fd):
             shutil.rmtree(output, ignore_errors=True)
         return {"released": session.name}
     if action == "status":
-        return dict(session=session.name, alive=alive, last=step, receipt=last, outcome=("unknown" if step and last is None else "observed"), log=str(session / "log"))
+        return dict(session=session.name, alive=alive, request=number, receipt=last, **outcome, log=str(session / "log"))
     if action == "abort":
-        return dict(session=session.name, last=step, receipt=last, outcome=("unknown" if step and last is None else "observed"), evidence=str(session), results=str(output) if output else None)
+        return dict(session=session.name, request=number, receipt=last, **outcome, evidence=str(session), testOutput=str(output) if output else None)
     if abort_requested:
         raise ValueError("Abort requested; retry e2e ui --session " + session.name + " abort to collect evidence")
     if action == "stop" and not alive:
-        return {"evidence": str(session), "session": session.name, "results": str(output) if output else None}
-    if action == "stop" and last and json.loads((session / ("request-%d" % step)).read_text()) == ["stop"]:
-        raise ValueError("Runner is shutting down; retry stop")
-    if not alive or (step and last is None):
-        raise ValueError("Runner ended or action unresolved; inspect status for this session before retry")
+        return {"evidence": str(session), "session": session.name, "testOutput": str(output) if output else None}
+    if action == "stop" and last and json.loads((session / ("request-%d" % number)).read_text()) == ["stop"]:
+        raise ValueError("Test runner is shutting down; retry stop")
+    if not alive or (number and last is None):
+        raise ValueError("Test runner ended or the last request has no receipt; inspect status for this session before retry")
     request = [action, *args]
     if action == "observe":
         valid = args in ([], ["--tree-only"])
@@ -197,7 +206,7 @@ def run(lock_fd):
     elif action == "key":
         valid = len(args) == 1 and re.fullmatch(r"(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])", args[0])
     elif action in ("read", "click"):
-        valid = len(args) == 2 and args[0] in ("--id", "--label")
+        valid = len(args) == 2 and args[0] in ("--id", "--text")
         if action == "click" and len(args) == 3 and args[0] == "--point":
             coordinates = [float(value) for value in args[1:]]
             valid = all(map(math.isfinite, coordinates))
@@ -206,26 +215,26 @@ def run(lock_fd):
         valid = False
     if not valid:
         raise ValueError("Invalid action arguments; see e2e ui --help")
-    step += 1
+    number += 1
     temp = session / "pending"
     temp.write_text(json.dumps(request))
-    temp.rename(session / ("request-%d" % step))
+    temp.rename(session / ("request-%d" % number))
     for _ in range(600):
-        reply = receipt(step)
+        reply = receipt(number)
         if reply:
-            reply.update(session=session.name, step=step)
-            png = output / ("window-%d.png" % step)
+            reply.update(session=session.name, request=number)
+            png = output / ("window-%d.png" % number)
             if request == ["observe"] and png.exists():
                 reply["png"] = base64.b64encode(png.read_bytes()).decode()
             if action == "stop":
                 for _ in range(300):
                     if not runner_state(session)[0]:
                         reply["evidence"] = str(session)
-                        reply["results"] = str(output)
+                        reply["testOutput"] = str(output)
                         break
                     time.sleep(.1)
                 if "evidence" not in reply:
-                    raise ValueError("Runner is still shutting down; retry stop")
+                    raise ValueError("Test runner is still shutting down; retry stop")
             return reply
         if not runner_state(session)[0]:
             break

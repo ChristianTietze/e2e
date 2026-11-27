@@ -43,24 +43,24 @@ enum DoctorCommand {
         // d) SSH connectivity
         let sshPreflight = await safeRunExit(SSHRsync.preflightArgs(config: config), exitRunner: exitRunner)
         if sshPreflight == 0 {
-            statusWriter("[x] ssh connectivity to guest")
+            statusWriter("[x] ssh reaches the worker")
         } else {
             hasFailure = true
-            statusWriter("[ ] ssh connectivity to guest")
+            statusWriter("[ ] ssh reaches the worker")
             statusWriter("    hint: verify E2E_SSH_HOST/E2E_SSH_USER/E2E_SSH_PORT, SSH key access, and E2E_SSH_OPTS")
         }
 
-        // e) guest tools reachable via SSH
+        // e) worker tools reachable via SSH
         let skippedNoSSH = "(skipped: no SSH connection)"
-        let guestTools = [
-            ("rsync", "rsync --version", "install rsync in the guest and ensure it is available in non-interactive ssh sessions"),
-            ("xcodebuild", "xcodebuild -version", "install Xcode + command line tools in the guest and run `xcodebuild -version` over ssh"),
-            ("mise", "mise --version", "install mise in the guest and make sure ssh can resolve it in PATH"),
+        let workerTools = [
+            ("rsync", "rsync --version", "install rsync on the worker and ensure it is available in non-interactive ssh sessions"),
+            ("xcodebuild", "xcodebuild -version", "install Xcode + command line tools on the worker and run `xcodebuild -version` over ssh"),
+            ("mise", "mise --version", "install mise on the worker and make sure ssh can resolve it in PATH"),
         ]
-        var guestXcode: ProcessRunner.CapturedResult?
-        for (tool, remoteCommand, hint) in guestTools {
+        var workerXcode: ProcessRunner.CapturedResult?
+        for (tool, remoteCommand, hint) in workerTools {
             guard sshPreflight == 0 else {
-                statusWriter("[-] guest tool reachable: \(tool) \(skippedNoSSH)")
+                statusWriter("[-] worker tool reachable: \(tool) \(skippedNoSSH)")
                 continue
             }
             let result = await safeRunOutput(
@@ -68,18 +68,18 @@ enum DoctorCommand {
                 outputRunner: outputRunner
             )
             if tool == "xcodebuild" {
-                guestXcode = result
+                workerXcode = result
             }
             if result.exitCode == 0 {
-                statusWriter("[x] guest tool reachable: \(tool)")
+                statusWriter("[x] worker tool reachable: \(tool)")
             } else {
                 hasFailure = true
-                statusWriter("[ ] guest tool reachable: \(tool)")
+                statusWriter("[ ] worker tool reachable: \(tool)")
                 statusWriter("    hint: \(hint)")
             }
         }
 
-        // f) host/guest Xcode version parity
+        // f) host/worker Xcode version parity
         let hostXcode = await safeRunOutput(["xcodebuild", "-version"], outputRunner: outputRunner)
         if hostXcode.exitCode != 0 {
             hasFailure = true
@@ -88,23 +88,23 @@ enum DoctorCommand {
         }
 
         if sshPreflight != 0 {
-            statusWriter("[-] host/guest xcodebuild -version parity \(skippedNoSSH)")
-        } else if hostXcode.exitCode == 0, let guestXcode, guestXcode.exitCode == 0 {
+            statusWriter("[-] host/worker xcodebuild -version parity \(skippedNoSSH)")
+        } else if hostXcode.exitCode == 0, let workerXcode, workerXcode.exitCode == 0 {
             let hostVersion = normalizedVersionOutput(hostXcode.stdout)
-            let guestVersion = normalizedVersionOutput(guestXcode.stdout)
-            if hostVersion == guestVersion {
-                statusWriter("[x] host/guest xcodebuild -version parity")
+            let workerVersion = normalizedVersionOutput(workerXcode.stdout)
+            if hostVersion == workerVersion {
+                statusWriter("[x] host/worker xcodebuild -version parity")
             } else {
                 hasFailure = true
-                statusWriter("[ ] host/guest xcodebuild -version parity")
-                statusWriter("    hint: align host and guest Xcode versions so `xcodebuild -version` output matches exactly")
+                statusWriter("[ ] host/worker xcodebuild -version parity")
+                statusWriter("    hint: align host and worker Xcode versions so `xcodebuild -version` output matches exactly")
                 statusWriter("    host: \(singleLine(hostVersion))")
-                statusWriter("    guest: \(singleLine(guestVersion))")
+                statusWriter("    worker: \(singleLine(workerVersion))")
             }
         } else {
             hasFailure = true
-            statusWriter("[ ] host/guest xcodebuild -version parity")
-            statusWriter("    hint: fix xcodebuild reachability on both host and guest, then rerun doctor")
+            statusWriter("[ ] host/worker xcodebuild -version parity")
+            statusWriter("    hint: fix xcodebuild reachability on both host and worker, then rerun doctor")
         }
 
         return hasFailure ? 1 : 0
@@ -112,7 +112,9 @@ enum DoctorCommand {
 
     static func reportConfigLoadFailure(_ error: Error, statusWriter: StatusWriter = defaultStatusWriter) {
         statusWriter("[ ] config loaded")
-        statusWriter("    hint: \(configHint(for: error))")
+        for hint in configHints(for: error) {
+            statusWriter("    hint: \(hint)")
+        }
     }
 
     private static func safeRunExit(_ command: [String], exitRunner: ExitRunner) async -> Int32 {
@@ -153,26 +155,28 @@ enum DoctorCommand {
         value.replacingOccurrences(of: "\n", with: " | ")
     }
 
-    private static func configHint(for error: Error) -> String {
+    private static func configHints(for error: Error) -> [String] {
         switch error {
         case let configError as ConfigLoaderError:
             switch configError {
             case let .missingRequiredKey(key):
-                return "set \(key.rawValue) in env or --env-file and rerun `e2e doctor`"
+                return ["set \(key.rawValue) in env or --env-file and rerun `e2e doctor`"]
             case let .invalidInteger(key, value):
-                return "set \(key.rawValue) to a valid integer (current: '\(value)') and rerun `e2e doctor`"
+                return ["set \(key.rawValue) to a valid integer (current: '\(value)') and rerun `e2e doctor`"]
             case let .invalidBoolean(key, value):
-                return "set \(key.rawValue) to 1/0 or true/false (current: '\(value)') and rerun `e2e doctor`"
+                return ["set \(key.rawValue) to 1/0 or true/false (current: '\(value)') and rerun `e2e doctor`"]
             case let .outOfRange(key, value, allowed):
-                return "set \(key.rawValue) to \(allowed.integerDescription) (current: '\(value)') and rerun `e2e doctor`"
+                return ["set \(key.rawValue) to \(allowed.integerDescription) (current: '\(value)') and rerun `e2e doctor`"]
+            case let .retiredKeys(uses):
+                return uses.map(\.hint)
             }
         case let usageError as CLI.UsageError:
             if usageError.message.hasPrefix("E2E_HOST_ROOT does not exist") {
-                return "set E2E_HOST_ROOT to an existing local directory and rerun `e2e doctor`"
+                return ["set E2E_HOST_ROOT to an existing local directory and rerun `e2e doctor`"]
             }
-            return usageError.message
+            return [usageError.message]
         default:
-            return error.localizedDescription
+            return [error.localizedDescription]
         }
     }
 

@@ -16,8 +16,8 @@ struct CommandRenderSuite {
         try loadedConfig([
             "E2E_SSH_PORT": "2202",
             "E2E_SSH_OPTS": "-o BatchMode=yes -o StrictHostKeyChecking=no",
-            "E2E_GUEST_ROOT": "/Users/builder/project's",
-            "E2E_GUEST_OUT": "/Users/builder/project's/out",
+            "E2E_WORKER_ROOT": "/Users/builder/project's",
+            "E2E_WORKER_OUT": "/Users/builder/project's/out",
             "E2E_RSYNC_OPTS": "-az --delete --mkpath --checksum",
         ].merging(overrides) { _, override in override })
     }
@@ -40,8 +40,8 @@ struct CommandRenderSuite {
     }
 
     @Test
-    func `it renders rsync host to guest args with comma inline excludes`() {
-        #expect(SSHRsync.rsyncHostToGuestArgs(config: inlineExcludeConfig) == [
+    func `it renders sync args with comma inline excludes`() {
+        #expect(SSHRsync.syncArgs(config: inlineExcludeConfig) == [
             "rsync",
             "-az",
             "--delete",
@@ -53,6 +53,8 @@ struct CommandRenderSuite {
             ".build",
             "--exclude",
             "DerivedData",
+            "--exclude",
+            "/e2e-history/",
             "-e",
             "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "/host/project/",
@@ -61,8 +63,8 @@ struct CommandRenderSuite {
     }
 
     @Test
-    func `it renders rsync host to guest args with exclude file`() {
-        #expect(SSHRsync.rsyncHostToGuestArgs(config: excludeFileConfig) == [
+    func `it renders sync args with exclude file`() {
+        #expect(SSHRsync.syncArgs(config: excludeFileConfig) == [
             "rsync",
             "-az",
             "--delete",
@@ -70,6 +72,8 @@ struct CommandRenderSuite {
             "--checksum",
             "--exclude-from",
             "/work/e2e/excludes.rsync",
+            "--exclude",
+            "/e2e-history/",
             "-e",
             "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "/host/project/",
@@ -81,18 +85,18 @@ struct CommandRenderSuite {
     func `sync and pull name each directory with one trailing slash`() throws {
         let config = try Self.config([
             "E2E_HOST_ROOT": "/host/project/",
-            "E2E_GUEST_ROOT": "/guest/project/",
-            "E2E_GUEST_OUT": "/guest/project/out",
+            "E2E_WORKER_ROOT": "/worker/project/",
+            "E2E_WORKER_OUT": "/worker/project/out",
             "E2E_HOST_OUT": "/host/out/./",
         ])
 
-        #expect(SSHRsync.rsyncHostToGuestArgs(config: config).suffix(2) == ["/host/project/", "builder@vm.local:/guest/project/"])
-        #expect(SSHRsync.rsyncGuestToHostArgs(config: config).suffix(2) == ["builder@vm.local:/guest/project/out/", "/host/out/"])
+        #expect(SSHRsync.syncArgs(config: config).suffix(2) == ["/host/project/", "builder@vm.local:/worker/project/"])
+        #expect(SSHRsync.pullArgs(config: config).suffix(2) == ["builder@vm.local:/worker/project/out/", "/host/out/"])
     }
 
     @Test
-    func `it renders guest clear out ssh command with single quote escaping`() {
-        #expect(SSHRsync.clearGuestOutArgs(config: inlineExcludeConfig) == [
+    func `it renders clear ssh command with single quote escaping`() {
+        #expect(SSHRsync.clearArgs(config: inlineExcludeConfig) == [
             "ssh",
             "-p",
             "2202",
@@ -108,8 +112,8 @@ struct CommandRenderSuite {
     }
 
     @Test
-    func `it renders guest exec ssh command with single quote escaping`() {
-        #expect(SSHRsync.guestExecArgs(config: inlineExcludeConfig, guestCommand: ["echo", "it's", "done"]) == [
+    func `it renders execute ssh command with single quote escaping`() {
+        #expect(SSHRsync.executeArgs(config: inlineExcludeConfig, projectCommand: ["echo", "it's", "done"]) == [
             "ssh",
             "-p",
             "2202",
@@ -124,42 +128,32 @@ struct CommandRenderSuite {
         ])
     }
 
-    @Test
-    func `it renders rsync guest to host args with inline excludes`() {
-        #expect(SSHRsync.rsyncGuestToHostArgs(config: inlineExcludeConfig) == [
-            "rsync",
-            "-az",
-            "--delete",
-            "--mkpath",
-            "--checksum",
-            "--exclude",
-            ".git",
-            "--exclude",
-            ".build",
-            "--exclude",
-            "DerivedData",
-            "-e",
-            "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
-            "builder@vm.local:/Users/builder/project's/out/",
-            "/host/out/"
-        ])
+    @Test(arguments: [
+        ("/host/project/logs/history", ["--exclude", "/logs/history/"]),
+        ("/host/kept", []),
+        ("/host/project-history", []),
+    ])
+    func `sync leaves out the history only when it lies inside the host root`(history: String, excludes: [String]) throws {
+        let args = SSHRsync.syncArgs(config: try Self.config(["E2E_HISTORY_DIR": history]))
+
+        #expect(Array(args.dropFirst(5).dropLast(4)) == excludes)
     }
 
     @Test
-    func `it renders rsync guest to host args with exclude file`() {
-        #expect(SSHRsync.rsyncGuestToHostArgs(config: excludeFileConfig) == [
+    func `pull copies worker out whole, whatever the exclude patterns`() {
+        let expected = [
             "rsync",
             "-az",
             "--delete",
             "--mkpath",
             "--checksum",
-            "--exclude-from",
-            "/work/e2e/excludes.rsync",
             "-e",
             "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "builder@vm.local:/Users/builder/project's/out/",
             "/host/out/"
-        ])
+        ]
+        #expect(SSHRsync.pullArgs(config: inlineExcludeConfig) == expected)
+        #expect(SSHRsync.pullArgs(config: excludeFileConfig) == expected)
     }
 
     @Test
@@ -180,7 +174,7 @@ struct CommandRenderSuite {
         (#"-o LocalCommand=echo\ \'it\'\'s\'\ \"x\ y\""#, #"LocalCommand=echo 'it''s' "x y""#),
     ])
     func `rsync passes every ssh option word to ssh unchanged`(sshOpts: String, value: String) throws {
-        let args = SSHRsync.rsyncHostToGuestArgs(config: try Self.config(["E2E_SSH_OPTS": sshOpts]))
+        let args = SSHRsync.syncArgs(config: try Self.config(["E2E_SSH_OPTS": sshOpts]))
         let remoteShell = try #require(args.firstIndex(of: "-e").map { args[$0 + 1] })
         let rsyncs = Self.installedRsyncs()
         try #require(!rsyncs.isEmpty)

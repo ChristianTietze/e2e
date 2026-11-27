@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Flag words GLOSSARY.md says to avoid in README, CONTRIBUTING, skills and the built help texts.
+
+Run from the repository root after `swift build`; set E2E_BIN to check another binary. Exits 1 and lists each hit.
+"""
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+root = Path(__file__).resolve().parents[1]
+
+# Avoid-list words that are also plain English or real names here, so a grep cannot tell misuse from use.
+TOO_COMMON = {
+    "host", "client", "target", "setting", "settings", "variable", "option", "options", "config file", "test",
+    "ignore", "filter", "checkout", "results", "result", "collection", "archive", "cache", "output", "logs",
+    "job", "build", "execution", "step", "stage", "check", "ping", "push", "upload", "clean", "run", "fetch",
+    "download", "command", "call", "answer", "response", "reply", "query", "state", "kill", "cancel", ".env",
+    "destination",
+}
+
+# Uses of an avoided word that are names, not the retired term.
+ALLOWED = {
+    "runner": [r"\btest runner", r"runner@", r"=runner\b", r"/Users/runner\b", r"ProofTests-Runner", r"Test runner"],
+    "ssh host": [r"E2E_SSH_HOST"],
+    "vm": [r"vm\.local", r"usually a VM on your host", r"VM creation"],
+}
+
+
+def avoided_terms():
+    terms = set()
+    for line in (root / "GLOSSARY.md").read_text().splitlines():
+        if line.startswith("_Avoid_:"):
+            terms.update(term.strip().lower() for term in line.removeprefix("_Avoid_:").split(","))
+    return sorted(terms - TOO_COMMON)
+
+
+def help_texts(binary):
+    commands = [["--help"]] + [[name, "--help"] for name in ("exec", "doctor", "config", "init", "provision", "ui")]
+    commands += [["ui", action, "--help"] for action in
+                 ("check", "start", "status", "observe", "click", "read", "type", "key", "relaunch", "stop", "abort")]
+    for args in commands:
+        proc = subprocess.run([binary, *args], capture_output=True, text=True)
+        yield "e2e " + " ".join(args), proc.stdout + proc.stderr
+
+
+def documents():
+    for path in ["README.md", "CONTRIBUTING.md", *map(str, root.glob("skills/*/SKILL.md")), *map(str, root.glob(".agents/skills/*/SKILL.md"))]:
+        yield str(Path(path).resolve().relative_to(root)), (root / path).read_text()
+    yield from help_texts(os.environ.get("E2E_BIN", str(root / ".build/debug/e2e")))
+
+
+hits = []
+terms = avoided_terms()
+for name, text in documents():
+    for number, line in enumerate(text.splitlines(), 1):
+        for term in terms:
+            for match in re.finditer(r"(?<![\w-])" + re.escape(term) + r"(?![\w-])", line, re.I):
+                context = line[max(0, match.start() - 30):match.end() + 30]
+                if any(re.search(allowed, context) for allowed in ALLOWED.get(term, [])):
+                    continue
+                hits.append(f"{name}:{number}: '{term}' in: {line.strip()[:160]}")
+
+print("\n".join(hits) if hits else "No avoided terms found.")
+sys.exit(1 if hits else 0)

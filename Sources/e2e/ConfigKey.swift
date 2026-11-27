@@ -1,18 +1,19 @@
-/// A key a project sets in its dotenv file or environment, in the order `e2e config` lists them; the raw value is the key's name.
+/// A key a project sets in its env file or environment, in the order `e2e config` lists them; the raw value is the key's name.
 enum ConfigKey: String, CaseIterable {
     case sshHost = "E2E_SSH_HOST"
     case sshUser = "E2E_SSH_USER"
     case sshPort = "E2E_SSH_PORT"
     case sshOpts = "E2E_SSH_OPTS"
     case hostRoot = "E2E_HOST_ROOT"
-    case guestRoot = "E2E_GUEST_ROOT"
-    case guestOut = "E2E_GUEST_OUT"
+    case workerRoot = "E2E_WORKER_ROOT"
+    case workerOut = "E2E_WORKER_OUT"
     case hostOut = "E2E_HOST_OUT"
+    case historyDir = "E2E_HISTORY_DIR"
     case rsyncOpts = "E2E_RSYNC_OPTS"
     case rsyncExcludes = "E2E_RSYNC_EXCLUDES"
     case rsyncExcludeFile = "E2E_RSYNC_EXCLUDE_FILE"
-    case clearGuestOut = "E2E_CLEAR_GUEST_OUT"
-    case timeoutSSH = "E2E_TIMEOUT_SSH"
+    case clearWorkerOut = "E2E_CLEAR_WORKER_OUT"
+    case connectTimeout = "E2E_CONNECT_TIMEOUT"
     case printCommand = "E2E_PRINT_COMMAND"
     case traceFile = "E2E_TRACE_FILE"
 
@@ -32,6 +33,8 @@ enum ConfigKey: String, CaseIterable {
         case value(String)
         /// The file at this path relative to the working directory if it exists, else no value.
         case fileIfExists(String)
+        /// This path relative to the host root.
+        case inHostRoot(String)
         case absent
     }
 
@@ -40,19 +43,19 @@ enum ConfigKey: String, CaseIterable {
         case .sshOpts, .rsyncOpts:
             .words
         case .sshPort:
-            .integer(allowed: SSHEndpoint.Port.allowed)
-        case .timeoutSSH:
-            .integer(allowed: SSHEndpoint.ConnectTimeout.allowed)
-        case .clearGuestOut, .printCommand:
+            .integer(allowed: WorkerConnection.Port.allowed)
+        case .connectTimeout:
+            .integer(allowed: WorkerConnection.ConnectTimeout.allowed)
+        case .clearWorkerOut, .printCommand:
             .boolean
-        case .sshHost, .sshUser, .hostRoot, .guestRoot, .guestOut, .hostOut, .rsyncExcludes, .rsyncExcludeFile, .traceFile:
+        case .sshHost, .sshUser, .hostRoot, .workerRoot, .workerOut, .hostOut, .historyDir, .rsyncExcludes, .rsyncExcludeFile, .traceFile:
             .text
         }
     }
 
     var defaultValue: Default {
         switch self {
-        case .sshHost, .sshUser, .hostRoot, .guestRoot, .guestOut, .hostOut:
+        case .sshHost, .sshUser, .hostRoot, .workerRoot, .workerOut, .hostOut:
             .required
         case .sshPort:
             .value("22")
@@ -62,9 +65,11 @@ enum ConfigKey: String, CaseIterable {
             .value("-az --delete --mkpath")
         case .rsyncExcludeFile:
             .fileIfExists("e2e/excludes.rsync")
-        case .clearGuestOut:
+        case .historyDir:
+            .inHostRoot("e2e-history")
+        case .clearWorkerOut:
             .value("1")
-        case .timeoutSSH:
+        case .connectTimeout:
             .value("5")
         case .printCommand:
             .value("0")

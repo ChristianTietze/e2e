@@ -5,10 +5,10 @@ private enum UIAction: String, CaseIterable {
 
     var usage: String {
         switch self {
-        case .start: return "start (--bundle-id ID | --app GUEST_PATH) [--idle SECONDS] [-- ARGS...]"
+        case .start: return "start (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]"
         case .observe: return "observe [--tree-only]"
-        case .click: return "click (--id ID | --label LABEL | --point X Y)"
-        case .read: return "read (--id ID | --label LABEL)"
+        case .click: return "click (--id IDENTIFIER | --text TEXT | --point X Y)"
+        case .read: return "read (--id IDENTIFIER | --text TEXT)"
         case .type: return "type TEXT"
         case .key: return "key CHORD  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)"
         default: return rawValue
@@ -31,7 +31,10 @@ extension CLI {
         var args = arguments
         var options = ExecOptions()
         var session: String?
-        while let flag = args.first, ["--env-file", "-e", "--timeout-ssh", "-t", "--session"].contains(flag) {
+        if let first = args.first {
+            try RetiredName.refuseFlag(first)
+        }
+        while let flag = args.first, ["--env-file", "-e", "--connect-timeout", "-t", "--session"].contains(flag) {
             args = args.dropFirst()
             guard let value = args.popFirst(), !value.isEmpty, !value.hasPrefix("-") else {
                 throw UsageError(message: "missing value for \(flag)")
@@ -40,21 +43,26 @@ extension CLI {
             case "--session": session = value
             case "-e", "--env-file": options.envFile = value
             default:
-                guard let timeout = Int(value).flatMap(SSHEndpoint.ConnectTimeout.init) else {
-                    throw UsageError(message: "invalid SSH timeout '\(value)'")
+                guard let timeout = Int(value).flatMap(WorkerConnection.ConnectTimeout.init) else {
+                    throw UsageError(message: "invalid --connect-timeout '\(value)'")
                 }
-                options.timeoutSSH = timeout
+                options.connectTimeout = timeout
             }
         }
 
         let helpFlags = ["--help", "-h"]
         if args.first.map(helpFlags.contains) ?? true {
             return .subcommandHelp("""
-                Use -e/--env-file PATH and -t/--timeout-ssh SECONDS before the action.
+                Use -e/--env-file PATH and -t/--connect-timeout SECONDS before the action.
                 \(UIAction.allCases.map(\.synopsis).joined(separator: "\n"))
 
                 Bare status discovers the active session. Save the ID from start.
-                Scoped status returns the last numbered receipt. Inspect it after a disconnect before repeating input.
+                Replies carry request, the number of every request the driver received. Its receipt is the
+                driver's answer; an error receipt means no input reached the app. Scoped status returns the
+                last request, its receipt and outcome: answered, or unknown when it has no receipt.
+                Inspect it after a disconnect before repeating input.
+                Stop is a request that ends the session and brings its archive back. Abort ends the
+                test runner without a request, for when stop cannot finish.
                 """)
         }
         let name = args.removeFirst()
@@ -88,13 +96,16 @@ extension CLI {
                 options: .regularExpression
             ) != nil
         case .click, .read:
+            if let selector = operands.first {
+                try RetiredName.refuseFlag(selector)
+            }
             if action == .click, operands.first == "--point" {
                 valid = operands.count == 3 && operands.dropFirst().allSatisfy { Double($0)?.isFinite == true }
             } else {
-                valid = operands.count == 2 && ["--id", "--label"].contains(operands[0])
+                valid = operands.count == 2 && ["--id", "--text"].contains(operands[0])
             }
         case .start:
-            // argparse on the guest owns the launch options and fixture separator.
+            // argparse on the worker owns the launch options and fixture separator.
             valid = !operands.isEmpty
         }
         guard valid else { throw UsageError(message: "expected \(action.synopsis)") }

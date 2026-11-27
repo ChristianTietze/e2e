@@ -14,7 +14,7 @@ class ArchiveTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
-        self.archive = root / "ui/session/session.tar.gz"
+        self.archive = root / "sessions/session/session.tar.gz"
         self.archive.parent.mkdir(parents=True)
         self.archive.write_bytes(b"first complete archive")
         self.released = root / "released"
@@ -29,7 +29,7 @@ if sys.argv[-1].startswith("tar "):
     sys.stdout.buffer.write(b"second complete archive")
     sys.exit(int(sys.argv[1]))
 elif json.load(sys.stdin)["args"][0] == "stop":
-    print(json.dumps({"session": "session", "evidence": "/guest/evidence"}))
+    print(json.dumps({"session": "session", "evidence": "/worker/evidence"}))
 elif sys.argv[2] == "0":
     (root / "released").touch()
 else:
@@ -52,29 +52,29 @@ else:
             self.assertEqual(reader.read(), b"first complete archive")
             self.assertTrue(self.released.exists())
 
-    def test_failed_fetch_preserves_previous_archive_and_guest_evidence(self):
+    def test_failed_fetch_preserves_previous_archive_and_worker_evidence(self):
         self.stop(255)
         self.assertEqual(self.archive.read_bytes(), b"first complete archive")
         self.assertFalse(self.released.exists())
 
-    def test_fetch_from_unreachable_guest_forwards_ssh_exit_code(self):
+    def test_fetch_from_unreachable_worker_forwards_ssh_exit_code(self):
         proc = self.stop(255)
         self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (255, "", (
-            "Guest unreachable. Check VirtualBuddy and the configured SSH address.\n"
-            "Session archive not fetched; the guest keeps the evidence. Retry with: e2e ui --session session stop\n"
+            "Worker unreachable. Verify the worker is running and reachable at E2E_SSH_HOST.\n"
+            "Session archive not fetched; the worker keeps the evidence. Retry with: e2e ui --session session stop\n"
         )))
 
     def test_failed_fetch_forwards_the_remote_exit_code(self):
         proc = self.stop(2)
         self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (2, "", (
-            "Session archive not fetched; the guest keeps the evidence. Retry with: e2e ui --session session stop\n"
+            "Session archive not fetched; the worker keeps the evidence. Retry with: e2e ui --session session stop\n"
         )))
 
     def test_failed_release_keeps_the_fetched_archive_and_names_it(self):
         proc = self.stop(0, release_exit=255)
         self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (255, "", (
-            "Guest unreachable. Check VirtualBuddy and the configured SSH address.\n"
-            "Session archive saved to %s, but the guest kept the session. Retry with: e2e ui --session session stop\n"
+            "Worker unreachable. Verify the worker is running and reachable at E2E_SSH_HOST.\n"
+            "Session archive saved to %s, but the worker kept the session. Retry with: e2e ui --session session stop\n"
             % self.archive.resolve()
         )))
         self.assertEqual(self.archive.read_bytes(), b"second complete archive")

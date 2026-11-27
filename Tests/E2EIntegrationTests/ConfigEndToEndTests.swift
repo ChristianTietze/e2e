@@ -66,3 +66,35 @@ struct ConfigEndToEndTests {
         #expect(!FileManager.default.fileExists(atPath: e2e.hostRoot.appendingPathComponent(".e2e.env").path))
     }
 }
+
+@Suite("Config source labels End-to-End")
+struct ConfigSourceLabelEndToEndTests {
+    private let e2e: EndToEndHarness
+
+    init() throws {
+        e2e = try EndToEndHarness()
+    }
+
+    @Test(arguments: [
+        ("E2E_SSH_PORT=\n", [String: String](), "E2E_SSH_PORT", "22 (default)\n"),
+        ("E2E_SSH_PORT=2000\n", ["E2E_SSH_PORT": "3000"], "E2E_SSH_PORT", "3000 (from environment)\n"),
+        ("E2E_SSH_PORT=2000\n", ["E2E_SSH_PORT": ""], "E2E_SSH_PORT", "22 (default)\n"),
+        ("E2E_SSH_PORT=2000\n", [:], "E2E_SSH_PORT", "2000 (from .e2e.env)\n"),
+        ("", [:], "E2E_RSYNC_EXCLUDES", " (not set)\n"),
+        ("", [:], "E2E_RSYNC_EXCLUDE_FILE", " (not set)\n"),
+        ("E2E_SSH_OPTS=\n", [:], "E2E_SSH_OPTS", " (from .e2e.env)\n"),
+    ])
+    func `config labels each value with the source that won, or not set`(
+        envFile: String,
+        environment: [String: String],
+        key: String,
+        line: String
+    ) async throws {
+        try envFile.write(to: e2e.hostRoot.appendingPathComponent(".e2e.env"), atomically: true, encoding: .utf8)
+
+        let result = try await e2e.run(["config", key], environment: environment)
+
+        #expect(result.exitCode == 0)
+        #expect(result.stdout == line)
+    }
+}

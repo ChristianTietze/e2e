@@ -1,7 +1,7 @@
 import XCTest
 
-final class GuestDriver: XCTestCase {
-    @MainActor func testDriveGuestDesktop() throws {
+final class WorkerDriver: XCTestCase {
+    @MainActor func testDriveWorkerDesktop() throws {
         let fm = FileManager.default
         let active = URL(fileURLWithPath: "/tmp/e2e-ui-\(getuid())/active")
         let directory = active.resolvingSymlinksInPath().standardizedFileURL
@@ -25,17 +25,17 @@ final class GuestDriver: XCTestCase {
         app.launch()
         let output = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: output, withIntermediateDirectories: true)
-        print("E2E_OUTPUT " + output.path)
-        var step = 1
+        print("E2E_TEST_OUTPUT " + output.path)
+        var request = 1
         while true {
-            let request = directory.appendingPathComponent("request-\(step)")
+            let requestFile = directory.appendingPathComponent("request-\(request)")
             let deadline = Date().addingTimeInterval(Double(config.idle))
-            while !fm.fileExists(atPath: request.path) {
+            while !fm.fileExists(atPath: requestFile.path) {
                 if fm.fileExists(atPath: abort.path) || Date() >= deadline { return }
                 Thread.sleep(forTimeInterval: 0.15)
             }
             if fm.fileExists(atPath: abort.path) { return }
-            let args = try JSONDecoder().decode([String].self, from: Data(contentsOf: request))
+            let args = try JSONDecoder().decode([String].self, from: Data(contentsOf: requestFile))
             var reply = ["ok": "ok"]
             switch args[0] {
             case "stop": break
@@ -43,7 +43,7 @@ final class GuestDriver: XCTestCase {
             case "observe":
                 reply["ok"] = app.debugDescription
                 if !args.contains("--tree-only"), app.windows.firstMatch.exists {
-                    try app.windows.firstMatch.screenshot().pngRepresentation.write(to: output.appendingPathComponent("window-\(step).png"))
+                    try app.windows.firstMatch.screenshot().pngRepresentation.write(to: output.appendingPathComponent("window-\(request).png"))
                 }
             case "type": app.typeText(args[1])
             case "key":
@@ -64,26 +64,40 @@ final class GuestDriver: XCTestCase {
                         reply = ["error": "Point coordinates must be finite numbers"]
                     }
                 } else {
-                    let attribute = args[1] == "--id" ? "identifier" : "label"
-                    let predicate = NSPredicate(format: "%K == %@", attribute, args[2])
+                    let predicate = Self.selectorPredicate(flag: args[1], value: args[2])
                     let matches = app.descendants(matching: .any).matching(predicate).allElementsBoundByIndex
                     if matches.count != 1 {
                         let selector = "\(args[1]) \(String(reflecting: args[2]))"
-                        var hint = "Run observe --tree-only to find a unique identifier or label."
-                        if matches.isEmpty && attribute == "label" {
-                            hint += " --label compares the accessibility label, which observe prints as label:. A title: in the tree is not a label."
+                        var hint = "Run observe --tree-only to find a unique identifier, title or label."
+                        if matches.isEmpty && args[1] == "--text" {
+                            hint += " --text matches an element whose title: or label: in the tree equals the text, ignoring surrounding whitespace; value and placeholder are not compared."
                         }
                         let samples = Self.matchSummaries(app: app, predicate: predicate, total: matches.count)
                         reply = ["error": (["Found \(matches.count) matches for \(selector). \(hint)"] + samples).joined(separator: "\n")]
                     } else if args[0] == "read" {
-                        reply["ok"] = matches[0].value.map { String(describing: $0) } ?? matches[0].label
+                        reply["ok"] = Self.readableText(matches[0])
                     } else { matches[0].click() }
                 }
             }
-            try JSONEncoder().encode(reply).write(to: output.appendingPathComponent("result-\(step)"), options: .atomic)
+            try JSONEncoder().encode(reply).write(to: output.appendingPathComponent("receipt-\(request)"), options: .atomic)
             if args[0] == "stop" { return }
-            step += 1
+            request += 1
         }
+    }
+
+    /// `--id` matches the identifier exactly; `--text` matches the title or the label, ignoring whitespace around it.
+    static func selectorPredicate(flag: String, value: String) -> NSPredicate {
+        guard flag == "--text" else {
+            return NSPredicate(format: "identifier == %@", value)
+        }
+        let pattern = "\\s*" + NSRegularExpression.escapedPattern(for: value.trimmingCharacters(in: .whitespacesAndNewlines)) + "\\s*"
+        return NSPredicate(format: "label MATCHES %@ OR title MATCHES %@", pattern, pattern)
+    }
+
+    /// The first non-empty of the element's value, title and label.
+    @MainActor private static func readableText(_ element: XCUIElement) -> String {
+        let value = element.value.map { String(describing: $0) } ?? ""
+        return [value, element.title, element.label].first { !$0.isEmpty } ?? ""
     }
 
     /// One line per match, at most five, each with its window title when the match lies in a window.
@@ -106,8 +120,6 @@ final class GuestDriver: XCTestCase {
     }
 
     @MainActor private static func elementLine(_ element: XCUIElement) -> String {
-        let first = element.debugDescription.split(separator: "\n").first.map(String.init) ?? ""
-        let line = first.hasPrefix("Attributes: ") ? String(first.dropFirst("Attributes: ".count)) : first
-        return line.count > 300 ? line.prefix(300) + "..." : line
+        "identifier: \(String(reflecting: element.identifier)), title: \(String(reflecting: element.title)), label: \(String(reflecting: element.label))"
     }
 }

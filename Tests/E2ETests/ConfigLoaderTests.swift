@@ -6,8 +6,8 @@ private let requiredKeys = [
     "E2E_SSH_HOST": "vm.local",
     "E2E_SSH_USER": "runner",
     "E2E_HOST_ROOT": "/host",
-    "E2E_GUEST_ROOT": "/guest",
-    "E2E_GUEST_OUT": "/guest/out",
+    "E2E_WORKER_ROOT": "/worker",
+    "E2E_WORKER_OUT": "/worker/out",
     "E2E_HOST_OUT": "/host/out",
 ]
 
@@ -22,11 +22,11 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
     func `loads required keys from env`() throws {
         let config = try ConfigLoader.load(from: environment())
 
-        #expect(config.ssh.host == "vm.local")
+        #expect(config.ssh.hostname == "vm.local")
         #expect(config.ssh.user == "runner")
         #expect(config.hostRoot.path == "/host")
-        #expect(config.guestRoot.path == "/guest")
-        #expect(config.guestOut.path == "/guest/out")
+        #expect(config.workerRoot.path == "/worker")
+        #expect(config.workerOut.path == "/worker/out")
         #expect(config.hostOut.path == "/host/out")
     }
 
@@ -38,7 +38,7 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         #expect(config.sshOpts == ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"])
         #expect(config.rsyncOpts == ["-az", "--delete", "--mkpath"])
         #expect(config.rsyncExcludes == [])
-        #expect(config.clearGuestOut == true)
+        #expect(config.clearWorkerOut == true)
         #expect(config.ssh.connectTimeout.seconds == 5)
         #expect(config.printCommand == false)
         #expect(config.traceFile == nil)
@@ -48,14 +48,14 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
     func `parses typed optional values`() throws {
         let config = try ConfigLoader.load(from: environment([
             "E2E_SSH_PORT": "2222",
-            "E2E_CLEAR_GUEST_OUT": "false",
+            "E2E_CLEAR_WORKER_OUT": "false",
             "E2E_PRINT_COMMAND": "1",
             "E2E_TRACE_FILE": "/tmp/e2e-trace.jsonl",
             "E2E_UNKNOWN": "ignored",
         ]))
 
         #expect(config.ssh.port.number == 2222)
-        #expect(config.clearGuestOut == false)
+        #expect(config.clearWorkerOut == false)
         #expect(config.printCommand == true)
         #expect(config.traceFile?.path == "/tmp/e2e-trace.jsonl")
     }
@@ -64,20 +64,20 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
     func `an empty value takes the default, except that empty options mean no options`() throws {
         let config = try ConfigLoader.load(from: environment([
             "E2E_SSH_PORT": "",
-            "E2E_CLEAR_GUEST_OUT": "",
+            "E2E_CLEAR_WORKER_OUT": "",
             "E2E_SSH_OPTS": "",
             "E2E_RSYNC_OPTS": "",
         ]))
 
         #expect(config.ssh.port.number == 22)
-        #expect(config.clearGuestOut == true)
+        #expect(config.clearWorkerOut == true)
         #expect(config.sshOpts == [])
         #expect(config.rsyncOpts == [])
     }
 
     @Test(arguments: [("1", "1"), ("65535", "1")])
     func `accepts the ends of the port and timeout ranges`(port: String, timeout: String) throws {
-        let config = try ConfigLoader.load(from: environment(["E2E_SSH_PORT": port, "E2E_TIMEOUT_SSH": timeout]))
+        let config = try ConfigLoader.load(from: environment(["E2E_SSH_PORT": port, "E2E_CONNECT_TIMEOUT": timeout]))
 
         #expect(SSHRsync.preflightArgs(config: config).prefix(5) == ["ssh", "-p", port, "-o", "ConnectTimeout=\(timeout)"])
     }
@@ -96,12 +96,12 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
 
     @Test(arguments: [
         (["E2E_SSH_USER": ""], ConfigLoaderError.missingRequiredKey(.sshUser)),
-        (["E2E_TIMEOUT_SSH": "not-int"], .invalidInteger(key: .timeoutSSH, value: "not-int")),
+        (["E2E_CONNECT_TIMEOUT": "not-int"], .invalidInteger(key: .connectTimeout, value: "not-int")),
         (["E2E_PRINT_COMMAND": "truthy"], .invalidBoolean(key: .printCommand, value: "truthy")),
         (["E2E_SSH_PORT": "0"], .outOfRange(key: .sshPort, value: "0", allowed: 1...65535)),
         (["E2E_SSH_PORT": "65536"], .outOfRange(key: .sshPort, value: "65536", allowed: 1...65535)),
-        (["E2E_TIMEOUT_SSH": "0"], .outOfRange(key: .timeoutSSH, value: "0", allowed: 1...Int.max)),
-        (["E2E_TIMEOUT_SSH": "-5"], .outOfRange(key: .timeoutSSH, value: "-5", allowed: 1...Int.max)),
+        (["E2E_CONNECT_TIMEOUT": "0"], .outOfRange(key: .connectTimeout, value: "0", allowed: 1...Int.max)),
+        (["E2E_CONNECT_TIMEOUT": "-5"], .outOfRange(key: .connectTimeout, value: "-5", allowed: 1...Int.max)),
     ])
     func `rejects missing and malformed values by key`(overrides: [String: String], expected: ConfigLoaderError) {
         let error = #expect(throws: ConfigLoaderError.self) {
@@ -116,11 +116,11 @@ struct ConfigLoaderDotenvSuite {
     @Test
     func `env overrides dotenv values and dotenv fills missing keys`() throws {
         let config = try ConfigLoader.load(
-            from: ["E2E_SSH_HOST": "env-vm.local", "E2E_TIMEOUT_SSH": "12"],
-            dotenv: environment(["E2E_SSH_HOST": "file-vm.local", "E2E_TIMEOUT_SSH": "8"])
+            from: ["E2E_SSH_HOST": "env-vm.local", "E2E_CONNECT_TIMEOUT": "12"],
+            envFile: environment(["E2E_SSH_HOST": "file-vm.local", "E2E_CONNECT_TIMEOUT": "8"])
         )
 
-        #expect(config.ssh.host == "env-vm.local")
+        #expect(config.ssh.hostname == "env-vm.local")
         #expect(config.ssh.connectTimeout.seconds == 12)
         #expect(config.ssh.user == "runner")
     }
@@ -135,33 +135,33 @@ struct ConfigLoaderDotenvSuite {
 
             var env = environment()
             env["E2E_SSH_HOST"] = nil
-            let config = try ConfigLoader.load(from: env, dotenvPath: "custom.env", workingDirectory: tempDir.path)
-            #expect(config.ssh.host == "custom-vm.local")
+            let config = try ConfigLoader.load(from: env, envFilePath: "custom.env", workingDirectory: tempDir.path)
+            #expect(config.ssh.hostname == "custom-vm.local")
         }
     }
 
     @Test
     func `parses quoted dotenv values and inline comments`() throws {
         try withTemporaryDirectory { tempDir in
-            let dotenvPath = tempDir.appendingPathComponent(".e2e.env")
+            let envFilePath = tempDir.appendingPathComponent(".e2e.env")
 
             try """
             E2E_SSH_HOST=\"vm.local\" # host
             E2E_SSH_USER='runner user'
             export E2E_HOST_ROOT=/host/path # trailing comment
-            E2E_GUEST_ROOT=\"/guest/path\"
-            E2E_GUEST_OUT='/guest/path/out # literal hash'
+            E2E_WORKER_ROOT=\"/worker/path\"
+            E2E_WORKER_OUT='/worker/path/out # literal hash'
             E2E_HOST_OUT=/host/out
             E2E_PRINT_COMMAND=\"true\"
             E2E_TRACE_FILE=\"/tmp/trace file.jsonl\"
-            """.write(to: dotenvPath, atomically: true, encoding: .utf8)
+            """.write(to: envFilePath, atomically: true, encoding: .utf8)
 
-            let config = try ConfigLoader.load(from: [:], dotenvPath: ".e2e.env", workingDirectory: tempDir.path)
-            #expect(config.ssh.host == "vm.local")
+            let config = try ConfigLoader.load(from: [:], envFilePath: ".e2e.env", workingDirectory: tempDir.path)
+            #expect(config.ssh.hostname == "vm.local")
             #expect(config.ssh.user == "runner user")
             #expect(config.hostRoot.path == "/host/path")
-            #expect(config.guestRoot.path == "/guest/path")
-            #expect(config.guestOut.path == "/guest/path/out # literal hash")
+            #expect(config.workerRoot.path == "/worker/path")
+            #expect(config.workerOut.path == "/worker/path/out # literal hash")
             #expect(config.hostOut.path == "/host/out")
             #expect(config.printCommand == true)
             #expect(config.traceFile?.path == "/tmp/trace file.jsonl")

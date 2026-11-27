@@ -13,9 +13,9 @@ struct UIEndToEndTests {
     @Test(arguments: [
         (["check"], Int32(1), "set E2E_SSH_HOST"),
         (["clik"], Int32(2), "error: unknown UI action or option 'clik'\nRun `e2e ui --help` for usage.\n"),
-        (["click", "--help"], Int32(0), "e2e ui --session ID click (--id ID | --label LABEL | --point X Y)\n"),
-        (["-e", "absent", "-t", "2", "--help"], Int32(0), "Scoped status returns the last numbered receipt."),
-        (["click", "--label", "Save"], Int32(2), "error: expected a session ID. Use e2e ui --session ID click"),
+        (["click", "--help"], Int32(0), "e2e ui --session ID click (--id IDENTIFIER | --text TEXT | --point X Y)\n"),
+        (["-e", "absent", "-t", "2", "--help"], Int32(0), "Scoped status returns the\nlast request, its receipt and outcome"),
+        (["click", "--text", "Save"], Int32(2), "error: expected a session ID. Use e2e ui --session ID click"),
         (["--session", "ABC", "stop"], Int32(2), "error: invalid session ID. Use the ID returned by start.\n"),
         (["--session", session, "start", "--bundle-id", "test"], Int32(2), "error: start does not take --session\n"),
         (["--session", session, "click", "--point", "NaN", "0"], Int32(2), "error: expected e2e ui --session ID click"),
@@ -23,7 +23,7 @@ struct UIEndToEndTests {
         (["--session", session, "type", "--help"], Int32(1), "set E2E_SSH_HOST"),
         (["start", "--bundle-id", "test", "--", "--help"], Int32(1), "set E2E_SSH_HOST"),
     ] as [([String], Int32, String)])
-    func `ui rejects malformed actions and missing config without contacting the guest`(
+    func `ui rejects malformed actions and missing config without contacting the worker`(
         arguments: [String],
         exitCode: Int32,
         diagnostic: String
@@ -38,11 +38,12 @@ struct UIEndToEndTests {
     @Test(arguments: [
         (["check"], ["check"], nil),
         (["-t", "9", "status"], ["status"], nil),
+        (["--connect-timeout", "9", "status"], ["status"], nil),
         (["--session", session, "type", "--help"], ["type", "--help"], session),
         (["--session", session, "click", "--point", "10", "20.5"], ["click", "--point", "10", "20.5"], session),
         (["start", "--bundle-id", "test", "--", "--help"], ["start", "--bundle-id", "test", "--", "--help"], nil),
     ] as [([String], [String], String?)])
-    func `ui sends the action and its operands to the guest`(
+    func `ui sends the action and its operands to the worker`(
         arguments: [String],
         args: [String],
         session: String?
@@ -60,9 +61,9 @@ struct UIEndToEndTests {
 
     @Test(arguments: [
         (["FAKE_UI_REPLY": #"{"session": "s", "error": "No active session"}"#], Int32(1), #""error": "No active session""#),
-        (["FAKE_FAIL_PHASE": "ui", "FAKE_FAIL_CODE": "255"], Int32(255), "Guest unreachable."),
+        (["FAKE_FAIL_PHASE": "ui", "FAKE_FAIL_CODE": "255"], Int32(255), "Worker unreachable."),
     ])
-    func `ui exits one for a guest error and forwards ssh failures`(
+    func `ui exits one for a worker error and forwards ssh failures`(
         environment: [String: String],
         exitCode: Int32,
         diagnostic: String

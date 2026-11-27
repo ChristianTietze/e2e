@@ -14,7 +14,7 @@ struct EndToEndTests {
         let result = try await e2e.run(["exec", "--", "echo", "ok"])
 
         #expect(result.exitCode == 0)
-        #expect(result.phases == ["preflight", "sync", "clear", "exec", "pull"])
+        #expect(result.phases == ["preflight", "lock", "sync", "clear", "execute", "pull"])
         #expect(result.stderr.contains("[e2e] total runtime"))
     }
 
@@ -23,7 +23,7 @@ struct EndToEndTests {
         let result = try await e2e.run(["exec", "--no-clear-out", "--", "echo", "ok"])
 
         #expect(result.exitCode == 0)
-        #expect(result.phases == ["preflight", "sync", "exec", "pull"])
+        #expect(result.phases == ["preflight", "lock", "sync", "execute", "pull"])
     }
 
     @Test
@@ -32,9 +32,9 @@ struct EndToEndTests {
 
         #expect(result.exitCode == 0)
         #expect(result.stderr.contains("""
-            [e2e] guest exec...
+            [e2e] execute...
             [e2e] $ ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-            runner@vm.local "cd '/guest/work' && 'echo' 'ok'"
+            runner@vm.local "cd '/worker/work' && 'echo' 'ok'"
 
             """))
     }
@@ -47,56 +47,63 @@ struct EndToEndTests {
         #expect(result.phases == [])
         #expect(result.traceEvents.isEmpty)
         #expect(result.stderr.contains("""
-            [sync host->guest] rsync -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' \
-            \(e2e.hostRoot.path)/ runner@vm.local:/guest/work/
-            [guest exec] ssh
+            [sync] rsync -az --delete --mkpath --exclude /e2e-history/ -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' \
+            \(e2e.hostRoot.path)/ runner@vm.local:/worker/work/
+            [execute] ssh
             """))
     }
 
     @Test
-    func `guest failure returns guest code and still pulls`() async throws {
+    func `project command failure returns project command's code and still pulls`() async throws {
         let result = try await e2e.run(
             ["exec", "--", "echo", "ok"],
-            environment: ["FAKE_FAIL_PHASE": "exec", "FAKE_FAIL_CODE": "23"]
+            environment: ["FAKE_FAIL_PHASE": "execute", "FAKE_FAIL_CODE": "23"]
         )
 
         #expect(result.exitCode == 23)
-        #expect(result.phases == ["preflight", "sync", "clear", "exec", "pull"])
+        #expect(result.phases == ["preflight", "lock", "sync", "clear", "execute", "pull"])
     }
 
     @Test
-    func `pull failure after guest success returns pull failure`() async throws {
+    func `pull failure after project command success returns pull failure`() async throws {
         let result = try await e2e.run(
             ["exec", "--", "echo", "ok"],
             environment: ["FAKE_FAIL_PHASE": "pull", "FAKE_FAIL_CODE": "31"]
         )
 
         #expect(result.exitCode == 31)
-        #expect(result.phases == ["preflight", "sync", "clear", "exec", "pull"])
+        #expect(result.phases == ["preflight", "lock", "sync", "clear", "execute", "pull"])
+        #expect(result.stderr.components(separatedBy: "\n").filter { $0.hasPrefix("[e2e] pull ") }.map { $0.components(separatedBy: " after ")[0] } == ["[e2e] pull failed"])
+        #expect(result.normalizedTrace.suffix(4) == [
+            .init(kind: "command_start", phase: "pull", exitCode: nil, note: nil),
+            .init(kind: "command_exit", phase: "pull", exitCode: 31, note: nil),
+            .init(kind: "phase_end", phase: "pull", exitCode: 31, note: "failed"),
+            .init(kind: "process_exit", phase: nil, exitCode: 31, note: nil),
+        ])
     }
 
     @Test
-    func `provision runs the script with bash in the guest root and never clears`() async throws {
-        let script = e2e.hostRoot.appendingPathComponent("e2e/setup-guest.sh")
+    func `provision runs the script with bash in the worker root and never clears`() async throws {
+        let script = e2e.hostRoot.appendingPathComponent("e2e/setup-worker.sh")
         try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
         try "echo provisioned\n".write(to: script, atomically: true, encoding: .utf8)
 
         let result = try await e2e.run(
-            ["provision", "--script", "e2e/setup-guest.sh"],
-            environment: ["E2E_CLEAR_GUEST_OUT": "1"]
+            ["provision", "--script", "e2e/setup-worker.sh"],
+            environment: ["E2E_CLEAR_WORKER_OUT": "1"]
         )
 
         #expect(result.exitCode == 0)
-        #expect(result.phases == ["preflight", "sync", "exec", "pull"])
-        #expect(result.fakeCalls[2].argv.last == "cd '/guest/work' && 'bash' 'e2e/setup-guest.sh'")
+        #expect(result.phases == ["preflight", "lock", "sync", "execute", "pull"])
+        #expect(result.fakeCalls[3].argv.last == "cd '/worker/work' && 'bash' 'e2e/setup-worker.sh'")
     }
 
     @Test(arguments: [
         ("preflight", Int32(255), ["preflight"], "[e2e] preflight failed after", "error: preflight failed (exit 255)\n"),
-        ("sync", Int32(12), ["preflight", "sync"], "[e2e] sync host->guest failed after", "error: sync host->guest failed (exit 12)\n"),
-        ("clear", Int32(3), ["preflight", "sync", "clear"], "[e2e] clear guest out failed after", "error: clear guest out failed (exit 3)\n"),
+        ("sync", Int32(12), ["preflight", "lock", "sync"], "[e2e] sync failed after", "error: sync failed (exit 12)\n"),
+        ("clear", Int32(3), ["preflight", "lock", "sync", "clear"], "[e2e] clear failed after", "error: clear failed (exit 3)\n"),
     ])
-    func `a failed phase before the guest command stops the run with its own exit code`(
+    func `a failed phase before the project command stops the run with its own exit code`(
         failPhase: String,
         failCode: Int32,
         phases: [String],
@@ -115,18 +122,18 @@ struct EndToEndTests {
     }
 
     @Test(arguments: [
-        (["exec", "echo", "ok"], [:], Int32(2), "error: missing '--' separator before guest command\n"),
+        (["exec", "echo", "ok"], [:], Int32(2), "error: missing '--' separator before the project command\n"),
         (["exec", "--", "echo", "ok"], ["E2E_HOST_ROOT": "/missing/root"], Int32(2), "error: E2E_HOST_ROOT does not exist: /missing/root\n"),
         (["provision", "--script", "setup.sh"], ["E2E_HOST_ROOT": "/missing/root"], Int32(2), "error: E2E_HOST_ROOT does not exist: /missing/root\n"),
         (["exec", "--", "echo", "ok"], ["E2E_SSH_HOST": ""], Int32(1), "hint: set E2E_SSH_HOST in env or --env-file"),
         (["exec", "--", "echo", "ok"], ["E2E_SSH_PORT": "abc"], Int32(1), "hint: set E2E_SSH_PORT to a valid integer (current: 'abc')"),
         (["exec", "--", "echo", "ok"], ["E2E_SSH_PORT": "70000"], Int32(1),
          "[ ] config loaded\n    hint: set E2E_SSH_PORT to an integer from 1 to 65535 (current: '70000') and rerun `e2e doctor`\n"),
-        (["doctor"], ["E2E_TIMEOUT_SSH": "0"], Int32(1),
-         "[ ] config loaded\n    hint: set E2E_TIMEOUT_SSH to an integer of at least 1 (current: '0') and rerun `e2e doctor`\n"),
-        (["exec", "-t", "0", "--", "echo", "ok"], [:], Int32(2), "error: invalid --timeout-ssh '0'\n"),
+        (["doctor"], ["E2E_CONNECT_TIMEOUT": "0"], Int32(1),
+         "[ ] config loaded\n    hint: set E2E_CONNECT_TIMEOUT to an integer of at least 1 (current: '0') and rerun `e2e doctor`\n"),
+        (["exec", "-t", "0", "--", "echo", "ok"], [:], Int32(2), "error: invalid --connect-timeout '0'\n"),
     ] as [([String], [String: String], Int32, String)])
-    func `usage and config errors exit before any guest call`(
+    func `usage and config errors exit before any worker call`(
         arguments: [String],
         environment: [String: String],
         exitCode: Int32,
@@ -150,6 +157,6 @@ struct EndToEndTests {
         )
 
         #expect(result.exitCode == 0)
-        #expect(result.phases == ["preflight", "sync", "clear", "exec", "pull"])
+        #expect(result.phases == ["preflight", "lock", "sync", "clear", "execute", "pull"])
     }
 }

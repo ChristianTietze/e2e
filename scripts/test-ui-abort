@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise guest abort against real subprocesses without SSH, Xcode, or a desktop."""
+"""Exercise worker abort against real subprocesses without SSH, Xcode, or a desktop."""
 import json
 import os
 from pathlib import Path
@@ -27,7 +27,7 @@ def gone(pid):
 with tempfile.TemporaryDirectory() as temporary:
     fixture = Path(temporary)
     sessions = fixture / "sessions"
-    source = (driver / "guest.py").read_text().replace(
+    source = (driver / "worker.py").read_text().replace(
         'Path("/tmp/e2e-ui-%d" % os.getuid())', f"Path({str(sessions)!r})",
     )
     env = dict(os.environ, PATH=f"{fixture}:{os.environ['PATH']}", UI_FIXTURE=temporary)
@@ -56,9 +56,9 @@ signal.signal(signal.SIGINT, signal.SIG_IGN)
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 child = subprocess.Popen(["/bin/sleep", "20"])
 directory = Path(sys.argv[sys.argv.index("-resultBundlePath") + 1]).parent
-output = Path(os.environ["UI_FIXTURE"]) / "results"
+output = Path(os.environ["UI_FIXTURE"]) / "test-output"
 output.mkdir()
-print("E2E_OUTPUT " + str(output), flush=True)
+print("E2E_TEST_OUTPUT " + str(output), flush=True)
 for _ in range(200):
     if (directory / "request-1").exists():
         (directory / "received").write_text(str(child.pid))
@@ -101,7 +101,7 @@ child.wait()
         code, stdout, stderr = invoke("abort", session=session)
         assert code == 0, stderr
         reply = json.loads(stdout)
-        assert (reply["session"], reply["last"], reply["receipt"], reply["outcome"]) == (session, 1, None, "unknown"), reply
+        assert (reply["session"], reply["request"], reply["receipt"], reply["outcome"]) == (session, 1, None, "unknown"), reply
         assert json.loads((Path(reply["evidence"]) / "request-1").read_text()) == ["type", "do not replay"]
         assert gone(child) and unrelated.poll() is None
         code, stdout, stderr = invoke("abort", session=session)

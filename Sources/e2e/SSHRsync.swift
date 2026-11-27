@@ -2,51 +2,53 @@ import Foundation
 
 enum SSHRsync {
     static func preflightArgs(config: E2EConfig) -> [String] {
-        sshPrefix(config) + [config.ssh.destination, "echo ok"]
+        sshPrefix(config) + [config.ssh.login, "echo ok"]
     }
 
     static func sshArgs(config: E2EConfig, remoteCommand: String) -> [String] {
-        sshPrefix(config) + [config.ssh.destination, remoteCommand]
+        sshPrefix(config) + [config.ssh.login, remoteCommand]
     }
 
-    static func rsyncHostToGuestArgs(config: E2EConfig) -> [String] {
+    static func syncArgs(config: E2EConfig) -> [String] {
         var args: [String] = [
             "rsync",
         ]
         args.append(contentsOf: config.rsyncOpts.words)
         args.append(contentsOf: rsyncExcludeArgs(config))
+        args.append(contentsOf: historyExcludeArgs(config))
         args.append(contentsOf: [
             "-e",
             rsyncRemoteShell(config),
-            RsyncEndpoint.host(config.hostRoot).argument,
-            RsyncEndpoint.guest(config.guestRoot, on: config.ssh).argument,
+            RsyncDirectory.host(config.hostRoot).argument,
+            RsyncDirectory.worker(config.workerRoot, on: config.ssh).argument,
         ])
         return args
     }
 
-    static func clearGuestOutArgs(config: E2EConfig) -> [String] {
+    static func clearArgs(config: E2EConfig) -> [String] {
         sshPrefix(config) + [
-            config.ssh.destination,
-            "rm -rf \(shellQuote(config.guestOut.path)) && mkdir -p \(shellQuote(config.guestOut.path))"
+            config.ssh.login,
+            "rm -rf \(shellQuote(config.workerOut.path)) && mkdir -p \(shellQuote(config.workerOut.path))"
         ]
     }
 
-    static func guestExecArgs(config: E2EConfig, guestCommand: [String]) -> [String] {
-        let renderedCommand = guestCommand.map(shellQuote).joined(separator: " ")
+    static func executeArgs(config: E2EConfig, projectCommand: [String]) -> [String] {
+        let renderedCommand = projectCommand.map(shellQuote).joined(separator: " ")
         let remote = renderedCommand.isEmpty
-            ? "cd \(shellQuote(config.guestRoot.path))"
-            : "cd \(shellQuote(config.guestRoot.path)) && \(renderedCommand)"
-        return sshPrefix(config) + [config.ssh.destination, remote]
+            ? "cd \(shellQuote(config.workerRoot.path))"
+            : "cd \(shellQuote(config.workerRoot.path)) && \(renderedCommand)"
+        return sshPrefix(config) + [config.ssh.login, remote]
     }
 
-    static func rsyncGuestToHostArgs(config: E2EConfig) -> [String] {
+    /// Exclude patterns apply to sync only: pull makes host out a copy of worker out.
+    static func pullArgs(config: E2EConfig) -> [String] {
         [
             "rsync",
-        ] + config.rsyncOpts.words + rsyncExcludeArgs(config) + [
+        ] + config.rsyncOpts.words + [
             "-e",
             rsyncRemoteShell(config),
-            RsyncEndpoint.guest(config.guestOut, on: config.ssh).argument,
-            RsyncEndpoint.host(config.hostOut).argument,
+            RsyncDirectory.worker(config.workerOut, on: config.ssh).argument,
+            RsyncDirectory.host(config.hostOut).argument,
         ]
     }
 
@@ -67,7 +69,16 @@ enum SSHRsync {
         return excludes + ["--exclude-from", excludeFile.path]
     }
 
-    private static func shellQuote(_ value: String) -> String {
+    /// Keeps the history, which belongs to the host, from reaching the worker when it lies inside the host root.
+    private static func historyExcludeArgs(_ config: E2EConfig) -> [String] {
+        let root = config.hostRoot.path.hasSuffix("/") ? config.hostRoot.path : config.hostRoot.path + "/"
+        guard config.historyDir.path.hasPrefix(root), config.historyDir.path.count > root.count else {
+            return []
+        }
+        return ["--exclude", "/" + config.historyDir.path.dropFirst(root.count) + "/"]
+    }
+
+    static func shellQuote(_ value: String) -> String {
         if value.isEmpty {
             return "''"
         }

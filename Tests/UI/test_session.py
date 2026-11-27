@@ -17,7 +17,7 @@ OLD = "a" * 32
 CURRENT = "b" * 32
 
 
-def fake_ssh(guest_root, command):
+def fake_ssh(worker_root, command):
     if command.startswith("tar "):
         failure = int(os.environ.get("FAKE_FETCH_EXIT", "0"))
         sys.exit(failure or subprocess.run(command, shell=True).returncode)
@@ -29,16 +29,16 @@ def fake_ssh(guest_root, command):
 
     def isolated_path(path, *parts):
         if path == "/tmp/e2e-ui-%d" % os.getuid():
-            return guest_root
+            return worker_root
         return Path(path, *parts)
 
-    guest = compile(source, "guest.py", "exec")
+    worker = compile(source, "worker.py", "exec")
     with patch("pathlib.Path", side_effect=isolated_path):
         if disconnected_start:
             with redirect_stdout(io.StringIO()):
-                exec(guest, {"__name__": "__main__"})
+                exec(worker, {"__name__": "__main__"})
             sys.exit(255)
-        exec(guest, {"__name__": "__main__"})
+        exec(worker, {"__name__": "__main__"})
 
 
 class SessionTests(unittest.TestCase):
@@ -46,20 +46,20 @@ class SessionTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
-        self.guest = self.root / "guest"
+        self.worker = self.root / "worker"
 
     def ui(self, *args, env=None):
-        transport = [sys.executable, __file__, "--fake-ssh", str(self.guest)]
+        transport = [sys.executable, __file__, "--fake-ssh", str(self.worker)]
         return subprocess.run(
             [sys.executable, CLIENT, self.root / "output", *transport, "--", *args],
             env=env, capture_output=True, text=True,
         )
 
     def test_only_matching_id_can_use_active_session(self):
-        session = self.guest / CURRENT
+        session = self.worker / CURRENT
         session.mkdir(parents=True, mode=0o700)
-        self.guest.chmod(0o700)
-        (self.guest / "active").symlink_to(session)
+        self.worker.chmod(0o700)
+        (self.worker / "active").symlink_to(session)
         (session / "pid").write_text(str(os.getpid()))
 
         discovery = self.ui("status")
@@ -67,7 +67,7 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(json.loads(discovery.stdout), {"session": CURRENT})
 
         actions = [
-            ("observe",), ("click", "--id", "target"), ("read", "--label", "Target"),
+            ("observe",), ("click", "--id", "target"), ("read", "--text", "Target"),
             ("type", "text"), ("key", "a"), ("relaunch",), ("stop",), ("abort",),
         ]
         for action in actions:
@@ -85,8 +85,34 @@ class SessionTests(unittest.TestCase):
         scoped = self.ui("--session", CURRENT, "status")
         self.assertEqual(scoped.returncode, 0, scoped.stderr)
         self.assertEqual(json.loads(scoped.stdout), {
-            "session": CURRENT, "alive": True, "last": 0, "receipt": None,
-            "outcome": "observed", "log": str(session / "log"),
+            "session": CURRENT, "alive": True, "request": 0, "receipt": None, "log": str(session / "log"),
+        })
+
+    def test_status_reports_the_last_request_and_whether_it_has_a_receipt(self):
+        session = self.worker / CURRENT
+        session.mkdir(parents=True, mode=0o700)
+        self.worker.chmod(0o700)
+        (self.worker / "active").symlink_to(session)
+        (session / "driver").write_text("2")
+        (session / "pid").write_text(str(os.getpid()))
+        output = self.root / "test-output"
+        output.mkdir()
+        (session / "log").write_text("E2E_TEST_OUTPUT %s\n" % output)
+        (session / "request-1").write_text('["type", "a"]')
+        (output / "receipt-1").write_text('{"ok": "ok"}')
+
+        answered = self.ui("--session", CURRENT, "status")
+        self.assertEqual(answered.returncode, 0, answered.stderr)
+        self.assertEqual(json.loads(answered.stdout), {
+            "session": CURRENT, "alive": True, "request": 1, "receipt": {"ok": "ok"},
+            "outcome": "answered", "log": str(session / "log"),
+        })
+
+        (session / "request-2").write_text('["type", "b"]')
+        unknown = self.ui("--session", CURRENT, "status")
+        self.assertEqual(json.loads(unknown.stdout), {
+            "session": CURRENT, "alive": True, "request": 2, "receipt": None,
+            "outcome": "unknown", "log": str(session / "log"),
         })
 
     def test_disconnected_start_can_identify_its_session(self):
@@ -97,7 +123,7 @@ class SessionTests(unittest.TestCase):
             "ps": ':',
             "xcodebuild": '''case "$1" in
     -version) echo "Fake Xcode" ;;
-    test-without-building) echo "E2E_OUTPUT $PWD" ;;
+    test-without-building) echo "E2E_TEST_OUTPUT $PWD" ;;
 esac''',
         }
         for name, body in stubs.items():
@@ -108,9 +134,9 @@ esac''',
         env = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"])
         start = self.ui("start", "--bundle-id", "com.apple.TextEdit", env=env)
         self.assertEqual(start.returncode, 255, start.stderr)
-        self.assertIn("Guest unreachable", start.stderr)
+        self.assertIn("Worker unreachable", start.stderr)
         announced = start.stderr.splitlines()[0]
-        self.assertRegex(announced, r"^Starting guest session [0-9a-f]{32}$")
+        self.assertRegex(announced, r"^Starting worker session [0-9a-f]{32}$")
         expected = announced.split()[-1]
 
         discovery = self.ui("status")
@@ -121,24 +147,46 @@ esac''',
         self.assertEqual(json.loads(scoped.stdout)["session"], expected)
 
     def test_stop_retried_after_a_failed_fetch_publishes_and_releases(self):
-        session = self.guest / CURRENT
+        session = self.worker / CURRENT
         session.mkdir(parents=True, mode=0o700)
-        self.guest.chmod(0o700)
-        (self.guest / "active").symlink_to(session)
+        self.worker.chmod(0o700)
+        (self.worker / "active").symlink_to(session)
+        (session / "driver").write_text("2")
         (session / "ended").touch()
 
         failed = self.ui("--session", CURRENT, "stop", env=dict(os.environ, FAKE_FETCH_EXIT="255"))
         self.assertEqual(failed.returncode, 255, failed.stderr)
-        self.assertEqual(failed.stderr.splitlines()[-1], "Session archive not fetched; the guest keeps the evidence. "
+        self.assertEqual(failed.stderr.splitlines()[-1], "Session archive not fetched; the worker keeps the evidence. "
                          f"Retry with: e2e ui --session {CURRENT} stop")
 
         retried = self.ui("--session", CURRENT, "stop")
         self.assertEqual(retried.returncode, 0, retried.stderr)
-        archive = self.root / "output/ui" / CURRENT / "session.tar.gz"
+        archive = self.root / "output/sessions" / CURRENT / "session.tar.gz"
         self.assertEqual(json.loads(retried.stdout), {"session": CURRENT, "evidence": str(archive)})
         with tarfile.open(archive) as published:
             self.assertIn("./ended", published.getnames())
-        self.assertFalse((self.guest / "active").exists())
+        self.assertFalse((self.worker / "active").exists())
+
+    def test_a_session_started_by_0_7_takes_only_status_and_abort(self):
+        session = self.worker / CURRENT
+        session.mkdir(parents=True, mode=0o700)
+        self.worker.chmod(0o700)
+        (self.worker / "active").symlink_to(session)
+        (session / "ended").touch()
+
+        for action in [("observe",), ("click", "--id", "target"), ("type", "text"), ("stop",)]:
+            with self.subTest(action=action):
+                refused = self.ui("--session", CURRENT, *action)
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertEqual(refused.stderr.strip(),
+                                 f"Session {CURRENT} was started by e2e 0.7; abort it, then start a new session.")
+
+        status = self.ui("--session", CURRENT, "status")
+        self.assertEqual(status.returncode, 0, status.stderr)
+        aborted = self.ui("--session", CURRENT, "abort")
+        self.assertEqual(aborted.returncode, 0, aborted.stderr)
+        self.assertEqual(json.loads(aborted.stdout)["evidence"], str(self.root / "output/sessions" / CURRENT / "session.tar.gz"))
+        self.assertFalse((self.worker / "active").exists())
 
 
 if __name__ == "__main__":

@@ -15,8 +15,8 @@ struct SSHOptionsEndToEndTests {
     }
 
     @Test(arguments: [
-        (["exec", "--", "echo", "ok"], ["preflight", "sync", "clear", "exec", "pull"]),
-        (["provision", "--script", "setup.sh"], ["preflight", "sync", "exec", "pull"]),
+        (["exec", "--", "echo", "ok"], ["preflight", "lock", "sync", "clear", "execute", "pull"]),
+        (["provision", "--script", "setup.sh"], ["preflight", "lock", "sync", "execute", "pull"]),
         (["doctor"], ["host_rsync", "preflight", "doctor", "doctor", "doctor"]),
         (["ui", "check"], ["ui"]),
     ])
@@ -38,13 +38,13 @@ struct SSHOptionsEndToEndTests {
 
     @Test(arguments: [
         ["exec", "-t", "17", "--", "echo", "ok"],
-        ["exec", "--timeout-ssh", "17", "--", "echo", "ok"],
+        ["exec", "--connect-timeout", "17", "--", "echo", "ok"],
         ["provision", "-t", "17", "--script", "setup.sh"],
-        ["doctor", "--timeout-ssh", "17"],
+        ["doctor", "--connect-timeout", "17"],
         ["ui", "-t", "17", "check"],
     ])
     func `timeout flag overrides the configured ssh timeout in every call`(arguments: [String]) async throws {
-        let result = try await e2e.run(arguments, environment: ["E2E_TIMEOUT_SSH": "9"])
+        let result = try await e2e.run(arguments, environment: ["E2E_CONNECT_TIMEOUT": "9"])
 
         #expect(result.exitCode == 0)
         #expect(Set(result.fakeCalls.compactMap(\.remoteShell)) == [
