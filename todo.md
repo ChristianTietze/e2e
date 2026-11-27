@@ -75,7 +75,7 @@ Nothing for users; this task makes the renames in 02, 03 and 08 loud.
 - Tests: retired key in the env file, in the environment, both; a retired and a new key set together (still an error, so a stale line cannot linger); `config set` with a retired key; each retired flag in each parser, including `e2e ui --timeout-ssh 5 status`.
 - The error names the file the key came from.
 
-## [ ] 02 Rename guest config keys to worker keys
+## [x] 02 Rename guest config keys to worker keys
 
 #### Problem
 
