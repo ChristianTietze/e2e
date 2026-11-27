@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Upgrading from 0.7: 0.8 renames keys, flags, reply fields and messages without aliases. Upgrade in this order:
+
+1. With 0.7 still installed, stop or abort every active `ui` session.
+2. Copy anything you want to keep out of `E2E_HOST_OUT/ui`; 0.8 writes screenshots and session archives to the history instead, and the next pull deletes that folder.
+3. Install 0.8 on every host that uses the worker (`./scripts/install-local`). Do this before step 4: 0.7 does not know the new keys.
+4. Rename keys in every env file (`.e2e.env` and files passed with `--env-file`, for example `~/.config/e2e/*.env`), in shell profiles and in CI: `E2E_GUEST_ROOT` to `E2E_WORKER_ROOT`, `E2E_GUEST_OUT` to `E2E_WORKER_OUT`, `E2E_CLEAR_GUEST_OUT` to `E2E_CLEAR_WORKER_OUT`, `E2E_TIMEOUT_SSH` to `E2E_CONNECT_TIMEOUT`. Set `E2E_HISTORY_DIR` if `e2e-history` in the host root does not suit you. Run `e2e doctor`; it names any retired key left over.
+5. Relink the agent skill as `worker-ui` wherever `guest-ui` is linked (for example `~/.agents/skills/guest-ui`).
+6. Update scripts and agent instructions: flags (`--connect-timeout`, `--text`), reply fields (`request`, `answered`), stderr patterns (`Starting worker session`), trace phases (`sync`, `clear`, `execute`, `pull`), `e2e config` source labels (`(not set)`), archive entries (`receipt-N`), and the history location for screenshots and archives.
+7. The first `ui start` rebuilds the XCTest driver on the worker; old builds under `/tmp/e2e-ui-<uid>/` can be deleted.
+
 ### Added
 
 - A worker root takes one run at a time. `exec` and `provision` take a lock on the worker after preflight and hold it through one extra ssh connection until the run ends; a second run fails before sync with `error: worker busy: another run holds <worker root> (since <start> from host <host>); retry when it ends` and exit code `75`. Earlier versions let two runs overwrite each other's sync, clear and pull. A host process that dies releases the lock; a project command it started keeps running on the worker. Dry runs list the lock command as `[lock]`. How to migrate: run jobs against one worker root one after another, or give each its own worker root.
@@ -55,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `e2e config` prints `E2E_RSYNC_EXCLUDES` as the patterns rsync receives, joined by commas: `.git, .build,` prints as `.git,.build`.
 - rsync gets `--exclude-from` as an absolute path, resolved in the current directory, and `e2e config` and dry runs show it that way. This applies to a relative `E2E_RSYNC_EXCLUDE_FILE` and to the `e2e/excludes.rsync` found by default, which earlier versions passed as written. rsync reads the same file as before.
 - `e2e config` prints a relative `E2E_TRACE_FILE` as the absolute path it resolves to in the current directory, for example `/work/project/.e2e-trace.jsonl` for `.e2e-trace.jsonl`. The trace goes to the same file as before.
+
+- Help and README call `.e2e.env` the env file and say that it uses dotenv syntax, that `${VAR}` is not expanded and that its keys never reach the project command; list the load order down to each key's default; say that `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS` replace their defaults; and tell stop from abort. `scripts/check-wording` flags the words GLOSSARY.md says to avoid.
 
 ### Fixed
 
