@@ -29,7 +29,7 @@ if sys.argv[-1].startswith("tar "):
     sys.stdout.buffer.write(b"second complete archive")
     sys.exit(int(sys.argv[1]))
 elif json.load(sys.stdin)["args"][0] == "stop":
-    print(json.dumps({"session": "session", "evidence": "/guest/evidence"}))
+    print(json.dumps({"session": "session", "evidence": "/worker/evidence"}))
 elif sys.argv[2] == "0":
     (root / "released").touch()
 else:
@@ -52,12 +52,12 @@ else:
             self.assertEqual(reader.read(), b"first complete archive")
             self.assertTrue(self.released.exists())
 
-    def test_failed_fetch_preserves_previous_archive_and_guest_evidence(self):
+    def test_failed_fetch_preserves_previous_archive_and_worker_evidence(self):
         self.stop(255)
         self.assertEqual(self.archive.read_bytes(), b"first complete archive")
         self.assertFalse(self.released.exists())
 
-    def test_fetch_from_unreachable_guest_forwards_ssh_exit_code(self):
+    def test_fetch_from_unreachable_worker_forwards_ssh_exit_code(self):
         proc = self.stop(255)
         self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (255, "", (
             "Worker unreachable. Verify the worker is running and reachable at E2E_SSH_HOST.\n"

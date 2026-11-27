@@ -12,9 +12,9 @@ These hold across every command. Change them only on purpose.
 - Host out is staging that each pull overwrites; nothing else writes there. What a run or session keeps goes to its folder in the history (`RunHistory`, `client.py`), which nothing overwrites.
 - A failed phase exits with that phase command's own exit code (for example `255` from ssh). Usage errors exit `2`; config and internal errors exit `1`.
 - Spawn processes from argv arrays, never from a host shell string. Two strings are split by another program, so each is quoted by that program's rules: the worker's shell gets `cd <worker root> && <command>` with every part quoted by `SSHRsync.shellQuote`, and rsync gets its `-e` ssh command as `RsyncWords`, quoted by [rsync's own `--rsh` rules](https://download.samba.org/pub/rsync/rsync.1#opt--rsh), not a shell's.
-- Parse config values into their domain types once, in `ConfigLoader`: option strings into `ShellWords`, paths into `HostPath` or `GuestPath`, and the connection into `SSHEndpoint`. Each key's name, value kind and default live in `ConfigKey`.
+- Parse config values into their domain types once, in `ConfigLoader`: option strings into `ShellWords`, paths into `HostPath` or `WorkerPath`, and the connection into `WorkerConnection`. Each key's name, value kind and default live in `ConfigKey`.
 - SSH stays non-interactive: the default `E2E_SSH_OPTS` include `BatchMode=yes`, and nothing asks for host GUI input.
-- Treat the dotenv file as untrusted input: validate required keys, typed values and their ranges, and normalize host paths lexically. Never normalize or resolve a worker path on the host.
+- Treat the env file as untrusted input: validate required keys, typed values and their ranges, and normalize host paths lexically. Never normalize or resolve a worker path on the host.
 - Tracing must never change command behavior; trace write failures are swallowed.
 - Out of scope: wrappers for `make`, `mise` or `xcodebuild`, VM creation or boot, and continuous sync. Projects bring their own commands.
 
@@ -32,11 +32,14 @@ Source map:
 | `Sources/e2e/CLI.swift`                                                  | parsing, usage texts, dispatch, `init`, `provision`, dry run                                                         |
 | `Sources/e2e/Config.swift`                                               | `E2EConfig` value                                                                                                    |
 | `Sources/e2e/ConfigKey.swift`                                            | the `E2E_*` keys in `e2e config` order, each with its value kind and default                                         |
-| `Sources/e2e/ConfigLoader.swift`                                         | dotenv parsing, env merge, validation                                                                                |
+| `Sources/e2e/ConfigLoader.swift`                                         | env file parsing, environment merge, retired keys, validation                                                        |
 | `Sources/e2e/ConfigCommand.swift`                                        | `e2e config` (values and their sources)                                                                              |
 | `Sources/e2e/ConfigSetCommand.swift`                                     | `e2e config set` (key/value and interactive)                                                                         |
 | `Sources/e2e/DoctorCommand.swift`                                        | `e2e doctor` checklist                                                                                               |
 | `Sources/e2e/ExecCommand.swift`                                          | phase pipeline, exit semantics, status lines; `Phase` with its trace and display names                               |
+| `Sources/e2e/RetiredName.swift`                                          | renamed keys and flags, refused with their replacement                                                               |
+| `Sources/e2e/RunHistory.swift`                                           | run folders in the history                                                                                           |
+| `Sources/e2e/WorkerLock.swift`                                           | the one-run-per-worker-root lock on the worker                                                                       |
 | `Sources/e2e/SSHRsync.swift`                                             | deterministic ssh/rsync argv rendering                                                                               |
 | `Sources/e2e/ProcessRunner.swift`                                        | subprocess execution                                                                                                 |
 | `Sources/e2e/Trace.swift`                                                | `TraceEvent` and its `Note`, `TraceSink`, JSONL file sink                                                            |
@@ -48,14 +51,14 @@ Source map:
 
 Domain types:
 
-| File                              | Type                                                                                                                        |
-|-----------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
-| `Sources/e2e/HostPath.swift`      | `HostPath`: an absolute host path, normalized lexically                                                                     |
-| `Sources/e2e/GuestPath.swift`     | `GuestPath`: a guest path, passed on as configured                                                                          |
-| `Sources/e2e/SSHEndpoint.swift`   | `SSHEndpoint`: the `user@host` destination, the port (1 to 65535) and ssh's connect timeout (at least 1 second)             |
-| `Sources/e2e/RsyncEndpoint.swift` | `RsyncEndpoint`: a host or guest directory as an rsync argument, with the trailing slash that makes rsync copy its contents |
-| `Sources/e2e/ShellWords.swift`    | `ShellWords`: splitting option strings and rendering argv as a POSIX shell line                                             |
-| `Sources/e2e/RsyncWords.swift`    | `RsyncWords`: rendering words as rsync's `-e` command string                                                                |
+| File                                 | Type                                                                                                                          |
+|--------------------------------------|-------------------------------------------------------------------------------------------------------------------------------|
+| `Sources/e2e/HostPath.swift`         | `HostPath`: an absolute host path, normalized lexically                                                                       |
+| `Sources/e2e/WorkerPath.swift`       | `WorkerPath`: a worker path, passed on as configured                                                                          |
+| `Sources/e2e/WorkerConnection.swift` | `WorkerConnection`: the worker login (`user@hostname`), the port (1 to 65535) and ssh's connect timeout (at least 1 second)   |
+| `Sources/e2e/RsyncDirectory.swift`   | `RsyncDirectory`: a host or worker directory as an rsync argument, with the trailing slash that makes rsync copy its contents |
+| `Sources/e2e/ShellWords.swift`       | `ShellWords`: splitting option strings and rendering argv as a POSIX shell line                                               |
+| `Sources/e2e/RsyncWords.swift`       | `RsyncWords`: rendering words as rsync's `-e` command string                                                                  |
 
 The `UI` directory ships as a package resource. `scripts/install-local` installs the executable together with its resource bundle; a bare copy of the binary cannot run `e2e ui`.
 
@@ -91,7 +94,7 @@ Swift test layers:
 - infer the phase from the argv shape (see each script's docstring),
 - fail on demand with `FAKE_FAIL_PHASE` and `FAKE_FAIL_CODE`,
 - run the worker lock's script locally with the real `/usr/bin/lockf`, under `FAKE_LOCK_BASE` (the harness sandbox) instead of `/tmp`, and delay execute by `FAKE_EXEC_SLEEP` seconds,
-- report versions from `FAKE_GUEST_XCODE_VERSION`, `FAKE_HOST_XCODE_VERSION`, `FAKE_GUEST_RSYNC_VERSION`, `FAKE_GUEST_MISE_VERSION`,
+- report versions from `FAKE_WORKER_XCODE_VERSION`, `FAKE_HOST_XCODE_VERSION`, `FAKE_WORKER_RSYNC_VERSION`, `FAKE_WORKER_MISE_VERSION`,
 - answer the `e2e ui` worker script with `FAKE_UI_REPLY` (default `{}`).
 
 ## JSONL trace contract

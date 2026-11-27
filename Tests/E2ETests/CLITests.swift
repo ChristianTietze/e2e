@@ -52,27 +52,27 @@ struct CLISuite {
         (["-n"], CLI.ExecOptions(dryRun: true)),
         (["--env-file", ".custom.env"], CLI.ExecOptions(envFile: ".custom.env")),
         (["-e", ".custom.env"], CLI.ExecOptions(envFile: ".custom.env")),
-        (["--connect-timeout", "17"], CLI.ExecOptions(connectTimeout: SSHEndpoint.ConnectTimeout(17))),
-        (["-t", "17"], CLI.ExecOptions(connectTimeout: SSHEndpoint.ConnectTimeout(17))),
+        (["--connect-timeout", "17"], CLI.ExecOptions(connectTimeout: WorkerConnection.ConnectTimeout(17))),
+        (["-t", "17"], CLI.ExecOptions(connectTimeout: WorkerConnection.ConnectTimeout(17))),
         (["--no-clear-out", "-v", "-e", ".custom.env", "-t", "17"],
-         CLI.ExecOptions(noClearOut: true, printCommand: true, envFile: ".custom.env", connectTimeout: SSHEndpoint.ConnectTimeout(17))),
+         CLI.ExecOptions(noClearOut: true, printCommand: true, envFile: ".custom.env", connectTimeout: WorkerConnection.ConnectTimeout(17))),
     ] as [([String], CLI.ExecOptions)])
     func `each exec option and alias sets its field`(flags: [String], options: CLI.ExecOptions) throws {
         let invocation = try #require(try cli.parse(arguments: ["e2e", "exec"] + flags + ["--", "swift", "test"]).exec)
 
         #expect(invocation.options == options)
-        #expect(invocation.guestCommand == ["swift", "test"])
+        #expect(invocation.projectCommand == ["swift", "test"])
     }
 
     @Test(arguments: [
         ["--no-clear-out", "--verbose"],
         ["make", "--help"],
     ])
-    func `everything after the separator is the guest command`(guestCommand: [String]) throws {
-        let invocation = try #require(try cli.parse(arguments: ["e2e", "exec", "--"] + guestCommand).exec)
+    func `everything after the separator is the project command`(projectCommand: [String]) throws {
+        let invocation = try #require(try cli.parse(arguments: ["e2e", "exec", "--"] + projectCommand).exec)
 
         #expect(invocation.options == CLI.ExecOptions())
-        #expect(invocation.guestCommand == guestCommand)
+        #expect(invocation.projectCommand == projectCommand)
     }
 
     @Test(arguments: [
@@ -83,7 +83,7 @@ struct CLISuite {
         let invocation = try #require(try cli.parse(arguments: ["e2e", "provision"] + arguments).provision)
 
         #expect(invocation.scriptPath == "e2e/setup.sh")
-        #expect(invocation.options == CLI.ProvisionOptions(envFile: ".custom.env", connectTimeout: SSHEndpoint.ConnectTimeout(12)))
+        #expect(invocation.options == CLI.ProvisionOptions(envFile: ".custom.env", connectTimeout: WorkerConnection.ConnectTimeout(12)))
     }
 
     @Test(arguments: [
@@ -93,7 +93,7 @@ struct CLISuite {
     func `parses doctor options`(arguments: [String]) throws {
         let invocation = try #require(try cli.parse(arguments: ["e2e", "doctor"] + arguments).doctor)
 
-        #expect(invocation.options == CLI.DoctorOptions(envFile: ".doctor.env", connectTimeout: SSHEndpoint.ConnectTimeout(9)))
+        #expect(invocation.options == CLI.DoctorOptions(envFile: ".doctor.env", connectTimeout: WorkerConnection.ConnectTimeout(9)))
     }
 
     @Test(arguments: [
@@ -144,21 +144,21 @@ struct CLISuite {
     }
 
     @Test(arguments: [true, false])
-    func `dry run lists each phase command as one shell line`(clearGuestOut: Bool) throws {
-        let config = try loadedConfig(["E2E_CLEAR_WORKER_OUT": clearGuestOut ? "1" : "0"])
+    func `dry run lists each phase command as one shell line`(clearWorkerOut: Bool) throws {
+        let config = try loadedConfig(["E2E_CLEAR_WORKER_OUT": clearWorkerOut ? "1" : "0"])
         var lines: [String] = []
-        CLI.dryRun(guestCommand: ["echo", "ok"], config: config, writer: { lines.append($0) })
+        CLI.dryRun(projectCommand: ["echo", "ok"], config: config, writer: { lines.append($0) })
 
         let ssh = "ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
-        let clear = "[clear] \(ssh) builder@vm.local \"rm -rf '/guest/project/out' && mkdir -p '/guest/project/out'\""
+        let clear = "[clear] \(ssh) builder@vm.local \"rm -rf '/worker/project/out' && mkdir -p '/worker/project/out'\""
         #expect(lines[2].hasPrefix("[lock] \(ssh) builder@vm.local 'umask 077; d=/tmp/e2e-lock-$(id -u);"))
         #expect(lines.filter { !$0.hasPrefix("[lock] ") } == [
             "[e2e] dry run: nothing executed. These commands would run, in order:",
             "[preflight] \(ssh) builder@vm.local 'echo ok'",
-            "[sync] rsync -az --delete --mkpath --exclude /e2e-history/ -e '\(ssh)' /host/project/ builder@vm.local:/guest/project/",
-        ] + (clearGuestOut ? [clear] : []) + [
-            "[execute] \(ssh) builder@vm.local \"cd '/guest/project' && 'echo' 'ok'\"",
-            "[pull] rsync -az --delete --mkpath -e '\(ssh)' builder@vm.local:/guest/project/out/ /host/out/",
+            "[sync] rsync -az --delete --mkpath --exclude /e2e-history/ -e '\(ssh)' /host/project/ builder@vm.local:/worker/project/",
+        ] + (clearWorkerOut ? [clear] : []) + [
+            "[execute] \(ssh) builder@vm.local \"cd '/worker/project' && 'echo' 'ok'\"",
+            "[pull] rsync -az --delete --mkpath -e '\(ssh)' builder@vm.local:/worker/project/out/ /host/out/",
         ])
     }
 
@@ -170,9 +170,9 @@ struct CLISuite {
 
             try cli.runInit(baseDirectory: directory.path)
 
-            let config = try ConfigLoader.load(from: [:], dotenvPath: envFile.path)
-            #expect(config.ssh.host == "vm.local")
-            #expect(config.guestOut.path == "/Users/runner/work/project/e2e-out")
+            let config = try ConfigLoader.load(from: [:], envFilePath: envFile.path)
+            #expect(config.ssh.hostname == "vm.local")
+            #expect(config.workerOut.path == "/Users/runner/work/project/e2e-out")
             let excludes = try String(contentsOf: excludesFile, encoding: .utf8).split(separator: "\n")
             #expect(excludes.contains(".e2e.env"))
 
@@ -185,16 +185,16 @@ struct CLISuite {
         }
     }
 
-    @Test(arguments: ["repo/e2e/setup-guest.sh", "repo/./e2e/../e2e/setup-guest.sh"])
+    @Test(arguments: ["repo/e2e/setup-worker.sh", "repo/./e2e/../e2e/setup-worker.sh"])
     func `provision runs a script inside the host root by its relative path`(scriptPath: String) throws {
         try withTemporaryDirectory { directory in
-            let script = directory.appendingPathComponent("repo/e2e/setup-guest.sh")
+            let script = directory.appendingPathComponent("repo/e2e/setup-worker.sh")
             try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
             try "echo ok\n".write(to: script, atomically: true, encoding: .utf8)
 
-            #expect(try cli.provisionGuestCommand(
+            #expect(try cli.provisionProjectCommand(
                 scriptPath: scriptPath, hostRoot: HostPath("repo", relativeTo: directory.path), currentDirectory: directory.path
-            ) == ["bash", "e2e/setup-guest.sh"])
+            ) == ["bash", "e2e/setup-worker.sh"])
         }
     }
 
@@ -209,7 +209,7 @@ struct CLISuite {
             try "echo outside\n".write(to: directory.appendingPathComponent("outside.sh"), atomically: true, encoding: .utf8)
 
             let error = #expect(throws: CLI.UsageError.self) {
-                _ = try cli.provisionGuestCommand(
+                _ = try cli.provisionProjectCommand(
                     scriptPath: scriptPath, hostRoot: HostPath("repo", relativeTo: directory.path), currentDirectory: directory.path
                 )
             }

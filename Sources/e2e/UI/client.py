@@ -64,10 +64,10 @@ if args[0] in ("stop", "abort") and "evidence" in reply:
     with tempfile.TemporaryDirectory(dir=folder) as staging:
         pending = Path(staging) / path.name
         fetch = "tar czf - -C " + shlex.quote(reply["evidence"]) + " ."
-        results = reply.pop("results", None)
-        if results:
-            guest_results = Path(results)
-            fetch += " -C " + shlex.quote(str(guest_results.parent)) + " " + shlex.quote(guest_results.name)
+        test_output = reply.pop("testOutput", None)
+        if test_output:
+            test_output = Path(test_output)
+            fetch += " -C " + shlex.quote(str(test_output.parent)) + " " + shlex.quote(test_output.name)
         with pending.open("xb") as archive:
             ssh(fetch, hint="Session archive not fetched; the worker keeps the evidence. " + retry, stdout=archive)
         pending.replace(path)

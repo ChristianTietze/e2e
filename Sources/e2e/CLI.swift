@@ -20,17 +20,17 @@ struct CLI {
         var printCommand: Bool = false
         var dryRun: Bool = false
         var envFile: String?
-        var connectTimeout: SSHEndpoint.ConnectTimeout?
+        var connectTimeout: WorkerConnection.ConnectTimeout?
     }
 
     struct ExecInvocation {
         let options: ExecOptions
-        let guestCommand: [String]
+        let projectCommand: [String]
     }
 
     struct ProvisionOptions: Equatable {
         var envFile: String?
-        var connectTimeout: SSHEndpoint.ConnectTimeout?
+        var connectTimeout: WorkerConnection.ConnectTimeout?
     }
 
     struct ProvisionInvocation {
@@ -40,7 +40,7 @@ struct CLI {
 
     struct DoctorOptions: Equatable {
         var envFile: String?
-        var connectTimeout: SSHEndpoint.ConnectTimeout?
+        var connectTimeout: WorkerConnection.ConnectTimeout?
     }
 
     struct DoctorInvocation {
@@ -162,14 +162,14 @@ struct CLI {
             case let .exec(invocation):
                 let config = try loadConfig(for: invocation.options)
                 if invocation.options.dryRun {
-                    Self.dryRun(guestCommand: invocation.guestCommand, config: config)
+                    Self.dryRun(projectCommand: invocation.projectCommand, config: config)
                     return 0
                 }
                 let traceSink = makeTraceSink(config: config)
                 return try await ExecCommand.run(
-                    invocation.guestCommand,
+                    invocation.projectCommand,
                     config: config,
-                    clearGuestOut: config.clearGuestOut,
+                    clearWorkerOut: config.clearWorkerOut,
                     lock: lock(config: config),
                     history: RunHistory(config: config),
                     traceSink: traceSink
@@ -185,11 +185,11 @@ struct CLI {
                     connectTimeout: invocation.options.connectTimeout
                 ))
                 let traceSink = makeTraceSink(config: config)
-                let guestCommand = try provisionGuestCommand(scriptPath: invocation.scriptPath, hostRoot: config.hostRoot)
+                let projectCommand = try provisionProjectCommand(scriptPath: invocation.scriptPath, hostRoot: config.hostRoot)
                 return try await ExecCommand.run(
-                    guestCommand,
+                    projectCommand,
                     config: config,
-                    clearGuestOut: false,
+                    clearWorkerOut: false,
                     lock: lock(config: config),
                     history: RunHistory(config: config),
                     traceSink: traceSink
@@ -217,7 +217,7 @@ struct CLI {
                         if let envFile = invocation.options.envFile {
                             (config, sources) = try ConfigLoader.loadWithSources(
                                 from: ProcessInfo.processInfo.environment,
-                                dotenvPath: envFile
+                                envFilePath: envFile
                             )
                         } else {
                             (config, sources) = try ConfigLoader.loadWithSources()
@@ -330,12 +330,12 @@ struct CLI {
         }
 
         let options = try parseExecOptions(arguments: Array(arguments[..<separatorIndex]))
-        let guestCommand = Array(arguments[(separatorIndex + 1)...])
-        guard !guestCommand.isEmpty else {
+        let projectCommand = Array(arguments[(separatorIndex + 1)...])
+        guard !projectCommand.isEmpty else {
             throw UsageError(message: "missing project command after '--'")
         }
 
-        return ExecInvocation(options: options, guestCommand: guestCommand)
+        return ExecInvocation(options: options, projectCommand: projectCommand)
     }
 
     private func parseExecOptions(arguments: [String]) throws -> ExecOptions {
@@ -432,11 +432,11 @@ struct CLI {
     }
 
     /// The `--connect-timeout` value at `index`.
-    private func connectTimeout(_ arguments: [String], at index: Int) throws -> SSHEndpoint.ConnectTimeout {
+    private func connectTimeout(_ arguments: [String], at index: Int) throws -> WorkerConnection.ConnectTimeout {
         guard index < arguments.count else {
             throw UsageError(message: "missing value for --connect-timeout")
         }
-        guard let timeout = Int(arguments[index]).flatMap(SSHEndpoint.ConnectTimeout.init) else {
+        guard let timeout = Int(arguments[index]).flatMap(WorkerConnection.ConnectTimeout.init) else {
             throw UsageError(message: "invalid --connect-timeout '\(arguments[index])'")
         }
         return timeout
@@ -515,7 +515,7 @@ struct CLI {
         if let envFile = options.envFile {
             baseConfig = try ConfigLoader.load(
                 from: ProcessInfo.processInfo.environment,
-                dotenvPath: envFile
+                envFilePath: envFile
             )
         } else {
             baseConfig = try ConfigLoader.load()
@@ -530,41 +530,41 @@ struct CLI {
 
     func applyingExecOverrides(_ options: ExecOptions, to baseConfig: E2EConfig) -> E2EConfig {
         return E2EConfig(
-            ssh: SSHEndpoint(
+            ssh: WorkerConnection(
                 user: baseConfig.ssh.user,
-                host: baseConfig.ssh.host,
+                hostname: baseConfig.ssh.hostname,
                 port: baseConfig.ssh.port,
                 connectTimeout: options.connectTimeout ?? baseConfig.ssh.connectTimeout
             ),
             sshOpts: baseConfig.sshOpts,
             hostRoot: baseConfig.hostRoot,
-            guestRoot: baseConfig.guestRoot,
-            guestOut: baseConfig.guestOut,
+            workerRoot: baseConfig.workerRoot,
+            workerOut: baseConfig.workerOut,
             hostOut: baseConfig.hostOut,
             historyDir: baseConfig.historyDir,
             rsyncOpts: baseConfig.rsyncOpts,
             rsyncExcludes: baseConfig.rsyncExcludes,
             rsyncExcludeFile: baseConfig.rsyncExcludeFile,
-            clearGuestOut: options.noClearOut ? false : baseConfig.clearGuestOut,
+            clearWorkerOut: options.noClearOut ? false : baseConfig.clearWorkerOut,
             printCommand: options.printCommand ? true : baseConfig.printCommand,
             traceFile: baseConfig.traceFile
         )
     }
 
     static func dryRun(
-        guestCommand: [String],
+        projectCommand: [String],
         config: E2EConfig,
         writer: (String) -> Void = { fputs($0 + "\n", stderr) }
     ) {
         writer("[e2e] dry run: nothing executed. These commands would run, in order:")
         writer("[preflight] \(ShellWords(SSHRsync.preflightArgs(config: config)).line)")
         writer("[lock] \(ShellWords(WorkerLock.args(config: config, holder: WorkerLock.holderLine(startedAt: Date()))).line)")
-        writer("[sync] \(ShellWords(SSHRsync.rsyncHostToGuestArgs(config: config)).line)")
-        if config.clearGuestOut {
-            writer("[clear] \(ShellWords(SSHRsync.clearGuestOutArgs(config: config)).line)")
+        writer("[sync] \(ShellWords(SSHRsync.syncArgs(config: config)).line)")
+        if config.clearWorkerOut {
+            writer("[clear] \(ShellWords(SSHRsync.clearArgs(config: config)).line)")
         }
-        writer("[execute] \(ShellWords(SSHRsync.guestExecArgs(config: config, guestCommand: guestCommand)).line)")
-        writer("[pull] \(ShellWords(SSHRsync.rsyncGuestToHostArgs(config: config)).line)")
+        writer("[execute] \(ShellWords(SSHRsync.executeArgs(config: config, projectCommand: projectCommand)).line)")
+        writer("[pull] \(ShellWords(SSHRsync.pullArgs(config: config)).line)")
     }
 
     /// Takes the worker root's lock for a run started now, printing the command first when asked to.
@@ -574,7 +574,7 @@ struct CLI {
             if config.printCommand {
                 fputs("[e2e] $ \(ShellWords(command).line)\n", stderr)
             }
-            return try WorkerLock.acquire(command, workerRoot: config.guestRoot.path)
+            return try WorkerLock.acquire(command, workerRoot: config.workerRoot.path)
         }
     }
 
@@ -638,7 +638,7 @@ struct CLI {
         print("[e2e] next: edit .e2e.env, add e2e-history/ to .gitignore, then run `e2e exec -- echo ok`")
     }
 
-    func provisionGuestCommand(
+    func provisionProjectCommand(
         scriptPath: String,
         hostRoot: HostPath,
         currentDirectory: String = FileManager.default.currentDirectoryPath

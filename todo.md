@@ -188,7 +188,7 @@ Event kinds, ordering, `argv`, `exitCode`, `durationMs` and `timestamp` are unch
 
 - `phase_start` gains `"traceVersion":2` (Decisions), so consumers can tell 0.8 traces from 0.7 ones.
 
-## [ ] 05 Rename guest to worker in doctor checks, help, messages and docs
+## [x] 05 Rename guest to worker in doctor checks, help, messages and docs
 
 #### Problem
 
@@ -408,7 +408,7 @@ Two concurrent runs against one worker root overwrite each other: the second syn
 - State the orphan guarantee: if the host dies during execute, the project command may keep running and writing worker out after the lock is released. The next run neither waits for it nor kills it.
 
 
-## [ ] 12 Rename internal types to the glossary
+## [x] 12 Rename internal types to the glossary
 
 No user migration. Lands after 02 to 08.
 

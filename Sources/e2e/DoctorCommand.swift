@@ -52,13 +52,13 @@ enum DoctorCommand {
 
         // e) worker tools reachable via SSH
         let skippedNoSSH = "(skipped: no SSH connection)"
-        let guestTools = [
+        let workerTools = [
             ("rsync", "rsync --version", "install rsync on the worker and ensure it is available in non-interactive ssh sessions"),
             ("xcodebuild", "xcodebuild -version", "install Xcode + command line tools on the worker and run `xcodebuild -version` over ssh"),
             ("mise", "mise --version", "install mise on the worker and make sure ssh can resolve it in PATH"),
         ]
-        var guestXcode: ProcessRunner.CapturedResult?
-        for (tool, remoteCommand, hint) in guestTools {
+        var workerXcode: ProcessRunner.CapturedResult?
+        for (tool, remoteCommand, hint) in workerTools {
             guard sshPreflight == 0 else {
                 statusWriter("[-] worker tool reachable: \(tool) \(skippedNoSSH)")
                 continue
@@ -68,7 +68,7 @@ enum DoctorCommand {
                 outputRunner: outputRunner
             )
             if tool == "xcodebuild" {
-                guestXcode = result
+                workerXcode = result
             }
             if result.exitCode == 0 {
                 statusWriter("[x] worker tool reachable: \(tool)")
@@ -89,17 +89,17 @@ enum DoctorCommand {
 
         if sshPreflight != 0 {
             statusWriter("[-] host/worker xcodebuild -version parity \(skippedNoSSH)")
-        } else if hostXcode.exitCode == 0, let guestXcode, guestXcode.exitCode == 0 {
+        } else if hostXcode.exitCode == 0, let workerXcode, workerXcode.exitCode == 0 {
             let hostVersion = normalizedVersionOutput(hostXcode.stdout)
-            let guestVersion = normalizedVersionOutput(guestXcode.stdout)
-            if hostVersion == guestVersion {
+            let workerVersion = normalizedVersionOutput(workerXcode.stdout)
+            if hostVersion == workerVersion {
                 statusWriter("[x] host/worker xcodebuild -version parity")
             } else {
                 hasFailure = true
                 statusWriter("[ ] host/worker xcodebuild -version parity")
                 statusWriter("    hint: align host and worker Xcode versions so `xcodebuild -version` output matches exactly")
                 statusWriter("    host: \(singleLine(hostVersion))")
-                statusWriter("    worker: \(singleLine(guestVersion))")
+                statusWriter("    worker: \(singleLine(workerVersion))")
             }
         } else {
             hasFailure = true

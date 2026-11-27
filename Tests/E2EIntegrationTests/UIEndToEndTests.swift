@@ -23,7 +23,7 @@ struct UIEndToEndTests {
         (["--session", session, "type", "--help"], Int32(1), "set E2E_SSH_HOST"),
         (["start", "--bundle-id", "test", "--", "--help"], Int32(1), "set E2E_SSH_HOST"),
     ] as [([String], Int32, String)])
-    func `ui rejects malformed actions and missing config without contacting the guest`(
+    func `ui rejects malformed actions and missing config without contacting the worker`(
         arguments: [String],
         exitCode: Int32,
         diagnostic: String
@@ -43,7 +43,7 @@ struct UIEndToEndTests {
         (["--session", session, "click", "--point", "10", "20.5"], ["click", "--point", "10", "20.5"], session),
         (["start", "--bundle-id", "test", "--", "--help"], ["start", "--bundle-id", "test", "--", "--help"], nil),
     ] as [([String], [String], String?)])
-    func `ui sends the action and its operands to the guest`(
+    func `ui sends the action and its operands to the worker`(
         arguments: [String],
         args: [String],
         session: String?
@@ -63,7 +63,7 @@ struct UIEndToEndTests {
         (["FAKE_UI_REPLY": #"{"session": "s", "error": "No active session"}"#], Int32(1), #""error": "No active session""#),
         (["FAKE_FAIL_PHASE": "ui", "FAKE_FAIL_CODE": "255"], Int32(255), "Worker unreachable."),
     ])
-    func `ui exits one for a guest error and forwards ssh failures`(
+    func `ui exits one for a worker error and forwards ssh failures`(
         environment: [String: String],
         exitCode: Int32,
         diagnostic: String

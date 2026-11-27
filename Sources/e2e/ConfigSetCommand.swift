@@ -17,7 +17,7 @@ enum ConfigSetCommand {
         }
     }
 
-    static func updateDotenv(content: String, updates: [(key: String, value: String)]) -> String {
+    static func updateEnvFile(content: String, updates: [(key: String, value: String)]) -> String {
         let updateDict = Dictionary(updates.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last })
         var updatedKeys = Set<String>()
 
@@ -58,7 +58,7 @@ enum ConfigSetCommand {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    static func parseDotenvKeys(content: String) -> [(key: String, value: String)] {
+    static func parseEnvFileKeys(content: String) -> [(key: String, value: String)] {
         var result: [(key: String, value: String)] = []
         for rawLine in content.components(separatedBy: "\n") {
             let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
@@ -108,7 +108,7 @@ enum ConfigSetCommand {
                 return 1
             }
             let content = fileReader(envFile) ?? ""
-            let updated = updateDotenv(content: content, updates: [(key, value)])
+            let updated = updateEnvFile(content: content, updates: [(key, value)])
             do {
                 try fileWriter(envFile, updated)
             } catch {
@@ -120,7 +120,7 @@ enum ConfigSetCommand {
 
         let content = fileReader(envFile) ?? ""
         let existing = Dictionary(
-            parseDotenvKeys(content: content).map { ($0.key, $0.value) },
+            parseEnvFileKeys(content: content).map { ($0.key, $0.value) },
             uniquingKeysWith: { _, last in last }
         )
         var changes: [(key: String, value: String)] = []
@@ -152,7 +152,7 @@ enum ConfigSetCommand {
             return 0
         }
 
-        let updated = updateDotenv(content: content, updates: changes)
+        let updated = updateEnvFile(content: content, updates: changes)
         do {
             try fileWriter(envFile, updated)
         } catch {

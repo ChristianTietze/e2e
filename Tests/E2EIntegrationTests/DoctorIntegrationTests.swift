@@ -9,7 +9,7 @@ struct DoctorIntegrationTests {
     }
 
     @Test
-    func `doctor passes every check against a healthy guest`() async throws {
+    func `doctor passes every check against a healthy worker`() async throws {
         let result = try await e2e.run(["doctor"])
 
         #expect(result.exitCode == 0)
@@ -42,9 +42,9 @@ struct DoctorIntegrationTests {
     }
 
     @Test
-    func `doctor fails when guest xcode version mismatches`() async throws {
+    func `doctor fails when worker xcode version mismatches`() async throws {
         let result = try await e2e.run(["doctor"], environment: [
-            "FAKE_GUEST_XCODE_VERSION": "Xcode 16.3\nBuild version 16D111"
+            "FAKE_WORKER_XCODE_VERSION": "Xcode 16.3\nBuild version 16D111"
         ])
 
         #expect(result.exitCode == 1)
@@ -53,7 +53,7 @@ struct DoctorIntegrationTests {
     }
 
     @Test
-    func `doctor skips guest checks when ssh is unreachable`() async throws {
+    func `doctor skips worker checks when ssh is unreachable`() async throws {
         let result = try await e2e.run(["doctor"], environment: [
             "FAKE_FAIL_PHASE": "preflight",
             "FAKE_FAIL_CODE": "255",
@@ -65,6 +65,6 @@ struct DoctorIntegrationTests {
         #expect(result.stderr.contains("[-] worker tool reachable: xcodebuild (skipped: no SSH connection)"))
         #expect(result.stderr.contains("[-] worker tool reachable: mise (skipped: no SSH connection)"))
         #expect(result.stderr.contains("[-] host/worker xcodebuild -version parity (skipped: no SSH connection)"))
-        #expect(!result.stderr.contains("in the guest"))
+        #expect(!result.stderr.contains("on the worker"))
     }
 }

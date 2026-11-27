@@ -4,35 +4,35 @@ import Testing
 
 @Suite("ConfigSetCommand")
 struct ConfigSetCommandTests {
-    @Test func `updateDotenv replaces existing key`() {
+    @Test func `updateEnvFile replaces existing key`() {
         let content = "E2E_SSH_HOST=old.host\nE2E_SSH_USER=runner\n"
-        let result = ConfigSetCommand.updateDotenv(content: content, updates: [("E2E_SSH_HOST", "new.host")])
+        let result = ConfigSetCommand.updateEnvFile(content: content, updates: [("E2E_SSH_HOST", "new.host")])
         #expect(result == "E2E_SSH_HOST=new.host\nE2E_SSH_USER=runner\n")
     }
 
-    @Test func `updateDotenv preserves comments and blank lines`() {
+    @Test func `updateEnvFile preserves comments and blank lines`() {
         let content = "# config\nE2E_SSH_HOST=old.host\n\n# more\nE2E_SSH_USER=runner\n"
-        let result = ConfigSetCommand.updateDotenv(content: content, updates: [("E2E_SSH_HOST", "new.host")])
+        let result = ConfigSetCommand.updateEnvFile(content: content, updates: [("E2E_SSH_HOST", "new.host")])
         #expect(result == "# config\nE2E_SSH_HOST=new.host\n\n# more\nE2E_SSH_USER=runner\n")
     }
 
-    @Test func `updateDotenv appends new keys in canonical order`() {
+    @Test func `updateEnvFile appends new keys in canonical order`() {
         let content = "E2E_SSH_HOST=vm.local\n"
-        let result = ConfigSetCommand.updateDotenv(content: content, updates: [
+        let result = ConfigSetCommand.updateEnvFile(content: content, updates: [
             ("E2E_CONNECT_TIMEOUT", "10"),
             ("E2E_SSH_PORT", "2222"),
         ])
         #expect(result == "E2E_SSH_HOST=vm.local\nE2E_SSH_PORT=2222\nE2E_CONNECT_TIMEOUT=10\n")
     }
 
-    @Test func `updateDotenv handles empty file`() {
-        let result = ConfigSetCommand.updateDotenv(content: "", updates: [("E2E_SSH_HOST", "vm.local")])
+    @Test func `updateEnvFile handles empty file`() {
+        let result = ConfigSetCommand.updateEnvFile(content: "", updates: [("E2E_SSH_HOST", "vm.local")])
         #expect(result == "E2E_SSH_HOST=vm.local\n")
     }
 
-    @Test func `updateDotenv preserves export prefix`() {
+    @Test func `updateEnvFile preserves export prefix`() {
         let content = "export E2E_SSH_HOST=old.host\n"
-        let result = ConfigSetCommand.updateDotenv(content: content, updates: [("E2E_SSH_HOST", "new.host")])
+        let result = ConfigSetCommand.updateEnvFile(content: content, updates: [("E2E_SSH_HOST", "new.host")])
         #expect(result == "export E2E_SSH_HOST=new.host\n")
     }
 

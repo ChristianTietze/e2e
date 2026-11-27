@@ -43,9 +43,9 @@ enum ConfigKey: String, CaseIterable {
         case .sshOpts, .rsyncOpts:
             .words
         case .sshPort:
-            .integer(allowed: SSHEndpoint.Port.allowed)
+            .integer(allowed: WorkerConnection.Port.allowed)
         case .connectTimeout:
-            .integer(allowed: SSHEndpoint.ConnectTimeout.allowed)
+            .integer(allowed: WorkerConnection.ConnectTimeout.allowed)
         case .clearWorkerOut, .printCommand:
             .boolean
         case .sshHost, .sshUser, .hostRoot, .workerRoot, .workerOut, .hostOut, .historyDir, .rsyncExcludes, .rsyncExcludeFile, .traceFile:

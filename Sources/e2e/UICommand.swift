@@ -43,7 +43,7 @@ extension CLI {
             case "--session": session = value
             case "-e", "--env-file": options.envFile = value
             default:
-                guard let timeout = Int(value).flatMap(SSHEndpoint.ConnectTimeout.init) else {
+                guard let timeout = Int(value).flatMap(WorkerConnection.ConnectTimeout.init) else {
                     throw UsageError(message: "invalid --connect-timeout '\(value)'")
                 }
                 options.connectTimeout = timeout

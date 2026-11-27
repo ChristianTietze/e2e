@@ -17,9 +17,9 @@ enum ExecCommand {
     }
 
     static func run(
-        _ guestCommand: [String],
+        _ projectCommand: [String],
         config: E2EConfig,
-        clearGuestOut: Bool = true,
+        clearWorkerOut: Bool = true,
         runner: Runner = ProcessRunner.run,
         lock: (() throws -> WorkerLock.Holder)? = nil,
         history: RunHistory? = nil,
@@ -41,7 +41,7 @@ enum ExecCommand {
             defer { lockHolder?.release() }
 
             try await runRequired(
-                SSHRsync.rsyncHostToGuestArgs(config: config),
+                SSHRsync.syncArgs(config: config),
                 phase: .sync,
                 printCommand: config.printCommand,
                 runner: runner,
@@ -49,9 +49,9 @@ enum ExecCommand {
                 statusWriter: statusWriter
             )
 
-            if clearGuestOut {
+            if clearWorkerOut {
                 try await runRequired(
-                    SSHRsync.clearGuestOutArgs(config: config),
+                    SSHRsync.clearArgs(config: config),
                     phase: .clear,
                     printCommand: config.printCommand,
                     runner: runner,
@@ -60,23 +60,23 @@ enum ExecCommand {
                 )
             }
 
-            let guestExecCommand = SSHRsync.guestExecArgs(config: config, guestCommand: guestCommand)
-            let guestPhaseStartedAt = Date()
+            let executeCommand = SSHRsync.executeArgs(config: config, projectCommand: projectCommand)
+            let executeStartedAt = Date()
             emit(.phaseStart, phase: .execute, traceSink: traceSink)
             statusWriter("[e2e] \(Phase.execute.rawValue)...")
             if config.printCommand {
-                statusWriter("[e2e] $ \(ShellWords(guestExecCommand).line)")
+                statusWriter("[e2e] $ \(ShellWords(executeCommand).line)")
             }
-            emit(.commandStart, phase: .execute, argv: guestExecCommand, traceSink: traceSink)
+            emit(.commandStart, phase: .execute, argv: executeCommand, traceSink: traceSink)
 
-            let guestExitCode: Int32?
-            let guestExecError: Error?
+            let projectExitCode: Int32?
+            let executeError: Error?
             do {
-                let exitCode = try await runner(guestExecCommand)
-                guestExitCode = exitCode
-                guestExecError = nil
-                emit(.commandExit, phase: .execute, argv: guestExecCommand, exitCode: exitCode, traceSink: traceSink)
-                let phaseDurationMs = durationMs(since: guestPhaseStartedAt)
+                let exitCode = try await runner(executeCommand)
+                projectExitCode = exitCode
+                executeError = nil
+                emit(.commandExit, phase: .execute, argv: executeCommand, exitCode: exitCode, traceSink: traceSink)
+                let phaseDurationMs = durationMs(since: executeStartedAt)
                 emit(
                     .phaseEnd,
                     phase: .execute,
@@ -87,15 +87,15 @@ enum ExecCommand {
                 )
                 statusWriter("[e2e] execute completed in \(formatDuration(ms: phaseDurationMs))")
             } catch {
-                guestExitCode = nil
-                guestExecError = error
-                emit(.commandError, phase: .execute, argv: guestExecCommand, note: .errorText("\(error)"), traceSink: traceSink)
-                let phaseDurationMs = durationMs(since: guestPhaseStartedAt)
+                projectExitCode = nil
+                executeError = error
+                emit(.commandError, phase: .execute, argv: executeCommand, note: .errorText("\(error)"), traceSink: traceSink)
+                let phaseDurationMs = durationMs(since: executeStartedAt)
                 emit(.phaseEnd, phase: .execute, durationMs: phaseDurationMs, note: .error, traceSink: traceSink)
                 statusWriter("[e2e] execute errored after \(formatDuration(ms: phaseDurationMs))")
             }
 
-            let pullCommand = SSHRsync.rsyncGuestToHostArgs(config: config)
+            let pullCommand = SSHRsync.pullArgs(config: config)
             let pullPhaseStartedAt = Date()
             emit(.phaseStart, phase: .pull, traceSink: traceSink)
             statusWriter("[e2e] \(Phase.pull.rawValue)...")
@@ -108,7 +108,7 @@ enum ExecCommand {
                 let pullExitCode = try await runner(pullCommand)
                 emit(.commandExit, phase: .pull, argv: pullCommand, exitCode: pullExitCode, traceSink: traceSink)
                 let pullPhaseDurationMs = durationMs(since: pullPhaseStartedAt)
-                if guestExitCode == 0 && pullExitCode != 0 {
+                if projectExitCode == 0 && pullExitCode != 0 {
                     emit(.phaseEnd, phase: .pull, exitCode: pullExitCode, durationMs: pullPhaseDurationMs, note: .failed, traceSink: traceSink)
                     statusWriter("[e2e] pull failed after \(formatDuration(ms: pullPhaseDurationMs))")
                     pullFailure = PhaseFailure(phase: .pull, exitCode: pullExitCode)
@@ -120,7 +120,7 @@ enum ExecCommand {
             } catch {
                 emit(.commandError, phase: .pull, argv: pullCommand, note: .errorText("\(error)"), traceSink: traceSink)
                 let pullPhaseDurationMs = durationMs(since: pullPhaseStartedAt)
-                if guestExitCode == 0 {
+                if projectExitCode == 0 {
                     emit(.phaseEnd, phase: .pull, durationMs: pullPhaseDurationMs, note: .error, traceSink: traceSink)
                     statusWriter("[e2e] pull errored after \(formatDuration(ms: pullPhaseDurationMs))")
                     pullFailure = error
@@ -142,13 +142,13 @@ enum ExecCommand {
                 throw pullFailure
             }
 
-            if let guestExecError {
-                throw guestExecError
+            if let executeError {
+                throw executeError
             }
-            if let saveFailure, guestExitCode == 0 {
+            if let saveFailure, projectExitCode == 0 {
                 throw saveFailure
             }
-            let processExitCode = guestExitCode ?? 1
+            let processExitCode = projectExitCode ?? 1
             let totalDurationMs = durationMs(since: runStartedAt)
             emit(.processExit, exitCode: processExitCode, durationMs: totalDurationMs, traceSink: traceSink)
             statusWriter("[e2e] total runtime \(formatDuration(ms: totalDurationMs))")

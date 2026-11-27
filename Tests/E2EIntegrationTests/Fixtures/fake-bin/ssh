@@ -6,7 +6,7 @@ How it is used:
 - The E2E harness prepends this script to PATH, so `e2e` calls this instead of real ssh.
 - Every invocation is appended to `FAKE_CALLS_FILE` as one JSON line:
   {"tool":"ssh","phase":"...","argv":[...]}
-  ui calls also log the guest request read from stdin: "request": {"args": [...], "session": ...}
+  ui calls also log the worker request read from stdin: "request": {"args": [...], "session": ...}
 
 Phase inference:
 - preflight: last argv item is exactly "echo ok"
@@ -14,7 +14,7 @@ Phase inference:
 - clear: last argv item starts with "rm -rf " and contains " && mkdir -p "
 - execute: last argv item starts with "cd " and contains " && "
 - doctor: last argv item is one of "rsync --version", "xcodebuild -version", "mise --version"
-- ui: last argv item starts with "python3 -c " (the `e2e ui` guest script); prints `FAKE_UI_REPLY` (default "{}")
+- ui: last argv item starts with "python3 -c " (the `e2e ui` worker script); prints `FAKE_UI_REPLY` (default "{}")
 - otherwise: "unknown"
 
 Failure controls:
@@ -74,17 +74,17 @@ def main() -> int:
     if phase == "ui":
         sys.stdout.write(os.environ.get("FAKE_UI_REPLY", "{}") + "\n")
     elif remote_command == "rsync --version":
-        sys.stdout.write(os.environ.get("FAKE_GUEST_RSYNC_VERSION", "rsync 3.2.7") + "\n")
+        sys.stdout.write(os.environ.get("FAKE_WORKER_RSYNC_VERSION", "rsync 3.2.7") + "\n")
     elif remote_command == "xcodebuild -version":
         sys.stdout.write(
             os.environ.get(
-                "FAKE_GUEST_XCODE_VERSION",
+                "FAKE_WORKER_XCODE_VERSION",
                 "Xcode 16.2\nBuild version 16C123",
             )
             + "\n"
         )
     elif remote_command == "mise --version":
-        sys.stdout.write(os.environ.get("FAKE_GUEST_MISE_VERSION", "mise 2026.1.0") + "\n")
+        sys.stdout.write(os.environ.get("FAKE_WORKER_MISE_VERSION", "mise 2026.1.0") + "\n")
 
     return 0
 

@@ -51,7 +51,7 @@ enum WorkerLock {
     /// The ssh command that takes the lock, prints `locked`, then holds it until its stdin closes.
     /// When another run holds it, the command prints that run's holder line and exits `busyExitCode`.
     static func args(config: E2EConfig, holder: String) -> [String] {
-        let digest = SHA256.hash(data: Data(config.guestRoot.path.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+        let digest = SHA256.hash(data: Data(config.workerRoot.path.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
         let script = [
             "umask 077",
             "d=/tmp/e2e-lock-$(id -u)",

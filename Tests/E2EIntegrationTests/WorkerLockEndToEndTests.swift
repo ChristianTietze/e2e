@@ -21,7 +21,7 @@ struct WorkerLockEndToEndTests {
 
         #expect(secondResult.exitCode == 75)
         #expect(secondResult.phases == ["preflight", "lock"])
-        #expect(secondResult.stderr.contains("error: worker busy: another run holds /guest/work (since 20"))
+        #expect(secondResult.stderr.contains("error: worker busy: another run holds /worker/work (since 20"))
         #expect(secondResult.stderr.contains("from host "))
         #expect(secondResult.normalizedTrace.last == .init(kind: "process_exit", phase: nil, exitCode: 75, note: nil))
         #expect(firstFinished.exitCode == 0)

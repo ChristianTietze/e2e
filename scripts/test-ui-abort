@@ -56,9 +56,9 @@ signal.signal(signal.SIGINT, signal.SIG_IGN)
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 child = subprocess.Popen(["/bin/sleep", "20"])
 directory = Path(sys.argv[sys.argv.index("-resultBundlePath") + 1]).parent
-output = Path(os.environ["UI_FIXTURE"]) / "results"
+output = Path(os.environ["UI_FIXTURE"]) / "test-output"
 output.mkdir()
-print("E2E_OUTPUT " + str(output), flush=True)
+print("E2E_TEST_OUTPUT " + str(output), flush=True)
 for _ in range(200):
     if (directory / "request-1").exists():
         (directory / "received").write_text(str(child.pid))

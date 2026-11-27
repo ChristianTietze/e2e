@@ -25,7 +25,7 @@ final class WorkerDriver: XCTestCase {
         app.launch()
         let output = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: output, withIntermediateDirectories: true)
-        print("E2E_OUTPUT " + output.path)
+        print("E2E_TEST_OUTPUT " + output.path)
         var request = 1
         while true {
             let requestFile = directory.appendingPathComponent("request-\(request)")

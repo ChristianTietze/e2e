@@ -39,7 +39,8 @@ def check():
 def runner_state(session):
     logfile = session / "log"
     log = logfile.read_text(errors="replace") if logfile.exists() else ""
-    match = re.search(r"^E2E_OUTPUT (.+)$", log, re.M)
+    # A test runner built by e2e 0.7 announces E2E_OUTPUT.
+    match = re.search(r"^E2E_(?:TEST_)?OUTPUT (.+)$", log, re.M)
     output = Path(match[1]) if match else None
     alive = not (session / "ended").exists()
     if alive:
@@ -186,11 +187,11 @@ def run(lock_fd):
     if action == "status":
         return dict(session=session.name, alive=alive, request=number, receipt=last, **outcome, log=str(session / "log"))
     if action == "abort":
-        return dict(session=session.name, request=number, receipt=last, **outcome, evidence=str(session), results=str(output) if output else None)
+        return dict(session=session.name, request=number, receipt=last, **outcome, evidence=str(session), testOutput=str(output) if output else None)
     if abort_requested:
         raise ValueError("Abort requested; retry e2e ui --session " + session.name + " abort to collect evidence")
     if action == "stop" and not alive:
-        return {"evidence": str(session), "session": session.name, "results": str(output) if output else None}
+        return {"evidence": str(session), "session": session.name, "testOutput": str(output) if output else None}
     if action == "stop" and last and json.loads((session / ("request-%d" % number)).read_text()) == ["stop"]:
         raise ValueError("Test runner is shutting down; retry stop")
     if not alive or (number and last is None):
@@ -229,7 +230,7 @@ def run(lock_fd):
                 for _ in range(300):
                     if not runner_state(session)[0]:
                         reply["evidence"] = str(session)
-                        reply["results"] = str(output)
+                        reply["testOutput"] = str(output)
                         break
                     time.sleep(.1)
                 if "evidence" not in reply:

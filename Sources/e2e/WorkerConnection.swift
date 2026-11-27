@@ -1,5 +1,5 @@
-/// The guest as ssh reaches it: a user on a host and port, and how long connecting may take.
-struct SSHEndpoint: Equatable {
+/// How ssh reaches the worker: a worker login plus port, and how long connecting may take.
+struct WorkerConnection: Equatable {
     struct Port: BoundedInteger, Equatable {
         static let allowed = 1...65535
         let number: Int
@@ -26,13 +26,13 @@ struct SSHEndpoint: Equatable {
     }
 
     let user: String
-    let host: String
+    let hostname: String
     let port: Port
     let connectTimeout: ConnectTimeout
 
-    /// The `user@host` argument ssh and rsync connect to.
-    var destination: String {
-        "\(user)@\(host)"
+    /// The worker login, `user@hostname`, that ssh and rsync connect to.
+    var login: String {
+        "\(user)@\(hostname)"
     }
 
     /// The ssh options that select the port and bound the time to connect.
