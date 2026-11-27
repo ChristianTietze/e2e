@@ -87,3 +87,37 @@ _Avoid_: Session data, logs, results
 **Session archive**:
 The packed copy of one session's evidence, brought to the host when the session ends.
 _Avoid_: Tarball, evidence bundle
+
+## Runs
+
+**Run**:
+One `exec` or `provision` invocation, from preflight to pull; a worker root takes one run at a time.
+_Avoid_: Job, build, execution
+
+**Project command**:
+The project's own command that a run executes in the worker root, given after `--`; for `provision`, the provision script.
+_Avoid_: Guest command, remote command, worker command
+
+**Phase**:
+One stage of a run, always in this order: preflight, sync, clear, execute, pull. `provision` and `--no-clear-out` skip clear.
+_Avoid_: Step, stage
+
+**Preflight**:
+The phase that confirms the host can reach the worker before anything on either side changes.
+_Avoid_: Check, ping, connectivity test
+
+**Sync**:
+The phase that makes the worker root a mirror of the host root.
+_Avoid_: Push, upload, sync host to guest
+
+**Clear**:
+The phase that empties worker out before the project command runs.
+_Avoid_: Clean, clear guest out
+
+**Execute**:
+The phase that runs the project command on the worker.
+_Avoid_: Guest exec, run
+
+**Pull**:
+The phase that copies worker out into host out; it runs even when the project command fails.
+_Avoid_: Fetch, download, pull artifacts
