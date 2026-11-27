@@ -6,8 +6,8 @@ private let requiredKeys = [
     "E2E_SSH_HOST": "vm.local",
     "E2E_SSH_USER": "runner",
     "E2E_HOST_ROOT": "/host",
-    "E2E_GUEST_ROOT": "/guest",
-    "E2E_GUEST_OUT": "/guest/out",
+    "E2E_WORKER_ROOT": "/guest",
+    "E2E_WORKER_OUT": "/guest/out",
     "E2E_HOST_OUT": "/host/out",
 ]
 
@@ -48,7 +48,7 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
     func `parses typed optional values`() throws {
         let config = try ConfigLoader.load(from: environment([
             "E2E_SSH_PORT": "2222",
-            "E2E_CLEAR_GUEST_OUT": "false",
+            "E2E_CLEAR_WORKER_OUT": "false",
             "E2E_PRINT_COMMAND": "1",
             "E2E_TRACE_FILE": "/tmp/e2e-trace.jsonl",
             "E2E_UNKNOWN": "ignored",
@@ -64,7 +64,7 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
     func `an empty value takes the default, except that empty options mean no options`() throws {
         let config = try ConfigLoader.load(from: environment([
             "E2E_SSH_PORT": "",
-            "E2E_CLEAR_GUEST_OUT": "",
+            "E2E_CLEAR_WORKER_OUT": "",
             "E2E_SSH_OPTS": "",
             "E2E_RSYNC_OPTS": "",
         ]))
@@ -149,8 +149,8 @@ struct ConfigLoaderDotenvSuite {
             E2E_SSH_HOST=\"vm.local\" # host
             E2E_SSH_USER='runner user'
             export E2E_HOST_ROOT=/host/path # trailing comment
-            E2E_GUEST_ROOT=\"/guest/path\"
-            E2E_GUEST_OUT='/guest/path/out # literal hash'
+            E2E_WORKER_ROOT=\"/guest/path\"
+            E2E_WORKER_OUT='/guest/path/out # literal hash'
             E2E_HOST_OUT=/host/out
             E2E_PRINT_COMMAND=\"true\"
             E2E_TRACE_FILE=\"/tmp/trace file.jsonl\"

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** the config keys that named the guest name the worker: `E2E_GUEST_ROOT` is `E2E_WORKER_ROOT`, `E2E_GUEST_OUT` is `E2E_WORKER_OUT`, `E2E_CLEAR_GUEST_OUT` is `E2E_CLEAR_WORKER_OUT`. Values are unchanged and the old names are not read. How to migrate: install 0.8 first, then rename the keys in every env file (`.e2e.env` and files passed with `--env-file`), shell profile and CI config, for example `sed -i '' -e 's/E2E_GUEST_ROOT/E2E_WORKER_ROOT/' -e 's/E2E_CLEAR_GUEST_OUT/E2E_CLEAR_WORKER_OUT/' -e 's/E2E_GUEST_OUT/E2E_WORKER_OUT/' .e2e.env`.
 - `E2E_SSH_PORT` outside `1` to `65535` and `E2E_TIMEOUT_SSH` below `1` stop every command with a config error (exit `1`) that names the key, the value and the range, for example `hint: set E2E_SSH_PORT to an integer from 1 to 65535 (current: '70000')`. `e2e config set` refuses to write them. Earlier versions passed such values to ssh.
 - `e2e config` prints `E2E_RSYNC_EXCLUDES` as the patterns rsync receives, joined by commas: `.git, .build,` prints as `.git,.build`.
 - rsync gets `--exclude-from` as an absolute path, resolved in the current directory, and `e2e config` and dry runs show it that way. This applies to a relative `E2E_RSYNC_EXCLUDE_FILE` and to the `e2e/excludes.rsync` found by default, which earlier versions passed as written. rsync reads the same file as before.

@@ -5,13 +5,13 @@ enum ConfigKey: String, CaseIterable {
     case sshPort = "E2E_SSH_PORT"
     case sshOpts = "E2E_SSH_OPTS"
     case hostRoot = "E2E_HOST_ROOT"
-    case guestRoot = "E2E_GUEST_ROOT"
-    case guestOut = "E2E_GUEST_OUT"
+    case workerRoot = "E2E_WORKER_ROOT"
+    case workerOut = "E2E_WORKER_OUT"
     case hostOut = "E2E_HOST_OUT"
     case rsyncOpts = "E2E_RSYNC_OPTS"
     case rsyncExcludes = "E2E_RSYNC_EXCLUDES"
     case rsyncExcludeFile = "E2E_RSYNC_EXCLUDE_FILE"
-    case clearGuestOut = "E2E_CLEAR_GUEST_OUT"
+    case clearWorkerOut = "E2E_CLEAR_WORKER_OUT"
     case timeoutSSH = "E2E_TIMEOUT_SSH"
     case printCommand = "E2E_PRINT_COMMAND"
     case traceFile = "E2E_TRACE_FILE"
@@ -43,16 +43,16 @@ enum ConfigKey: String, CaseIterable {
             .integer(allowed: SSHEndpoint.Port.allowed)
         case .timeoutSSH:
             .integer(allowed: SSHEndpoint.ConnectTimeout.allowed)
-        case .clearGuestOut, .printCommand:
+        case .clearWorkerOut, .printCommand:
             .boolean
-        case .sshHost, .sshUser, .hostRoot, .guestRoot, .guestOut, .hostOut, .rsyncExcludes, .rsyncExcludeFile, .traceFile:
+        case .sshHost, .sshUser, .hostRoot, .workerRoot, .workerOut, .hostOut, .rsyncExcludes, .rsyncExcludeFile, .traceFile:
             .text
         }
     }
 
     var defaultValue: Default {
         switch self {
-        case .sshHost, .sshUser, .hostRoot, .guestRoot, .guestOut, .hostOut:
+        case .sshHost, .sshUser, .hostRoot, .workerRoot, .workerOut, .hostOut:
             .required
         case .sshPort:
             .value("22")
@@ -62,7 +62,7 @@ enum ConfigKey: String, CaseIterable {
             .value("-az --delete --mkpath")
         case .rsyncExcludeFile:
             .fileIfExists("e2e/excludes.rsync")
-        case .clearGuestOut:
+        case .clearWorkerOut:
             .value("1")
         case .timeoutSSH:
             .value("5")

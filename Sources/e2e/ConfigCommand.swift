@@ -37,13 +37,13 @@ enum ConfigCommand {
         case .sshPort: String(config.ssh.port.number)
         case .sshOpts: config.sshOpts.line
         case .hostRoot: config.hostRoot.path
-        case .guestRoot: config.guestRoot.path
-        case .guestOut: config.guestOut.path
+        case .workerRoot: config.guestRoot.path
+        case .workerOut: config.guestOut.path
         case .hostOut: config.hostOut.path
         case .rsyncOpts: config.rsyncOpts.line
         case .rsyncExcludes: config.rsyncExcludes.joined(separator: ",")
         case .rsyncExcludeFile: config.rsyncExcludeFile?.path ?? ""
-        case .clearGuestOut: config.clearGuestOut ? "1" : "0"
+        case .clearWorkerOut: config.clearGuestOut ? "1" : "0"
         case .timeoutSSH: String(config.ssh.connectTimeout.seconds)
         case .printCommand: config.printCommand ? "1" : "0"
         case .traceFile: config.traceFile?.path ?? ""

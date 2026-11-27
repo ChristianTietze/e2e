@@ -129,7 +129,7 @@ The main command. Syncs your project to the guest, runs a command there, and pul
 
 | Flag                                       | Default    | Description                                    |
 |--------------------------------------------|------------|------------------------------------------------|
-| `--no-clear-out`                           | clears     | skip clearing `E2E_GUEST_OUT` before execution |
+| `--no-clear-out`                           | clears     | skip clearing `E2E_WORKER_OUT` before execution |
 | `-v`, `-p`, `--verbose`, `--print-command` | off        | print each ssh/rsync command before running it |
 | `-n`, `--dry-run`                          | off        | print the commands of every phase, run nothing |
 | `-e`, `--env-file <path>`                  | `.e2e.env` | path to dotenv config file                     |
@@ -138,10 +138,10 @@ The main command. Syncs your project to the guest, runs a command there, and pul
 **Pipeline phases:**
 
 1. **Preflight** — SSH connectivity check (`ssh … 'echo ok'`).
-2. **Sync host → guest** — `rsync` the project from `E2E_HOST_ROOT` to `E2E_GUEST_ROOT`.
-3. **Clear guest output** — `rm -rf` + `mkdir -p` on `E2E_GUEST_OUT` (unless `--no-clear-out`).
+2. **Sync host → guest** — `rsync` the project from `E2E_HOST_ROOT` to `E2E_WORKER_ROOT`.
+3. **Clear guest output** — `rm -rf` + `mkdir -p` on `E2E_WORKER_OUT` (unless `--no-clear-out`).
 4. **Guest exec** — runs your command via `ssh … "cd '<guest_root>' && '<arg>' '<arg>' …"`.
-5. **Pull guest → host** — `rsync` artifacts from `E2E_GUEST_OUT` to `E2E_HOST_OUT`.
+5. **Pull guest → host** — `rsync` artifacts from `E2E_WORKER_OUT` to `E2E_HOST_OUT`.
 
 Each argument after `--` is quoted on its own, so shell syntax such as `&&`, pipes or globs reaches the guest as literal text. Wrap it in a shell when you need it: `e2e exec -- sh -c 'make build && make smoke'`.
 
@@ -253,14 +253,14 @@ If an action remains unresolved and `stop` cannot finish, use `e2e ui --session 
 
 **Required keys:**
 
-| Key              | Description                            |
-|------------------|----------------------------------------|
-| `E2E_SSH_HOST`   | hostname or IP of guest VM             |
-| `E2E_SSH_USER`   | SSH username                           |
-| `E2E_HOST_ROOT`  | local project directory to sync        |
-| `E2E_GUEST_ROOT` | guest-side project directory           |
-| `E2E_GUEST_OUT`  | guest-side output/artifact directory   |
-| `E2E_HOST_OUT`   | local directory to pull artifacts into |
+| Key               | Description                                |
+|-------------------|--------------------------------------------|
+| `E2E_SSH_HOST`    | hostname or IP of guest VM                 |
+| `E2E_SSH_USER`    | SSH username                               |
+| `E2E_HOST_ROOT`   | host root: project directory to sync       |
+| `E2E_WORKER_ROOT` | worker root                                |
+| `E2E_WORKER_OUT`  | worker out                                 |
+| `E2E_HOST_OUT`    | host out: staging copy of worker out       |
 
 **Optional keys:**
 
@@ -271,7 +271,7 @@ If an action remains unresolved and `stop` cannot finish, use `e2e ui --session 
 | `E2E_RSYNC_OPTS`         | `-az --delete --mkpath`                                | rsync flags                              |
 | `E2E_RSYNC_EXCLUDES`     | —                                                      | comma-separated exclude patterns         |
 | `E2E_RSYNC_EXCLUDE_FILE` | `e2e/excludes.rsync` if present                        | path for `--exclude-from`                |
-| `E2E_CLEAR_GUEST_OUT`    | `1`                                                    | clear guest output before exec (`0`/`1`) |
+| `E2E_CLEAR_WORKER_OUT`   | `1`                                                    | clear worker out before exec (`0`/`1`)   |
 | `E2E_TIMEOUT_SSH`        | `5`                                                    | SSH timeout in seconds                   |
 | `E2E_PRINT_COMMAND`      | `0`                                                    | print SSH commands being executed (`0`/`1`) |
 | `E2E_TRACE_FILE`         | —                                                      | path to JSONL trace file                 |

@@ -83,7 +83,7 @@ struct EndToEndTests {
 
         let result = try await e2e.run(
             ["provision", "--script", "e2e/setup-guest.sh"],
-            environment: ["E2E_CLEAR_GUEST_OUT": "1"]
+            environment: ["E2E_CLEAR_WORKER_OUT": "1"]
         )
 
         #expect(result.exitCode == 0)

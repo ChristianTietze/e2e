@@ -45,11 +45,11 @@ struct ConfigSetCommandTests {
         ("E2E_SSH_PORT", "65536", "'E2E_SSH_PORT' requires an integer from 1 to 65535"),
         ("E2E_TIMEOUT_SSH", "1", nil),
         ("E2E_TIMEOUT_SSH", "0", "'E2E_TIMEOUT_SSH' requires an integer of at least 1"),
-        ("E2E_CLEAR_GUEST_OUT", "1", nil),
-        ("E2E_CLEAR_GUEST_OUT", "0", nil),
-        ("E2E_CLEAR_GUEST_OUT", "TRUE", nil),
-        ("E2E_CLEAR_GUEST_OUT", "false", nil),
-        ("E2E_CLEAR_GUEST_OUT", "yes", "'E2E_CLEAR_GUEST_OUT' requires a boolean value (0, 1, true, false)"),
+        ("E2E_CLEAR_WORKER_OUT", "1", nil),
+        ("E2E_CLEAR_WORKER_OUT", "0", nil),
+        ("E2E_CLEAR_WORKER_OUT", "TRUE", nil),
+        ("E2E_CLEAR_WORKER_OUT", "false", nil),
+        ("E2E_CLEAR_WORKER_OUT", "yes", "'E2E_CLEAR_WORKER_OUT' requires a boolean value (0, 1, true, false)"),
         ("E2E_UNKNOWN", "anything", "unknown key 'E2E_UNKNOWN'"),
     ] as [(String, String, String?)])
     func `validate accepts typed values and names what is wrong otherwise`(key: String, value: String, error: String?) {

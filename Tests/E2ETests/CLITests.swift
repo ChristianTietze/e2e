@@ -145,7 +145,7 @@ struct CLISuite {
 
     @Test(arguments: [true, false])
     func `dry run lists each phase command as one shell line`(clearGuestOut: Bool) throws {
-        let config = try loadedConfig(["E2E_CLEAR_GUEST_OUT": clearGuestOut ? "1" : "0"])
+        let config = try loadedConfig(["E2E_CLEAR_WORKER_OUT": clearGuestOut ? "1" : "0"])
         var lines: [String] = []
         CLI.dryRun(guestCommand: ["echo", "ok"], config: config, writer: { lines.append($0) })
 

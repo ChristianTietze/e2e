@@ -6,8 +6,8 @@ func loadedConfig(_ overrides: [String: String] = [:]) throws -> E2EConfig {
         "E2E_SSH_HOST": "vm.local",
         "E2E_SSH_USER": "builder",
         "E2E_HOST_ROOT": "/host/project",
-        "E2E_GUEST_ROOT": "/guest/project",
-        "E2E_GUEST_OUT": "/guest/project/out",
+        "E2E_WORKER_ROOT": "/guest/project",
+        "E2E_WORKER_OUT": "/guest/project/out",
         "E2E_HOST_OUT": "/host/out",
     ]
     return try ConfigLoader.load(from: keys.merging(overrides) { _, override in override }, workingDirectory: "/work")

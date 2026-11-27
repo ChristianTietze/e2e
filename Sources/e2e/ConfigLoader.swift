@@ -74,8 +74,8 @@ enum ConfigLoader {
         let sshHost = try values.string(.sshHost)
         let sshUser = try values.string(.sshUser)
         let hostRoot = try values.string(.hostRoot)
-        let guestRoot = try values.string(.guestRoot)
-        let guestOut = try values.string(.guestOut)
+        let guestRoot = try values.string(.workerRoot)
+        let guestOut = try values.string(.workerOut)
         let hostOut = try values.string(.hostOut)
 
         return E2EConfig(
@@ -93,7 +93,7 @@ enum ConfigLoader {
             rsyncOpts: ShellWords(parsing: try values.string(.rsyncOpts)),
             rsyncExcludes: excludePatterns(values.configured(.rsyncExcludes) ?? ""),
             rsyncExcludeFile: values.hostPath(.rsyncExcludeFile),
-            clearGuestOut: try values.boolean(.clearGuestOut),
+            clearGuestOut: try values.boolean(.clearWorkerOut),
             printCommand: try values.boolean(.printCommand),
             traceFile: values.hostPath(.traceFile)
         )

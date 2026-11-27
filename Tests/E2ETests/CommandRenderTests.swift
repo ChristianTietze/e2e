@@ -16,8 +16,8 @@ struct CommandRenderSuite {
         try loadedConfig([
             "E2E_SSH_PORT": "2202",
             "E2E_SSH_OPTS": "-o BatchMode=yes -o StrictHostKeyChecking=no",
-            "E2E_GUEST_ROOT": "/Users/builder/project's",
-            "E2E_GUEST_OUT": "/Users/builder/project's/out",
+            "E2E_WORKER_ROOT": "/Users/builder/project's",
+            "E2E_WORKER_OUT": "/Users/builder/project's/out",
             "E2E_RSYNC_OPTS": "-az --delete --mkpath --checksum",
         ].merging(overrides) { _, override in override })
     }
@@ -81,8 +81,8 @@ struct CommandRenderSuite {
     func `sync and pull name each directory with one trailing slash`() throws {
         let config = try Self.config([
             "E2E_HOST_ROOT": "/host/project/",
-            "E2E_GUEST_ROOT": "/guest/project/",
-            "E2E_GUEST_OUT": "/guest/project/out",
+            "E2E_WORKER_ROOT": "/guest/project/",
+            "E2E_WORKER_OUT": "/guest/project/out",
             "E2E_HOST_OUT": "/host/out/./",
         ])
 

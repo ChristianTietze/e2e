@@ -569,8 +569,8 @@ struct CLI {
             E2E_SSH_HOST=vm.local
             E2E_SSH_USER=runner
             E2E_HOST_ROOT=.
-            E2E_GUEST_ROOT=/Users/runner/work/project
-            E2E_GUEST_OUT=/Users/runner/work/project/e2e-out
+            E2E_WORKER_ROOT=/Users/runner/work/project
+            E2E_WORKER_OUT=/Users/runner/work/project/e2e-out
             E2E_HOST_OUT=./e2e-out
 
             # Optional
