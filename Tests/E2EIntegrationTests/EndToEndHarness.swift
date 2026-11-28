@@ -147,21 +147,12 @@ final class EndToEndHarness {
             return URL(fileURLWithPath: overridePath)
         }
 
-        let buildDir = repoRoot.appendingPathComponent(".build", isDirectory: true)
-        let direct = buildDir.appendingPathComponent("debug/e2e")
-        if fileManager.isExecutableFile(atPath: direct.path) {
-            return direct
+        let productsDirectory = Bundle(for: EndToEndHarness.self).bundleURL.deletingLastPathComponent()
+        let binary = productsDirectory.appendingPathComponent("e2e")
+        guard fileManager.isExecutableFile(atPath: binary.path) else {
+            throw HarnessError.binaryNotFound(productsDirectory.path)
         }
-
-        let entries = try fileManager.contentsOfDirectory(at: buildDir, includingPropertiesForKeys: nil)
-        for entry in entries.sorted(by: { $0.path < $1.path }) {
-            let candidate = entry.appendingPathComponent("debug/e2e")
-            if fileManager.isExecutableFile(atPath: candidate.path) {
-                return candidate
-            }
-        }
-
-        throw HarnessError.binaryNotFound(buildDir.path)
+        return binary
     }
 
     private func parseJSONL<T: Decodable>(at url: URL) throws -> [T] {
