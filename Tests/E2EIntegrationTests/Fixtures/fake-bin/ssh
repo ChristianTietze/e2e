@@ -19,7 +19,7 @@ Phase inference:
 
 Failure controls:
 - If `FAKE_FAIL_PHASE` matches the inferred phase, exit with `FAKE_FAIL_CODE` (default 1).
-- `FAKE_EXEC_SLEEP` seconds delay the execute phase.
+- With `FAKE_EXEC_WAIT_FILE` set, the execute phase waits until that file exists, at most 10 seconds.
 - Otherwise exit 0.
 """
 
@@ -68,8 +68,11 @@ def main() -> int:
     if phase == "lock":
         base = os.environ.get("FAKE_LOCK_BASE", "/tmp")
         return subprocess.run(["sh", "-c", remote_command.replace("/tmp/e2e-lock-", base + "/e2e-lock-")]).returncode
-    if phase == "execute":
-        time.sleep(float(os.environ.get("FAKE_EXEC_SLEEP", "0")))
+    gate = os.environ.get("FAKE_EXEC_WAIT_FILE")
+    if phase == "execute" and gate:
+        deadline = time.monotonic() + 10
+        while not os.path.exists(gate) and time.monotonic() < deadline:
+            time.sleep(0.01)
 
     if phase == "ui":
         sys.stdout.write(os.environ.get("FAKE_UI_REPLY", "{}") + "\n")

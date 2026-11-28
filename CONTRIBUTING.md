@@ -94,7 +94,7 @@ Swift test layers:
 - log each invocation to `FAKE_CALLS_FILE` as JSONL, including the request `e2e ui` sends to the worker,
 - infer the phase from the argv shape (see each script's docstring),
 - fail on demand with `FAKE_FAIL_PHASE` and `FAKE_FAIL_CODE`,
-- run the worker lock's script locally with the real `/usr/bin/lockf`, under `FAKE_LOCK_BASE` (the harness sandbox) instead of `/tmp`, and delay execute by `FAKE_EXEC_SLEEP` seconds,
+- run the worker lock's script locally with the real `/usr/bin/lockf`, under `FAKE_LOCK_BASE` (the harness sandbox) instead of `/tmp`, and hold execute until the file `FAKE_EXEC_WAIT_FILE` names exists (at most 10 seconds),
 - report versions from `FAKE_WORKER_XCODE_VERSION`, `FAKE_HOST_XCODE_VERSION`, `FAKE_WORKER_RSYNC_VERSION`, `FAKE_WORKER_MISE_VERSION`,
 - answer the `e2e ui` worker script with `FAKE_UI_REPLY` (default `{}`).
 
