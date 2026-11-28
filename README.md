@@ -9,7 +9,7 @@
 - Keep host mouse/keyboard free while XCUITests run on the worker.
 - Reuse your existing project commands (`make`, `xcodebuild`, scripts).
 - Get deterministic orchestration: sync -> execute -> pull.
-- Drive an app on the worker by hand or from an agent (`e2e ui`): click, type, read the accessibility tree, take screenshots.
+- Drive an app on the worker by hand or from an agent (`e2e ui`): click, right-click, type, read the accessibility tree, take screenshots.
 - Capture machine-readable JSONL traces for debugging and regression tests.
 
 ## Install or update locally
@@ -234,7 +234,7 @@ e2e ui check
 e2e ui start (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]
 e2e ui [--session ID] status
 e2e ui --session ID observe [--tree-only]
-e2e ui --session ID click (--id IDENTIFIER | --text TEXT | --point X Y)
+e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)
 e2e ui --session ID read (--id IDENTIFIER | --text TEXT)
 e2e ui --session ID type TEXT
 e2e ui --session ID key CHORD  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)
@@ -250,7 +250,7 @@ A failed action exits 1 in one of two shapes. A reply on stdout with an `error` 
 - `Test runner ended; run e2e ui --session ID stop to collect evidence`
 - `Request N has no receipt and its input may have reached the app; run e2e ui --session ID status before retry, and if the outcome stays unknown, verify the app's state, then run e2e ui --session ID abort`
 
-From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com.apple.TextEdit`. Save the session ID returned by start. With that ID in `SID`, run `e2e ui --session "$SID" key cmd+n`, `e2e ui --session "$SID" type "e2e smoke text"`, then `e2e ui --session "$SID" observe` to retrieve the tree and screenshot. Run `e2e ui --session "$SID" stop` to collect the session archive. Use `observe --tree-only` to return the accessibility tree without capturing or transferring a PNG. `click` and `read` select one element: `--id IDENTIFIER` by its accessibility identifier, `--text TEXT` by a title or label equal to the text, ignoring surrounding whitespace (observe prints both as `title:` and `label:`). A selector that matches several elements sends no input and lists up to five matches, each by identifier, title and label. When any match lies in a window, it lists only matches in windows, each with its window title, and counts the rest, such as menu bar items, in a last `(N more not shown)` line; matches outside windows are listed only when none lies in a window. `read` returns the first non-empty of the element's value, title and label. Run `e2e ui click --help` for selector syntax or `e2e ui --help` for all actions. Set a session timeout with `start --idle SECONDS` (default 1800). Use `e2e ui --env-file PATH ACTION` when the project config lives elsewhere.
+From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com.apple.TextEdit`. Save the session ID returned by start. With that ID in `SID`, run `e2e ui --session "$SID" key cmd+n`, `e2e ui --session "$SID" type "e2e smoke text"`, then `e2e ui --session "$SID" observe` to retrieve the tree and screenshot. Run `e2e ui --session "$SID" stop` to collect the session archive. Use `observe --tree-only` to return the accessibility tree without capturing or transferring a PNG. `click` and `read` select one element: `--id IDENTIFIER` by its accessibility identifier, `--text TEXT` by a title or label equal to the text, ignoring surrounding whitespace (observe prints both as `title:` and `label:`). A selector that matches several elements sends no input and lists up to five matches, each by identifier, title and label. When any match lies in a window, it lists only matches in windows, each with its window title, and counts the rest, such as menu bar items, in a last `(N more not shown)` line; matches outside windows are listed only when none lies in a window. `read` returns the first non-empty of the element's value, title and label. `click --secondary` sends a secondary click (right-click) to the element or point; choose an item of the context menu it opens with `click --text`. Run `e2e ui click --help` for selector syntax or `e2e ui --help` for all actions. Set a session timeout with `start --idle SECONDS` (default 1800). Use `e2e ui --env-file PATH ACTION` when the project config lives elsewhere.
 
 The worker, an Apple Silicon Mac with a signed-in user, needs Xcode with working UI testing and Python 3. The first start builds the bundled XCTest project on the worker. A later start reuses it. For local development invoke `swift run --package-path /path/to/e2e e2e ui --help`. Install the optional agent skill by linking `skills/worker-ui` into your agent skills directory.
 
