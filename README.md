@@ -166,7 +166,7 @@ Each argument after `--` is quoted on its own, so shell syntax such as `&&`, pip
 
 Pull always runs even if the project command fails, so you still get test artifacts. If the project command succeeded but pull fails, the pull exit code is returned. If the project command failed, its exit code is returned regardless of pull outcome.
 
-A worker root takes one run at a time. After preflight, `exec` and `provision` take a lock on the worker for the worker root, held by one extra ssh connection until the run ends, so runs from any host take turns. A second run fails before sync with `error: worker busy: another run holds <worker root> (since <start> from host <host>); retry when it ends` and exits `75`. The lock ends with its connection, also when the host process dies. A project command already running then keeps running on the worker, and may still write worker out while the next run starts; the next run neither waits for it nor ends it.
+A worker root takes one run at a time. After preflight, `exec` and `provision` take a lock on the worker for the worker root, held by one extra ssh connection until the run ends, so runs from any host take turns. A second run fails before sync with `error: worker busy: another run holds <worker root> (since <start> from host <host>); retry when it ends` and exits `75`. A project command can exit `75` too, and `exec` forwards that code, so the exit code alone does not mean a busy worker: retry only when stderr holds a line starting with `error: worker busy:`. The lock ends with its connection, also when the host process dies. A project command already running then keeps running on the worker, and may still write worker out while the next run starts; the next run neither waits for it nor ends it.
 
 Host out is staging: each pull makes it a copy of worker out, deleting what worker out no longer has. After the pull, every run that got that far, failed or not, copies host out into its own run folder in the history, `E2E_HISTORY_DIR/runs/<UTC start>-<id>/`, and prints its path. Nothing else writes to host out, and nothing overwrites the history; pruning it is up to you. When the run folder cannot be saved, the run says so once, naming the run folder, `E2E_HISTORY_DIR` and host out, which still holds the pulled files; it exits `1` if the project command and pull succeeded, and keeps their exit code otherwise. When the history lies inside the host root, sync leaves it out, so it never reaches the worker. The history and host out must not lie inside each other; such a config is an error (exit `1`), since every pull would overwrite the history.
 
@@ -262,15 +262,15 @@ If the last request has no receipt (outcome `unknown`) and `stop` cannot finish,
 
 ## Exit codes
 
-| Code     | Meaning                                                     |
-|----------|-------------------------------------------------------------|
-| `0`      | success                                                     |
-| `1`      | config error (missing key, invalid value) or internal error |
-| `2`      | usage / argument error, or `E2E_HOST_ROOT` does not exist   |
-| `75`     | `exec` and `provision`: another run holds the worker root   |
-| any else | from `exec` and `provision`: see below                      |
+| Code     | Meaning                                                                                          |
+|----------|--------------------------------------------------------------------------------------------------|
+| `0`      | success                                                                                          |
+| `1`      | config error (missing key, invalid value) or internal error                                      |
+| `2`      | usage / argument error, or `E2E_HOST_ROOT` does not exist                                        |
+| `75`     | `exec` and `provision`: another run holds the worker root, when stderr has `error: worker busy:` |
+| any else | from `exec` and `provision`: see below                                                           |
 
-`exec` and `provision` forward the project command's exit code. When an earlier phase fails, they exit with that phase command's own code, for example `255` when ssh cannot connect during preflight. When taking the worker lock fails for another reason than a busy worker root, they print `error: could not lock the worker root (exit N)` and exit with the lock ssh's own code `N`. A failed pull decides the exit code only when the project command exited `0`.
+`exec` and `provision` forward the project command's exit code, which may itself be `75`; only the `error: worker busy:` line on stderr marks a busy worker root, so retry on `75` only when that line is present. When an earlier phase fails, they exit with that phase command's own code, for example `255` when ssh cannot connect during preflight. When taking the worker lock fails for another reason than a busy worker root, they print `error: could not lock the worker root (exit N)` and exit with the lock ssh's own code `N`. A failed pull decides the exit code only when the project command exited `0`.
 
 `doctor` exits `1` when any check fails. For `config set`, exit code `2` indicates an unknown key and exit code `1` indicates an invalid value or a write failure. `e2e ui` exits `1` when the worker reports an error and forwards ssh's code (for example `255`) when the worker is unreachable.
 
