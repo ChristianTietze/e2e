@@ -31,7 +31,10 @@ private enum UIAction: String, CaseIterable {
             --text matches an element whose title or label equals TEXT, ignoring surrounding whitespace;
             its value is not compared. observe --tree-only prints both as title: and label:.
             """
-        let several = "A selector that matches several elements sends no input and lists the matches."
+        let several = """
+            A selector that matches several elements sends no input and lists up to five matches by identifier,
+            title and label: only matches in windows when any lies in a window, the rest as (N more not shown).
+            """
         switch self {
         case .click:
             return synopsis + "\n\n" + selectors
