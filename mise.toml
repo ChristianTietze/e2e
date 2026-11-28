@@ -1,0 +1,17 @@
+[tasks.build]
+description = "Build the debug executable"
+run = "swift build --product e2e"
+
+[tasks.test]
+description = "Run every test that needs no worker"
+depends = ["build"]
+run = [
+  "swift test --package-path .",
+  "python3 -m unittest discover -s Tests/UI",
+  "scripts/check-wording",
+  "scripts/test-ui-abort",
+]
+
+[tasks.install]
+description = "Build the release executable and install it to ~/.local/bin"
+run = "scripts/install-local"
