@@ -24,6 +24,25 @@ private enum UIAction: String, CaseIterable {
     }
 
     var synopsis: String { "e2e ui " + scope + usage }
+
+    var help: String {
+        let selectors = """
+            --id matches the accessibility identifier exactly.
+            --text matches an element whose title or label equals TEXT, ignoring surrounding whitespace;
+            its value is not compared. observe --tree-only prints both as title: and label:.
+            """
+        let several = "A selector that matches several elements sends no input and lists the matches."
+        switch self {
+        case .click:
+            return synopsis + "\n\n" + selectors
+                + "\n--point X Y clicks X and Y points from the top-left corner of the app's first window.\n" + several
+        case .read:
+            return synopsis + "\n\n" + selectors + "\n" + several
+                + "\nread returns the first non-empty of the element's value, title and label."
+        default:
+            return synopsis
+        }
+    }
 }
 
 extension CLI {
@@ -70,7 +89,7 @@ extension CLI {
         }
         // Text and launch arguments can contain literal help flags.
         if action != .type || session == nil, args.count == 1, let flag = args.first, helpFlags.contains(flag) {
-            return .subcommandHelp(action.synopsis)
+            return .subcommandHelp(action.help)
         }
         if let session {
             guard action != .check, action != .start else {

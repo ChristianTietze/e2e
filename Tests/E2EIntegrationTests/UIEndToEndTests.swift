@@ -14,6 +14,8 @@ struct UIEndToEndTests {
         (["check"], Int32(1), "set E2E_SSH_HOST"),
         (["clik"], Int32(2), "error: unknown UI action or option 'clik'\nRun `e2e ui --help` for usage.\n"),
         (["click", "--help"], Int32(0), "e2e ui --session ID click (--id IDENTIFIER | --text TEXT | --point X Y)\n"),
+        (["click", "--help"], Int32(0), "\n--point X Y clicks X and Y points from the top-left corner of the app's first window.\n"),
+        (["read", "--help"], Int32(0), "\n--text matches an element whose title or label equals TEXT, ignoring surrounding whitespace;\nits value is not compared. "),
         (["-e", "absent", "-t", "2", "--help"], Int32(0), "Scoped status returns the\nlast request, its receipt and outcome"),
         (["click", "--text", "Save"], Int32(2), "error: expected a session ID. Use e2e ui --session ID click"),
         (["--session", "ABC", "stop"], Int32(2), "error: invalid session ID. Use the ID returned by start.\n"),

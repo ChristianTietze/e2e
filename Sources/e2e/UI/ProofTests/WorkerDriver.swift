@@ -71,6 +71,8 @@ final class WorkerDriver: XCTestCase {
                         var hint = "Run observe --tree-only to find a unique identifier, title or label."
                         if matches.isEmpty && args[1] == "--text" {
                             hint += " --text matches an element whose title: or label: in the tree equals the text, ignoring surrounding whitespace; value and placeholder are not compared."
+                        } else if !matches.isEmpty {
+                            hint = "No input was sent. Select one by its identifier with --id, or click it with --point X Y from the window's top-left corner; observe --tree-only shows identifiers."
                         }
                         let samples = Self.matchSummaries(app: app, predicate: predicate, total: matches.count)
                         reply = ["error": (["Found \(matches.count) matches for \(selector). \(hint)"] + samples).joined(separator: "\n")]
