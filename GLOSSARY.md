@@ -122,6 +122,10 @@ _Avoid_: Guest exec, run
 The phase that copies worker out into host out; it runs even when the project command fails.
 _Avoid_: Fetch, download, pull artifacts
 
+**Interrupted run**:
+A run that gets SIGINT or SIGTERM: it starts no further phase, skips pull, ends its project command on the worker, and only then frees the worker root.
+_Avoid_: Cancelled run, aborted run
+
 ## Sessions
 
 **Session**:

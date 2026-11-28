@@ -22,7 +22,7 @@ Failure controls:
 - If `FAKE_FAIL_PHASE` matches the inferred phase, exit with `FAKE_FAIL_CODE` (default 1).
 - With `FAKE_EXEC_WAIT_FILE` set, the execute phase waits until that file exists, at most 10 seconds.
 - With `FAKE_UI_WAIT_FILE` set, the ui phase waits until that file exists, at most 10 seconds, before it replies.
-- With `FAKE_EXEC_ON_HOST=1`, the execute phase runs its remote command locally under `FAKE_LOCK_BASE`, in a new session
+- With `FAKE_EXEC_ON_HOST=1`, the execute phase runs the shell command it would send to the worker locally, under `FAKE_LOCK_BASE`, in a new session
   the way sshd does, so it outlives this fake when the fake is killed; the worker root must then exist on the host.
 - Otherwise exit 0.
 """

@@ -7,8 +7,9 @@ This project prioritizes correctness of orchestration behavior and deterministic
 These hold across every command. Change them only on purpose.
 
 - `exec` runs its phases in a fixed order: preflight, sync, clear (optional), execute, pull. Config, preflight and sync failures stop the run before the project command.
-- Pull runs after every project command attempt, so failed runs still bring back their artifacts. The project command's exit code wins. A pull failure decides the exit code only when the project command exited `0`.
+- Pull runs after every project command attempt that was not interrupted, so failed runs still bring back their artifacts. The project command's exit code wins. A pull failure decides the exit code only when the project command exited `0`.
 - A worker root takes one run at a time: `WorkerLock` holds a `lockf` lock on the worker from after preflight until the run ends, through its own ssh connection. A refused run exits `75`.
+- An interrupted run frees the lock only after its project command has ended: on SIGINT or SIGTERM (`Interruption`), `exec` and `provision` start no further phase, end the project command's process group on the worker over a second ssh connection (`ProjectCommandGroup`), and exit `128` plus the signal. Ending the local execute ssh is not enough: without a terminal, sshd sends the project command no SIGHUP. Phase commands run in process groups of their own, so a terminal's Ctrl-C reaches only `e2e`.
 - Host out is staging that each pull overwrites; nothing else writes there. What a run or session keeps goes to its folder in the history (`RunHistory`, `client.py`), which nothing overwrites. Both belong to the host: sync leaves out whichever lies inside the host root.
 - A failed phase exits with that phase command's own exit code (for example `255` from ssh). Usage errors exit `2`; config and internal errors exit `1`.
 - Spawn processes from argv arrays, never from a host shell string. Two strings are split by another program, so each is quoted by that program's rules: the worker's shell gets `cd <worker root> && <command>` with every part quoted by `SSHRsync.shellQuote`, and rsync gets its `-e` ssh command as `RsyncWords`, quoted by [rsync's own `--rsh` rules](https://download.samba.org/pub/rsync/rsync.1#opt--rsh), not a shell's.
@@ -41,6 +42,8 @@ Source map:
 | `Sources/e2e/Version.swift`                                              | `Version.current`, the SemVer of this build                                                                          |
 | `Sources/e2e/RunHistory.swift`                                           | run folders in the history                                                                                           |
 | `Sources/e2e/WorkerLock.swift`                                           | the one-run-per-worker-root lock on the worker                                                                       |
+| `Sources/e2e/Interruption.swift`                                         | SIGINT and SIGTERM taken over for a run or `ui`; `Interrupted` with its exit code                                    |
+| `Sources/e2e/ProjectCommandGroup.swift`                                  | the project command's process group on the worker: recorded by execute, ended for an interrupted run                 |
 | `Sources/e2e/SSHRsync.swift`                                             | deterministic ssh/rsync argv rendering                                                                               |
 | `Sources/e2e/ProcessRunner.swift`                                        | subprocess execution                                                                                                 |
 | `Sources/e2e/Trace.swift`                                                | `TraceEvent` and its `Note`, `TraceSink`, JSONL file sink                                                            |
@@ -87,17 +90,19 @@ To release X.Y.Z, add its `## [X.Y.Z] - date` heading to CHANGELOG.md, set `Vers
 Swift test layers:
 
 1. Unit tests: config parsing, defaults and precedence; command rendering and quoting; pipeline order and exit semantics; trace emission; CLI parsing; doctor checks.
-2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a worker (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`, `HistoryEndToEndTests`, `RetiredNameEndToEndTests`, `WorkerLockEndToEndTests`, `VersionEndToEndTests`).
+2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a worker (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`, `HistoryEndToEndTests`, `RetiredNameEndToEndTests`, `WorkerLockEndToEndTests`, `VersionEndToEndTests`, `InterruptEndToEndTests`). `EndToEndHarness.start` returns a running binary that a test can signal.
 3. Golden trace tests: stable JSONL event sequences for success and failure flows, ignoring timestamps (`TraceGoldenTests`).
 
 ### Fixture scripts
 
 `Tests/E2EIntegrationTests/Fixtures/fake-bin/ssh`, `rsync` and `xcodebuild`:
 
-- log each invocation to `FAKE_CALLS_FILE` as JSONL, including the request `e2e ui` sends to the worker,
+- log each invocation to `FAKE_CALLS_FILE` as JSONL with the fake's pid, including the request `e2e ui` sends to the worker,
 - infer the phase from the argv shape (see each script's docstring),
 - fail on demand with `FAKE_FAIL_PHASE` and `FAKE_FAIL_CODE`,
-- run the worker lock's script locally with the real `/usr/bin/lockf`, under `FAKE_LOCK_BASE` (the harness sandbox) instead of `/tmp`, and hold execute until the file `FAKE_EXEC_WAIT_FILE` names exists (at most 10 seconds),
+- run the worker lock's script locally with the real `/usr/bin/lockf`, under `FAKE_LOCK_BASE` (the harness sandbox) instead of `/tmp`, and so the script that ends an interrupted run's project command,
+- hold execute until the file `FAKE_EXEC_WAIT_FILE` names exists, and a `ui` request until `FAKE_UI_WAIT_FILE` does (at most 10 seconds each),
+- with `FAKE_EXEC_ON_HOST=1`, run the shell command execute sends to the worker on the host instead, in a session of its own, as sshd does, so it outlives a killed fake ssh; the worker root must then be a host directory,
 - report versions from `FAKE_WORKER_XCODE_VERSION`, `FAKE_HOST_XCODE_VERSION`, `FAKE_WORKER_RSYNC_VERSION`, `FAKE_WORKER_MISE_VERSION`,
 - answer the `e2e ui` worker script with `FAKE_UI_REPLY` (default `{}`).
 
