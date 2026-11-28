@@ -196,8 +196,12 @@ def run(lock_fd):
         return {"evidence": str(session), "session": session.name, "testOutput": str(output) if output else None}
     if action == "stop" and last and json.loads((session / ("request-%d" % number)).read_text()) == ["stop"]:
         raise ValueError("Test runner is shutting down; retry stop")
-    if not alive or (number and last is None):
-        raise ValueError("Test runner ended or the last request has no receipt; inspect status for this session before retry")
+    if not alive:
+        raise ValueError("Test runner ended; run e2e ui --session " + session.name + " stop to collect evidence")
+    if number and last is None:
+        raise ValueError("Request %d has no receipt and its input may have reached the app; "
+                         "run e2e ui --session %s status before retry, and if the outcome stays unknown, "
+                         "verify the app's state, then run e2e ui --session %s abort" % (number, session.name, session.name))
     request = [action, *args]
     if action == "observe":
         valid = args in ([], ["--tree-only"])

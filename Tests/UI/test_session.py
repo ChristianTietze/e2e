@@ -115,6 +115,38 @@ class SessionTests(unittest.TestCase):
             "outcome": "unknown", "log": str(session / "log"),
         })
 
+    def test_input_after_the_test_runner_ended_is_refused_with_stop(self):
+        session = self.worker / CURRENT
+        session.mkdir(parents=True, mode=0o700)
+        self.worker.chmod(0o700)
+        (self.worker / "active").symlink_to(session)
+        (session / "driver").write_text("2")
+        (session / "ended").touch()
+        (session / "request-1").write_text('["type", "a"]')
+
+        refused = self.ui("--session", CURRENT, "type", "b")
+        self.assertEqual(refused.returncode, 1, refused.stderr)
+        self.assertEqual(refused.stdout, "")
+        self.assertEqual(refused.stderr.strip(),
+                         f"Test runner ended; run e2e ui --session {CURRENT} stop to collect evidence")
+
+    def test_input_after_a_request_without_receipt_is_refused_with_status(self):
+        session = self.worker / CURRENT
+        session.mkdir(parents=True, mode=0o700)
+        self.worker.chmod(0o700)
+        (self.worker / "active").symlink_to(session)
+        (session / "driver").write_text("2")
+        (session / "pid").write_text(str(os.getpid()))
+        (session / "request-1").write_text('["type", "a"]')
+
+        refused = self.ui("--session", CURRENT, "type", "b")
+        self.assertEqual(refused.returncode, 1, refused.stderr)
+        self.assertEqual(refused.stdout, "")
+        self.assertEqual(refused.stderr.strip(),
+                         f"Request 1 has no receipt and its input may have reached the app; "
+                         f"run e2e ui --session {CURRENT} status before retry, and if the outcome stays unknown, "
+                         f"verify the app's state, then run e2e ui --session {CURRENT} abort")
+
     def test_disconnected_start_can_identify_its_session(self):
         tools = self.root / "bin"
         tools.mkdir()
