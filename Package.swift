@@ -31,7 +31,6 @@ let package = Package(
             name: "E2EIntegrationTests",
             dependencies: [
                 "e2e",
-                .product(name: "Subprocess", package: "swift-subprocess"),
             ],
             resources: [
                 .copy("Fixtures/fake-bin/ssh"),

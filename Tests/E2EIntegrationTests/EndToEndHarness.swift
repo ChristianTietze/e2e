@@ -1,12 +1,5 @@
 import Foundation
-import Subprocess
 @testable import e2e
-
-#if canImport(System)
-import System
-#else
-import SystemPackage
-#endif
 
 /// Runs the compiled `e2e` binary in a fresh sandbox, with the fixture `ssh`, `rsync` and `xcodebuild` first on `PATH`.
 ///
@@ -79,10 +72,40 @@ final class EndToEndHarness {
         try? fileManager.removeItem(at: sandbox)
     }
 
+    /// A started binary; `finish()` waits for it to exit.
+    final class Running {
+        let processIdentifier: pid_t
+        private let process: Process
+        private let exited: Task<Void, Never>
+        private let harness: EndToEndHarness
+
+        fileprivate init(process: Process, exited: Task<Void, Never>, harness: EndToEndHarness) {
+            self.process = process
+            self.exited = exited
+            self.harness = harness
+            processIdentifier = process.processIdentifier
+        }
+
+        /// Sends `signal` to the binary alone, or to its whole process group the way a terminal's Ctrl-C does.
+        func send(_ signal: Int32, toProcessGroup: Bool = false) {
+            let status = toProcessGroup ? killpg(processIdentifier, signal) : kill(processIdentifier, signal)
+            precondition(status == 0, "could not signal \(processIdentifier): errno \(errno)")
+        }
+
+        func finish() async throws -> Result {
+            await exited.value
+            let exitCode = process.terminationReason == .uncaughtSignal ? 128 + process.terminationStatus : process.terminationStatus
+            return try harness.result(exitCode: exitCode)
+        }
+    }
+
     /// Runs with a complete config pointing at the sandbox, tracing and call logging on; `environment` entries override it.
     func run(_ arguments: [String], environment overrides: [String: String] = [:]) async throws -> Result {
-        let callsFile = sandbox.appendingPathComponent("fake-calls.jsonl")
-        let traceFile = sandbox.appendingPathComponent("trace.jsonl")
+        try await start(arguments, environment: overrides).finish()
+    }
+
+    /// Starts the binary like `run` does, in a process group of its own, and returns while it runs.
+    func start(_ arguments: [String], environment overrides: [String: String] = [:]) throws -> Running {
         try? fileManager.removeItem(at: callsFile)
         try? fileManager.removeItem(at: traceFile)
 
@@ -101,34 +124,37 @@ final class EndToEndHarness {
         environment["FAKE_LOCK_BASE"] = sandbox.path
         environment.merge(overrides) { _, override in override }
 
-        let runResult = try await Subprocess.run(
-            .path(FilePath(try Self.binaryURL().path)),
-            arguments: Arguments(arguments),
-            environment: .custom(Dictionary(uniqueKeysWithValues: environment.map {
-                (Environment.Key(stringLiteral: $0.key), $0.value)
-            })),
-            workingDirectory: FilePath(hostRoot.path),
-            input: .none,
-            output: .string(limit: 4 * 1024 * 1024),
-            error: .string(limit: 4 * 1024 * 1024)
-        )
+        fileManager.createFile(atPath: stdoutFile.path, contents: nil)
+        fileManager.createFile(atPath: stderrFile.path, contents: nil)
+        let process = Process()
+        process.executableURL = try Self.binaryURL()
+        process.arguments = arguments
+        process.environment = environment
+        process.currentDirectoryURL = hostRoot
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = try FileHandle(forWritingTo: stdoutFile)
+        process.standardError = try FileHandle(forWritingTo: stderrFile)
+        let (exitedStream, exitedContinuation) = AsyncStream<Void>.makeStream()
+        process.terminationHandler = { _ in exitedContinuation.finish() }
+        try process.run()
+        let exited = Task { for await _ in exitedStream {} }
+        return Running(process: process, exited: exited, harness: self)
+    }
 
-        let exitCode: Int32
-        switch runResult.terminationStatus {
-        case .exited(let code):
-            exitCode = Int32(code)
-        case .unhandledException(let code):
-            exitCode = Int32(code)
-        }
-
-        return Result(
+    fileprivate func result(exitCode: Int32) throws -> Result {
+        Result(
             exitCode: exitCode,
-            stdout: runResult.standardOutput ?? "",
-            stderr: runResult.standardError ?? "",
+            stdout: try String(contentsOf: stdoutFile, encoding: .utf8),
+            stderr: try String(contentsOf: stderrFile, encoding: .utf8),
             fakeCalls: try parseJSONL(at: callsFile),
             traceEvents: try parseJSONL(at: traceFile)
         )
     }
+
+    private var callsFile: URL { sandbox.appendingPathComponent("fake-calls.jsonl") }
+    private var traceFile: URL { sandbox.appendingPathComponent("trace.jsonl") }
+    private var stdoutFile: URL { sandbox.appendingPathComponent("stdout") }
+    private var stderrFile: URL { sandbox.appendingPathComponent("stderr") }
 
     private static let repoRoot = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
