@@ -40,7 +40,9 @@ private enum UIAction: String, CaseIterable {
             return synopsis + "\n\n" + selectors
                 + "\n--point X Y clicks X and Y points from the top-left corner of the app's first window.\n"
                 + "--secondary sends a secondary click (right-click) instead of a primary click.\n"
-                + "Choose an item of the context menu it opens with click --text.\n" + several
+                + "Choose an item of the context menu it opens with click --text. An item the menu bar also has,\n"
+                + "such as Cut or Copy, matches twice; click the context menu's one with --id and the identifier\n"
+                + "the error lists for it in a window.\n" + several
         case .read:
             return synopsis + "\n\n" + selectors + "\n" + several
                 + "\nread returns the first non-empty of the element's value, title and label."

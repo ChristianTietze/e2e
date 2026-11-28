@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `e2e ui click --help` says, as README does, that a context menu item the menu bar also has matches twice and is clicked with `--id`.
+
 ## [0.9.0] - 2026-11-28
 
 Upgrading from 0.8: install 0.9 on every host (`./scripts/install-local`) and check it with `e2e --version`. Sessions started by 0.8 keep working but refuse `click --secondary`; start a new session for it. Scripts that match the old `ui` refusal text or the exact execute line of `--dry-run`, `-v` or the trace need updating, as described below.
