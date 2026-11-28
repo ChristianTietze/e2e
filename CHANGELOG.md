@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-28
+
 Upgrading from 0.7: 0.8 renames keys, flags, reply fields and messages without aliases. Upgrade in this order:
 
 1. With 0.7 still installed, stop or abort every active `ui` session.
