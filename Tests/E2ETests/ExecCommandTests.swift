@@ -2,7 +2,8 @@ import Foundation
 import Testing
 @testable import e2e
 
-/// Runner outcomes the compiled-binary tests cannot produce: a runner that throws, and two failing phases in one run.
+/// Runner outcomes the compiled-binary tests cannot produce: a runner that throws, two failing phases in one run,
+/// and a signal at a chosen moment.
 /// Phase order and single-phase exit codes are covered end to end in `EndToEndTests`.
 @Suite("Exec Command")
 struct ExecCommandSuite {
@@ -10,13 +11,26 @@ struct ExecCommandSuite {
         var description: String { "spawn failed" }
     }
 
-    private final class Recorder: TraceSink {
-        var events: [TraceEvent] = []
-        var status: [String] = []
-        var lastArguments: [String] = []
+    private final class Recorder: TraceSink, @unchecked Sendable {
+        private let lock = NSLock()
+        private var recordedEvents: [TraceEvent] = []
+        private var recordedStatus: [String] = []
+        private var recordedArguments: [String] = []
+
+        var events: [TraceEvent] { lock.withLock { recordedEvents } }
+        var status: [String] { lock.withLock { recordedStatus } }
+        var lastArguments: [String] { lock.withLock { recordedArguments } }
 
         func emit(event: TraceEvent) {
-            events.append(event)
+            lock.withLock { recordedEvents.append(event) }
+        }
+
+        func write(status line: String) {
+            lock.withLock { recordedStatus.append(line) }
+        }
+
+        func record(arguments: [String]) {
+            lock.withLock { recordedArguments.append(arguments.last ?? "") }
         }
 
         /// Trace events as `kind phase exitCode note`, with `-` for absent values.
@@ -35,20 +49,37 @@ struct ExecCommandSuite {
 
     private let ssh = "ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
 
+    private static let execute = "cd '/worker/project' && { echo 'r1' $$ > \"/tmp/e2e-lock-$(id -u)/db69646f0ab2741e.execute\" || :; } 2>/dev/null && 'run-tests'"
+    private static let endTerm = "{ read r p < \"/tmp/e2e-lock-$(id -u)/db69646f0ab2741e.execute\" && [ \"$r\" = 'r1' ] && kill -s TERM -- -\"$p\"; } 2>/dev/null"
+
     /// Runs `run-tests` where every command exits 0 except execute and pull, which answer `project` and `pull`.
-    /// A nil outcome makes the runner throw `SpawnError`.
+    /// A nil outcome makes the runner throw `SpawnError`. A command whose last argument is `interruptAt` delivers
+    /// SIGINT while it runs; an interrupted execute then exits 143 once it is ended with TERM.
     private func runExec(
         project: Int32?,
         pull: Int32?,
-        printCommand: Bool = false
+        printCommand: Bool = false,
+        interruptAt: String? = nil
     ) async throws -> (exitCode: Result<Int32, any Error>, recorder: Recorder) {
         let config = try loadedConfig(["E2E_PRINT_COMMAND": printCommand ? "1" : "0"])
         let recorder = Recorder()
+        let interruption = Interruption()
+        let ended = AsyncStream<Void>.makeStream()
         let runner: ExecCommand.Runner = { argv in
-            recorder.lastArguments.append(argv.last ?? "")
+            recorder.record(arguments: argv)
+            if argv.last == interruptAt {
+                interruption.receive(SIGINT)
+                if argv.last == Self.execute {
+                    for await _ in ended.stream {}
+                    return 143
+                }
+            }
+            if argv.last == Self.endTerm {
+                ended.continuation.finish()
+            }
             let outcome: Int32?
             switch argv.last {
-            case "cd '/worker/project' && 'run-tests'": outcome = project
+            case Self.execute: outcome = project
             case "/host/out/": outcome = pull
             default: outcome = 0
             }
@@ -59,9 +90,11 @@ struct ExecCommandSuite {
             let exitCode = try await ExecCommand.run(
                 ["run-tests"],
                 config: config,
+                runID: "r1",
                 runner: runner,
+                interruption: interruption,
                 traceSink: recorder,
-                statusWriter: { recorder.status.append($0) }
+                statusWriter: { recorder.write(status: $0) }
             )
             return (.success(exitCode), recorder)
         } catch {
@@ -83,7 +116,7 @@ struct ExecCommandSuite {
         let (exitCode, recorder) = try await runExec(project: nil, pull: 0)
 
         #expect(throws: SpawnError.self) { try exitCode.get() }
-        #expect(recorder.lastArguments.suffix(2) == ["cd '/worker/project' && 'run-tests'", "/host/out/"])
+        #expect(recorder.lastArguments.suffix(2) == [Self.execute, "/host/out/"])
         #expect(recorder.trace.suffix(9) == [
             "phase_start execute - -",
             "command_start execute - -",
@@ -141,9 +174,43 @@ struct ExecCommandSuite {
             "[e2e] clear...",
             "[e2e] $ \(ssh) builder@vm.local \"rm -rf '/worker/project/out' && mkdir -p '/worker/project/out'\"",
             "[e2e] execute...",
-            "[e2e] $ \(ssh) builder@vm.local \"cd '/worker/project' && 'run-tests'\"",
+            "[e2e] $ \(ssh) builder@vm.local 'cd '\\''/worker/project'\\'' && { echo '\\''r1'\\'' $$ > \"/tmp/e2e-lock-$(id -u)/db69646f0ab2741e.execute\" || :; } 2>/dev/null && '\\''run-tests'\\'''",
             "[e2e] pull...",
             "[e2e] $ rsync -az --delete --mkpath -e '\(ssh)' builder@vm.local:/worker/project/out/ /host/out/",
+        ])
+    }
+
+    @Test
+    func `a signal during sync ends the run before the next phase with 128 plus the signal`() async throws {
+        let (exitCode, recorder) = try await runExec(project: 0, pull: 0, interruptAt: "builder@vm.local:/worker/project/")
+
+        #expect(throws: Interrupted(signal: SIGINT)) { try exitCode.get() }
+        #expect(recorder.trace.suffix(3) == [
+            "command_exit sync 0 -",
+            "phase_end sync 0 -",
+            "process_exit - 130 -",
+        ])
+    }
+
+    @Test
+    func `a signal during execute ends the project command on the worker and skips pull`() async throws {
+        let (exitCode, recorder) = try await runExec(project: 0, pull: 0, interruptAt: Self.execute)
+
+        #expect(throws: Interrupted(signal: SIGINT)) { try exitCode.get() }
+        #expect(recorder.lastArguments.suffix(2) == [Self.execute, Self.endTerm])
+        #expect(recorder.trace.suffix(5) == [
+            "phase_start execute - -",
+            "command_start execute - -",
+            "command_exit execute 143 -",
+            "phase_end execute 143 failed",
+            "process_exit - 130 -",
+        ])
+        #expect(recorder.statusShape.suffix(5) == [
+            "[e2e] execute...",
+            "[e2e] SIGINT received, ending the project command on the worker...",
+            "[e2e] project command ended",
+            "[e2e] execute completed in Ns",
+            "[e2e] total runtime Ns",
         ])
     }
 }

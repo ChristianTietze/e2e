@@ -23,7 +23,7 @@ struct RunHistory {
     }
 
     /// The new run folder `runs/<start>-<id>` holding host out's contents, or an empty one when host out does not exist.
-    func save(startedAt: Date, id: String = String(UUID().uuidString.prefix(8)).lowercased()) throws(SaveFailure) -> HostPath {
+    func save(startedAt: Date, id: String) throws(SaveFailure) -> HostPath {
         let runs = URL(fileURLWithPath: directory.path, isDirectory: true).appendingPathComponent("runs", isDirectory: true)
         let folder = runs.appendingPathComponent("\(Self.folderTimestamp(startedAt))-\(id)", isDirectory: true)
         do {
@@ -42,6 +42,11 @@ struct RunHistory {
             )
         }
         return HostPath(folder.path, relativeTo: "/")
+    }
+
+    /// A new run's ID, for example `487edce1`: it names the run folder and the run's record on the worker.
+    static func newRunID() -> String {
+        String(UUID().uuidString.prefix(8)).lowercased()
     }
 
     /// UTC, sortable and safe in file names, for example `20261127T162500.123Z`.

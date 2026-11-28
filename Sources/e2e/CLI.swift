@@ -171,14 +171,18 @@ struct CLI {
                     return 0
                 }
                 let traceSink = makeTraceSink(config: config)
-                return try await ExecCommand.run(
-                    invocation.projectCommand,
-                    config: config,
-                    clearWorkerOut: config.clearWorkerOut,
-                    lock: lock(config: config),
-                    history: RunHistory(config: config),
-                    traceSink: traceSink
-                )
+                let lock = lock(config: config)
+                return try await Self.runInterruptibly { interruption in
+                    try await ExecCommand.run(
+                        invocation.projectCommand,
+                        config: config,
+                        clearWorkerOut: config.clearWorkerOut,
+                        lock: lock,
+                        history: RunHistory(config: config),
+                        interruption: interruption,
+                        traceSink: traceSink
+                    )
+                }
             case .initCommand:
                 try runInit()
                 return 0
@@ -191,14 +195,18 @@ struct CLI {
                 ))
                 let traceSink = makeTraceSink(config: config)
                 let projectCommand = try provisionProjectCommand(scriptPath: invocation.scriptPath, hostRoot: config.hostRoot)
-                return try await ExecCommand.run(
-                    projectCommand,
-                    config: config,
-                    clearWorkerOut: false,
-                    lock: lock(config: config),
-                    history: RunHistory(config: config),
-                    traceSink: traceSink
-                )
+                let lock = lock(config: config)
+                return try await Self.runInterruptibly { interruption in
+                    try await ExecCommand.run(
+                        projectCommand,
+                        config: config,
+                        clearWorkerOut: false,
+                        lock: lock,
+                        history: RunHistory(config: config),
+                        interruption: interruption,
+                        traceSink: traceSink
+                    )
+                }
             case let .doctor(invocation):
                 let config: E2EConfig
                 do {
@@ -267,6 +275,9 @@ struct CLI {
             fputs("error: \(error)\n", stderr)
             return WorkerLock.busyExitCode
         } catch let error as WorkerLock.Failure {
+            fputs("error: \(error)\n", stderr)
+            return error.exitCode
+        } catch let error as Interrupted {
             fputs("error: \(error)\n", stderr)
             return error.exitCode
         } catch {
@@ -567,6 +578,7 @@ struct CLI {
     static func dryRun(
         projectCommand: [String],
         config: E2EConfig,
+        runID: String = RunHistory.newRunID(),
         writer: (String) -> Void = { fputs($0 + "\n", stderr) }
     ) {
         writer("[e2e] dry run: nothing executed. These commands would run, in order:")
@@ -576,8 +588,16 @@ struct CLI {
         if config.clearWorkerOut {
             writer("[clear] \(ShellWords(SSHRsync.clearArgs(config: config)).line)")
         }
-        writer("[execute] \(ShellWords(SSHRsync.executeArgs(config: config, projectCommand: projectCommand)).line)")
+        writer("[execute] \(ShellWords(SSHRsync.executeArgs(config: config, projectCommand: projectCommand, runID: runID)).line)")
         writer("[pull] \(ShellWords(SSHRsync.pullArgs(config: config)).line)")
+    }
+
+    /// Runs `run` with SIGINT and SIGTERM taken over: the first one cancels the task that runs it.
+    private static func runInterruptibly(_ run: sending @escaping (Interruption) async throws -> Int32) async throws -> Int32 {
+        let interruption = Interruption.install()
+        let task = Task { try await run(interruption) }
+        interruption.whenReceived { task.cancel() }
+        return try await task.value
     }
 
     /// Takes the worker root's lock for a run started now, printing the command first when asked to.

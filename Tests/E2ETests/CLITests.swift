@@ -147,7 +147,7 @@ struct CLISuite {
     func `dry run lists each phase command as one shell line`(clearWorkerOut: Bool) throws {
         let config = try loadedConfig(["E2E_CLEAR_WORKER_OUT": clearWorkerOut ? "1" : "0"])
         var lines: [String] = []
-        CLI.dryRun(projectCommand: ["echo", "ok"], config: config, writer: { lines.append($0) })
+        CLI.dryRun(projectCommand: ["echo", "ok"], config: config, runID: "487edce1", writer: { lines.append($0) })
 
         let ssh = "ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
         let clear = "[clear] \(ssh) builder@vm.local \"rm -rf '/worker/project/out' && mkdir -p '/worker/project/out'\""
@@ -157,7 +157,7 @@ struct CLISuite {
             "[preflight] \(ssh) builder@vm.local 'echo ok'",
             "[sync] rsync -az --delete --mkpath --exclude /e2e-history/ -e '\(ssh)' /host/project/ builder@vm.local:/worker/project/",
         ] + (clearWorkerOut ? [clear] : []) + [
-            "[execute] \(ssh) builder@vm.local \"cd '/worker/project' && 'echo' 'ok'\"",
+            #"[execute] \#(ssh) builder@vm.local 'cd '\''/worker/project'\'' && { echo '\''487edce1'\'' $$ > "/tmp/e2e-lock-$(id -u)/db69646f0ab2741e.execute" || :; } 2>/dev/null && '\''echo'\'' '\''ok'\'''"#,
             "[pull] rsync -az --delete --mkpath -e '\(ssh)' builder@vm.local:/worker/project/out/ /host/out/",
         ])
     }

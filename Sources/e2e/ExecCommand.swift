@@ -1,8 +1,8 @@
 import Foundation
 
 enum ExecCommand {
-    typealias Runner = ([String]) async throws -> Int32
-    typealias StatusWriter = (String) -> Void
+    typealias Runner = @Sendable ([String]) async throws -> Int32
+    typealias StatusWriter = @Sendable (String) -> Void
 
     /// A phase of a run; the raw value is its name in the trace, status lines and error messages.
     enum Phase: String, Codable {
@@ -20,14 +20,17 @@ enum ExecCommand {
         _ projectCommand: [String],
         config: E2EConfig,
         clearWorkerOut: Bool = true,
-        runner: Runner = ProcessRunner.run,
+        runID: String = RunHistory.newRunID(),
+        runner: @escaping Runner = ProcessRunner.runInOwnProcessGroup,
         lock: (() throws -> WorkerLock.Holder)? = nil,
         history: RunHistory? = nil,
+        interruption: Interruption = Interruption(),
         traceSink: any TraceSink = NoopTraceSink(),
-        statusWriter: StatusWriter = defaultStatusWriter
+        statusWriter: @escaping StatusWriter = defaultStatusWriter
     ) async throws -> Int32 {
         let runStartedAt = Date()
         do {
+            try interruption.check()
             try await runRequired(
                 SSHRsync.preflightArgs(config: config),
                 phase: .preflight,
@@ -37,9 +40,11 @@ enum ExecCommand {
                 statusWriter: statusWriter
             )
 
+            try interruption.check()
             let lockHolder = try lock?()
             defer { lockHolder?.release() }
 
+            try interruption.check()
             try await runRequired(
                 SSHRsync.syncArgs(config: config),
                 phase: .sync,
@@ -50,6 +55,7 @@ enum ExecCommand {
             )
 
             if clearWorkerOut {
+                try interruption.check()
                 try await runRequired(
                     SSHRsync.clearArgs(config: config),
                     phase: .clear,
@@ -60,7 +66,8 @@ enum ExecCommand {
                 )
             }
 
-            let executeCommand = SSHRsync.executeArgs(config: config, projectCommand: projectCommand)
+            try interruption.check()
+            let executeCommand = SSHRsync.executeArgs(config: config, projectCommand: projectCommand, runID: runID)
             let executeStartedAt = Date()
             emit(.phaseStart, phase: .execute, traceSink: traceSink)
             statusWriter("[e2e] \(Phase.execute.rawValue)...")
@@ -72,7 +79,13 @@ enum ExecCommand {
             let projectExitCode: Int32?
             let executeError: Error?
             do {
-                let exitCode = try await runner(executeCommand)
+                let exitCode = try await runExecute(
+                    executeCommand,
+                    endArgs: { ProjectCommandGroup.endArgs(config: config, runID: runID, signal: $0) },
+                    runner: runner,
+                    interruption: interruption,
+                    statusWriter: statusWriter
+                )
                 projectExitCode = exitCode
                 executeError = nil
                 emit(.commandExit, phase: .execute, argv: executeCommand, exitCode: exitCode, traceSink: traceSink)
@@ -95,6 +108,7 @@ enum ExecCommand {
                 statusWriter("[e2e] execute errored after \(formatDuration(ms: phaseDurationMs))")
             }
 
+            try interruption.check()
             let pullCommand = SSHRsync.pullArgs(config: config)
             let pullPhaseStartedAt = Date()
             emit(.phaseStart, phase: .pull, traceSink: traceSink)
@@ -129,9 +143,10 @@ enum ExecCommand {
                     statusWriter("[e2e] pull error ignored after \(formatDuration(ms: pullPhaseDurationMs))")
                 }
             }
+            try interruption.check()
             if let history {
                 do {
-                    statusWriter("[e2e] run folder: \(try history.save(startedAt: runStartedAt).path)")
+                    statusWriter("[e2e] run folder: \(try history.save(startedAt: runStartedAt, id: runID).path)")
                 } catch {
                     if pullFailure == nil && executeError == nil && projectExitCode == 0 {
                         throw error
@@ -152,6 +167,7 @@ enum ExecCommand {
             statusWriter("[e2e] total runtime \(formatDuration(ms: totalDurationMs))")
             return processExitCode
         } catch {
+            let error: any Error = interruption.signal.map { Interrupted(signal: $0) } ?? error
             let totalDurationMs = durationMs(since: runStartedAt)
             emit(.processExit, exitCode: processExitCode(for: error), durationMs: totalDurationMs, traceSink: traceSink)
             statusWriter("[e2e] total runtime \(formatDuration(ms: totalDurationMs))")
@@ -205,7 +221,46 @@ enum ExecCommand {
         if let lockFailure = error as? WorkerLock.Failure {
             return lockFailure.exitCode
         }
+        if let interrupted = error as? Interrupted {
+            return interrupted.exitCode
+        }
         return 1
+    }
+
+    /// Runs the execute command where cancelling the run cannot reach it, and returns its exit code.
+    /// On an interrupt it ends the project command's process group on the worker, with SIGTERM and then SIGKILL,
+    /// and returns once the execute command exits; when it does not, it cancels the execute command.
+    private static func runExecute(
+        _ command: [String],
+        endArgs: @escaping @Sendable (String) -> [String],
+        runner: @escaping Runner,
+        interruption: Interruption,
+        statusWriter: @escaping StatusWriter
+    ) async throws -> Int32 {
+        let finished = Latch()
+        let execution = Task {
+            defer { finished.set() }
+            return try await runner(command)
+        }
+        while !finished.isSet {
+            if let signal = interruption.signal {
+                await Task {
+                    statusWriter("[e2e] \(Interrupted.name(signal)) received, ending the project command on the worker...")
+                    for (endSignal, grace) in [("TERM", 10.0), ("KILL", 5.0)] {
+                        _ = try? await runner(endArgs(endSignal))
+                        if await finished.waitUntilSet(seconds: grace) {
+                            statusWriter("[e2e] project command ended")
+                            return
+                        }
+                    }
+                    execution.cancel()
+                    statusWriter("[e2e] project command did not end and may still run on the worker")
+                }.value
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return try await execution.value
     }
 
     private static func emit(
@@ -238,5 +293,24 @@ enum ExecCommand {
 
     private static func defaultStatusWriter(_ line: String) {
         fputs("\(line)\n", stderr)
+    }
+}
+
+/// A flag that is set once and polled.
+private final class Latch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    var isSet: Bool { lock.withLock { value } }
+
+    func set() { lock.withLock { value = true } }
+
+    /// Whether the flag is set within `seconds`.
+    func waitUntilSet(seconds: Double) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while !isSet && Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return isSet
     }
 }

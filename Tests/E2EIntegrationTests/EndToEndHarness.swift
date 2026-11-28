@@ -49,6 +49,11 @@ final class EndToEndHarness {
 
         var phases: [String] { fakeCalls.map(\.phase) }
 
+        /// The run ID, as the run folder's name ends in it.
+        var runID: String? {
+            stderr.firstMatch(of: /\[e2e\] run folder: .*-([0-9a-f]{8})\n/).map { String($0.1) }
+        }
+
         var normalizedTrace: [NormalizedTraceEvent] {
             traceEvents.map {
                 NormalizedTraceEvent(kind: $0.kind.rawValue, phase: $0.phase?.rawValue, exitCode: $0.exitCode, note: $0.note?.wireValue)

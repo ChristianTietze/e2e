@@ -33,11 +33,12 @@ enum SSHRsync {
         ]
     }
 
-    static func executeArgs(config: E2EConfig, projectCommand: [String]) -> [String] {
+    /// The ssh command that runs `projectCommand` in the worker root, recording its process group for `runID` first.
+    static func executeArgs(config: E2EConfig, projectCommand: [String], runID: String) -> [String] {
         let renderedCommand = projectCommand.map(shellQuote).joined(separator: " ")
         let remote = renderedCommand.isEmpty
             ? "cd \(shellQuote(config.workerRoot.path))"
-            : "cd \(shellQuote(config.workerRoot.path)) && \(renderedCommand)"
+            : "cd \(shellQuote(config.workerRoot.path)) && \(ProjectCommandGroup.recording(config: config, runID: runID)) && \(renderedCommand)"
         return sshPrefix(config) + [config.ssh.login, remote]
     }
 

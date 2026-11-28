@@ -15,6 +15,19 @@ enum ProcessRunner {
     }
 
     static func run(_ command: [String]) async throws -> Int32 {
+        try await run(command, platformOptions: PlatformOptions())
+    }
+
+    /// Runs `command` like `run(_:)`, in a process group of its own so a terminal's Ctrl-C reaches only e2e.
+    /// When the calling task is cancelled, the command gets SIGTERM, then SIGKILL after 2 seconds.
+    static func runInOwnProcessGroup(_ command: [String]) async throws -> Int32 {
+        var options = PlatformOptions()
+        options.processGroupID = 0
+        options.teardownSequence = [.gracefulShutDown(allowedDurationToNextStep: .seconds(2))]
+        return try await run(command, platformOptions: options)
+    }
+
+    private static func run(_ command: [String], platformOptions: PlatformOptions) async throws -> Int32 {
         guard !command.isEmpty else {
             throw NSError(domain: "e2e", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "Cannot run an empty command"
@@ -25,6 +38,7 @@ enum ProcessRunner {
             .path(FilePath("/usr/bin/env")),
             arguments: Arguments(command),
             environment: .inherit,
+            platformOptions: platformOptions,
             input: .none,
             output: .standardOutput,
             error: .standardError

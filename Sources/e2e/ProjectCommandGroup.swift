@@ -1,0 +1,26 @@
+/// The process group of a run's project command on the worker, which execute records so an interrupted run can end it.
+///
+/// Ending the local execute ssh does not end the project command: without a terminal, sshd sends it no SIGHUP.
+/// So execute writes the run ID and its shell's process group next to the worker lock, and a second ssh signals that group.
+enum ProjectCommandGroup {
+    /// The worker shell words that record the run ID and the process group; they never fail, so they cannot keep
+    /// the project command from running.
+    static func recording(config: E2EConfig, runID: String) -> String {
+        "{ echo \(SSHRsync.shellQuote(runID)) $$ > \(file(config)) || :; } 2>/dev/null"
+    }
+
+    /// The ssh command that sends `signal` (a name such as `TERM`) to the group the run with `runID` recorded.
+    /// It does nothing when the record belongs to another run or is missing.
+    static func endArgs(config: E2EConfig, runID: String, signal: String) -> [String] {
+        let script = [
+            "read r p < \(file(config))",
+            "[ \"$r\" = \(SSHRsync.shellQuote(runID)) ]",
+            "kill -s \(signal) -- -\"$p\"",
+        ].joined(separator: " && ")
+        return SSHRsync.sshArgs(config: config, remoteCommand: "{ \(script); } 2>/dev/null")
+    }
+
+    private static func file(_ config: E2EConfig) -> String {
+        "\"\(WorkerLock.directory)/\(WorkerLock.fileName(workerRoot: config.workerRoot)).execute\""
+    }
+}

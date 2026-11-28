@@ -113,7 +113,7 @@ struct CommandRenderSuite {
 
     @Test
     func `it renders execute ssh command with single quote escaping`() {
-        #expect(SSHRsync.executeArgs(config: inlineExcludeConfig, projectCommand: ["echo", "it's", "done"]) == [
+        #expect(SSHRsync.executeArgs(config: inlineExcludeConfig, projectCommand: ["echo", "it's", "done"], runID: "487edce1") == [
             "ssh",
             "-p",
             "2202",
@@ -124,7 +124,7 @@ struct CommandRenderSuite {
             "-o",
             "StrictHostKeyChecking=no",
             "builder@vm.local",
-            "cd '/Users/builder/project'\\''s' && 'echo' 'it'\\''s' 'done'"
+            "cd '/Users/builder/project'\\''s' && { echo '487edce1' $$ > \"/tmp/e2e-lock-$(id -u)/c4d6575fb3d1e856.execute\" || :; } 2>/dev/null && 'echo' 'it'\\''s' 'done'"
         ])
     }
 
