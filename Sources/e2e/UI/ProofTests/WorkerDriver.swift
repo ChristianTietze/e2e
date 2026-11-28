@@ -55,21 +55,19 @@ final class WorkerDriver: XCTestCase {
                 let key = keys.last!
                 app.typeKey(named[key]?.rawValue ?? key, modifierFlags: flags)
             default:
-                if args[1] == "--point" {
-                    if args.count == 4, let x = Double(args[2]), let y = Double(args[3]),
-                       x.isFinite, y.isFinite {
-                        let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-                        origin.withOffset(CGVector(dx: x, dy: y)).click()
-                    } else {
-                        reply = ["error": "Point coordinates must be finite numbers"]
-                    }
-                } else {
-                    let predicate = Self.selectorPredicate(flag: args[1], value: args[2])
+                switch Target(Array(args.dropFirst())) {
+                case nil:
+                    reply = ["error": "Point coordinates must be finite numbers"]
+                case .point(let offset)?:
+                    let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                    origin.withOffset(offset).click()
+                case .element(let flag, let value)?:
+                    let predicate = Self.selectorPredicate(flag: flag, value: value)
                     let matches = app.descendants(matching: .any).matching(predicate).allElementsBoundByIndex
                     if matches.count != 1 {
-                        let selector = "\(args[1]) \(String(reflecting: args[2]))"
+                        let selector = "\(flag) \(String(reflecting: value))"
                         var hint = "Run observe --tree-only to find a unique identifier, title or label."
-                        if matches.isEmpty && args[1] == "--text" {
+                        if matches.isEmpty && flag == "--text" {
                             hint += " --text matches an element whose title: or label: in the tree equals the text, ignoring surrounding whitespace; value and placeholder are not compared."
                         } else if !matches.isEmpty {
                             hint = "No input was sent. Select one by its identifier with --id, or click it with --point X Y from the window's top-left corner; observe --tree-only shows identifiers."
@@ -84,6 +82,24 @@ final class WorkerDriver: XCTestCase {
             try JSONEncoder().encode(reply).write(to: output.appendingPathComponent("receipt-\(request)"), options: .atomic)
             if args[0] == "stop" { return }
             request += 1
+        }
+    }
+
+    /// What a click or read request selects.
+    enum Target {
+        /// Points from the top-left corner of the app's first window.
+        case point(CGVector)
+        case element(flag: String, value: String)
+
+        /// Nil for a point whose coordinates are not two finite numbers.
+        init?(_ operands: [String]) {
+            guard operands.first == "--point" else {
+                self = .element(flag: operands[0], value: operands[1])
+                return
+            }
+            guard operands.count == 3, let x = Double(operands[1]), let y = Double(operands[2]),
+                  x.isFinite, y.isFinite else { return nil }
+            self = .point(CGVector(dx: x, dy: y))
         }
     }
 
