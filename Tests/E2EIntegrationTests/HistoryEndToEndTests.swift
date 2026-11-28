@@ -44,8 +44,13 @@ struct HistoryEndToEndTests {
         let failed = try await e2e.run(["exec", "--", "false"], environment: environment.merging(["FAKE_FAIL_PHASE": "execute", "FAKE_FAIL_CODE": "7"]) { $1 })
 
         #expect(succeeded.exitCode == 1)
-        #expect(succeeded.stderr.contains("[e2e] run folder not saved: "))
         #expect(failed.exitCode == 7)
+        let escape = NSRegularExpression.escapedPattern(for:)
+        let notSaved = "run folder \(escape(blocked.path))/runs/\\d{8}T\\d{6}\\.\\d{3}Z-[0-9a-f]{8} not saved \\(E2E_HISTORY_DIR=\(escape(blocked.path))\\): .+\\. "
+            + "Host out still holds the pulled files at \(escape(hostOut.path))\\."
+        let mentions = { (stderr: String) in stderr.split(separator: "\n").filter { $0.contains("not saved") }.map(String.init) }
+        #expect(mentions(succeeded.stderr).map { $0.range(of: "^error: \(notSaved)$", options: .regularExpression) != nil } == [true])
+        #expect(mentions(failed.stderr).map { $0.range(of: "^\\[e2e\\] \(notSaved)$", options: .regularExpression) != nil } == [true])
     }
 
     @Test

@@ -129,13 +129,14 @@ enum ExecCommand {
                     statusWriter("[e2e] pull error ignored after \(formatDuration(ms: pullPhaseDurationMs))")
                 }
             }
-            var saveFailure: Error?
             if let history {
                 do {
                     statusWriter("[e2e] run folder: \(try history.save(startedAt: runStartedAt).path)")
                 } catch {
-                    statusWriter("[e2e] run folder not saved: \(error.localizedDescription)")
-                    saveFailure = error
+                    if pullFailure == nil && executeError == nil && projectExitCode == 0 {
+                        throw error
+                    }
+                    statusWriter("[e2e] \(error)")
                 }
             }
             if let pullFailure {
@@ -144,9 +145,6 @@ enum ExecCommand {
 
             if let executeError {
                 throw executeError
-            }
-            if let saveFailure, projectExitCode == 0 {
-                throw saveFailure
             }
             let processExitCode = projectExitCode ?? 1
             let totalDurationMs = durationMs(since: runStartedAt)

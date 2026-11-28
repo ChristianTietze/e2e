@@ -255,6 +255,9 @@ struct CLI {
         } catch let error as ExecCommand.PhaseFailure {
             fputs("error: \(error)\n", stderr)
             return error.exitCode
+        } catch let error as RunHistory.SaveFailure {
+            fputs("error: \(error)\n", stderr)
+            return 1
         } catch let error as WorkerLock.Busy {
             fputs("error: \(error)\n", stderr)
             return WorkerLock.busyExitCode

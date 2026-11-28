@@ -5,20 +5,41 @@ struct RunHistory {
     let directory: HostPath
     let hostOut: HostPath
 
+    /// A run folder that could not be written; host out is untouched.
+    struct SaveFailure: Error, CustomStringConvertible {
+        let folder: HostPath
+        let directory: HostPath
+        let hostOut: HostPath
+        let reason: String
+
+        var description: String {
+            "run folder \(folder.path) not saved (E2E_HISTORY_DIR=\(directory.path)): \(reason). Host out still holds the pulled files at \(hostOut.path)."
+        }
+    }
+
     init(config: E2EConfig) {
         directory = config.historyDir
         hostOut = config.hostOut
     }
 
     /// The new run folder `runs/<start>-<id>` holding host out's contents, or an empty one when host out does not exist.
-    func save(startedAt: Date, id: String = String(UUID().uuidString.prefix(8)).lowercased()) throws -> HostPath {
+    func save(startedAt: Date, id: String = String(UUID().uuidString.prefix(8)).lowercased()) throws(SaveFailure) -> HostPath {
         let runs = URL(fileURLWithPath: directory.path, isDirectory: true).appendingPathComponent("runs", isDirectory: true)
-        try FileManager.default.createDirectory(at: runs, withIntermediateDirectories: true)
         let folder = runs.appendingPathComponent("\(Self.folderTimestamp(startedAt))-\(id)", isDirectory: true)
-        if FileManager.default.fileExists(atPath: hostOut.path) {
-            try FileManager.default.copyItem(at: URL(fileURLWithPath: hostOut.path, isDirectory: true), to: folder)
-        } else {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        do {
+            try FileManager.default.createDirectory(at: runs, withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: hostOut.path) {
+                try FileManager.default.copyItem(at: URL(fileURLWithPath: hostOut.path, isDirectory: true), to: folder)
+            } else {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            }
+        } catch {
+            throw SaveFailure(
+                folder: HostPath(folder.path, relativeTo: "/"),
+                directory: directory,
+                hostOut: hostOut,
+                reason: error.localizedDescription.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            )
         }
         return HostPath(folder.path, relativeTo: "/")
     }
