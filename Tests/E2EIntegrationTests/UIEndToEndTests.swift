@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @Suite("UI End-to-End")
@@ -84,5 +85,24 @@ struct UIEndToEndTests {
 
         #expect(result.exitCode == exitCode)
         #expect((result.stdout + result.stderr).contains(diagnostic))
+    }
+
+    @Test(arguments: [SIGINT, SIGTERM])
+    func `a signal to ui reaches its client and the client's ssh, and ui exits with 128 plus the signal`(signal: Int32) async throws {
+        let run = try e2e.start(["ui", "status"], environment: ["FAKE_UI_WAIT_FILE": e2e.hostRoot.appendingPathComponent("never").path])
+        let deadline = Date().addingTimeInterval(10)
+        while try e2e.fakeCallsSoFar().isEmpty, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let ssh = try #require(try e2e.fakeCallsSoFar().first?.pid)
+        run.send(signal)
+        let result = try await run.finish()
+        let sshEnds = Date().addingTimeInterval(1)
+        while EndToEndHarness.isRunning(ssh), Date() < sshEnds {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(!EndToEndHarness.isRunning(ssh))
+        #expect(result.exitCode == 128 + signal)
     }
 }

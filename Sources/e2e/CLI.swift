@@ -152,9 +152,12 @@ struct CLI {
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
                 let resource = Bundle.module.resourceURL!.appendingPathComponent("UI/client.py")
                 process.arguments = [resource.path, config.historyDir.path] + Array(SSHRsync.sshArgs(config: config, remoteCommand: "").dropLast()) + ["--"] + args
+                let interruption = Interruption.install()
                 try process.run()
+                let client = process.processIdentifier
+                interruption.whenReceived { killpg(client, interruption.signal ?? SIGTERM) }
                 process.waitUntilExit()
-                return process.terminationStatus
+                return process.terminationReason == .uncaughtSignal ? 128 + process.terminationStatus : process.terminationStatus
             case .help:
                 fputs(Self.usageBanner + "\n", stderr)
                 return 0
