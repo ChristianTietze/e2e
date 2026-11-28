@@ -27,7 +27,7 @@ struct InterruptEndToEndTests {
         while !Self.isFree(lockFile), Date() < deadline {
             try await Task.sleep(for: .milliseconds(5))
         }
-        let runningWhenFreed = Self.isRunning(projectCommand)
+        let runningWhenFreed = EndToEndHarness.isRunning(projectCommand)
         let result = try await run.finish()
 
         #expect(!runningWhenFreed)
@@ -61,18 +61,5 @@ struct InterruptEndToEndTests {
         guard (try? process.run()) != nil else { return false }
         process.waitUntilExit()
         return process.terminationStatus == 0
-    }
-
-    /// Whether `pid` names a live process; a zombie waiting for its parent counts as ended.
-    private static func isRunning(_ pid: pid_t) -> Bool {
-        let process = Process()
-        let output = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/bin/ps")
-        process.arguments = ["-o", "stat=", "-p", String(pid)]
-        process.standardOutput = output
-        guard (try? process.run()) != nil else { return false }
-        process.waitUntilExit()
-        let state = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        return process.terminationStatus == 0 && !state.hasPrefix("Z")
     }
 }

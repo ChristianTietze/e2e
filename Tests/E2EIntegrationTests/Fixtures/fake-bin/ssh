@@ -5,7 +5,7 @@ Fake `ssh` executable for end-to-end tests.
 How it is used:
 - The E2E harness prepends this script to PATH, so `e2e` calls this instead of real ssh.
 - Every invocation is appended to `FAKE_CALLS_FILE` as one JSON line:
-  {"tool":"ssh","phase":"...","argv":[...]}
+  {"tool":"ssh","phase":"...","argv":[...],"pid":...}
   ui calls also log the worker request read from stdin: "request": {"args": [...], "session": ...}
 
 Phase inference:
@@ -21,6 +21,7 @@ Phase inference:
 Failure controls:
 - If `FAKE_FAIL_PHASE` matches the inferred phase, exit with `FAKE_FAIL_CODE` (default 1).
 - With `FAKE_EXEC_WAIT_FILE` set, the execute phase waits until that file exists, at most 10 seconds.
+- With `FAKE_UI_WAIT_FILE` set, the ui phase waits until that file exists, at most 10 seconds, before it replies.
 - With `FAKE_EXEC_ON_HOST=1`, the execute phase runs its remote command locally under `FAKE_LOCK_BASE`, in a new session
   the way sshd does, so it outlives this fake when the fake is killed; the worker root must then exist on the host.
 - Otherwise exit 0.
@@ -57,7 +58,7 @@ def main() -> int:
     phase = infer_phase(argv)
     remote_command = argv[-1] if argv else ""
 
-    record = {"tool": "ssh", "phase": phase, "argv": argv}
+    record = {"tool": "ssh", "phase": phase, "argv": argv, "pid": os.getpid()}
     if phase == "ui":
         request = json.load(sys.stdin)
         record["request"] = {"args": request["args"], "session": request.get("session")}
@@ -76,8 +77,8 @@ def main() -> int:
         return subprocess.run(["sh", "-c", on_host]).returncode
     if phase == "execute" and os.environ.get("FAKE_EXEC_ON_HOST") == "1":
         return subprocess.run(["sh", "-c", on_host], start_new_session=True).returncode
-    gate = os.environ.get("FAKE_EXEC_WAIT_FILE")
-    if phase == "execute" and gate:
+    gate = os.environ.get({"execute": "FAKE_EXEC_WAIT_FILE", "ui": "FAKE_UI_WAIT_FILE"}.get(phase, ""))
+    if gate:
         deadline = time.monotonic() + 10
         while not os.path.exists(gate) and time.monotonic() < deadline:
             time.sleep(0.01)

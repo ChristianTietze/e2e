@@ -16,6 +16,7 @@ final class EndToEndHarness {
         let phase: String
         let argv: [String]
         let request: UIRequest?
+        let pid: Int32?
 
         /// The ssh command line this call reaches the worker with: ssh's options before the target, or rsync's `-e`.
         /// Nil for calls that stay on the host.
@@ -146,6 +147,11 @@ final class EndToEndHarness {
         return Running(process: process, exited: exited, harness: self)
     }
 
+    /// The fake calls logged so far, while the binary may still run.
+    func fakeCallsSoFar() throws -> [FakeCall] {
+        try parseJSONL(at: callsFile)
+    }
+
     fileprivate func result(exitCode: Int32) throws -> Result {
         Result(
             exitCode: exitCode,
@@ -154,6 +160,19 @@ final class EndToEndHarness {
             fakeCalls: try parseJSONL(at: callsFile),
             traceEvents: try parseJSONL(at: traceFile)
         )
+    }
+
+    /// Whether `pid` names a live process; a zombie waiting for its parent counts as ended.
+    static func isRunning(_ pid: pid_t) -> Bool {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/bin/ps")
+        process.arguments = ["-o", "stat=", "-p", String(pid)]
+        process.standardOutput = output
+        guard (try? process.run()) != nil else { return false }
+        process.waitUntilExit()
+        let state = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        return process.terminationStatus == 0 && !state.hasPrefix("Z")
     }
 
     private var callsFile: URL { sandbox.appendingPathComponent("fake-calls.jsonl") }
