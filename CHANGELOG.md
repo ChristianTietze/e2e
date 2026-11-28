@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `e2e --version` and `e2e version` print the installed version, such as `0.8.0`, on stdout and exit `0`, so every host can confirm it runs the release an upgrade requires. Extra arguments are a usage error (exit `2`). README's install check uses it instead of `observe --help`, which also passed on 0.7. Closes #24.
+- `e2e ui click --secondary` sends a secondary click (right-click) to the element or point chosen with `--id`, `--text` or `--point`; choose an item of the context menu it opens with `click --text`. The flag goes right after `click`; `read --secondary` is a usage error (exit `2`). A session started by 0.8.0 refuses it with `Session <ID> was started by e2e 0.8, whose driver has no secondary click; stop it, then start a new session.` Closes #31.
 
 ### Changed
 
