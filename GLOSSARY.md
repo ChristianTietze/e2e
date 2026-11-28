@@ -23,7 +23,7 @@ _Avoid_: Endpoint, destination, SSH target
 ## Setup
 
 **Env file**:
-A file of config keys in dotenv syntax that configures `e2e`; `.e2e.env` in the current directory unless named otherwise. Its settings never reach the project command.
+A file of config keys in dotenv syntax that configures `e2e`; `.e2e.env` in the current directory unless named otherwise. Its keys never reach the project command.
 _Avoid_: Dotenv file, config file, .env
 
 **Config key**:
@@ -133,8 +133,12 @@ One action a session hands to the worker's driver, numbered without gaps from th
 _Avoid_: Step, command, call
 
 **Receipt**:
-The driver's answer to one request; an error receipt means no input reached the app.
-_Avoid_: Result, answer, response, reply
+What the driver writes back for one request; an error receipt means no input reached the app.
+_Avoid_: Result, answer, response
+
+**Reply**:
+The JSON that one `e2e ui` invocation prints on stdout; for a request it carries the receipt together with `session` and `request`.
+_Avoid_: Response, result, output
 
 **Selector**:
 How a request picks exactly one element in the app: by identifier, by text (its title or label), or by a point in the window.

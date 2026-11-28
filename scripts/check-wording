@@ -16,7 +16,7 @@ TOO_COMMON = {
     "host", "client", "target", "setting", "settings", "variable", "option", "options", "config file", "test",
     "ignore", "filter", "checkout", "results", "result", "collection", "archive", "cache", "output", "logs",
     "job", "build", "execution", "step", "stage", "check", "ping", "push", "upload", "clean", "run", "fetch",
-    "download", "command", "call", "answer", "response", "reply", "query", "state", "kill", "cancel", ".env",
+    "download", "command", "call", "answer", "response", "query", "state", "kill", "cancel", ".env",
     "destination",
 }
 
