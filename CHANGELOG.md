@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `e2e ui` splits the refusal `Test runner ended or the last request has no receipt; inspect status for this session before retry` into two, each naming the next command: `Test runner ended; run e2e ui --session <ID> stop to collect evidence`, and `Request <N> has no receipt and its input may have reached the app; run e2e ui --session <ID> status before retry, and if the outcome stays unknown, verify the app's state, then run e2e ui --session <ID> abort`. README describes the two shapes of a failed action: an error receipt on stdout, safe to retry, and a refusal on stderr with empty stdout. How to migrate: scripts that match the old text match `Test runner ended` or `has no receipt` instead. Closes #28.
+
+### Fixed
+
+- README says exit `75` means a busy worker only when stderr has a line starting with `error: worker busy:`, since `exec` also forwards a project command's own `75`. Retry only when that line is present. Closes #29.
+- README and `e2e ui click --help`/`read --help` describe which matches a selector with several matches lists: at most five, by identifier, title and label; only those in windows when any lies in a window; the rest counted as `(N more not shown)`. They said it lists each match.
+
 ## [0.8.0] - 2026-11-28
 
 Upgrading from 0.7: 0.8 renames keys, flags, reply fields and messages without aliases. Upgrade in this order:
