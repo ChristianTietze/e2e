@@ -38,6 +38,7 @@ Source map:
 | `Sources/e2e/DoctorCommand.swift`                                        | `e2e doctor` checklist                                                                                               |
 | `Sources/e2e/ExecCommand.swift`                                          | phase pipeline, exit semantics, status lines; `Phase` with its trace and display names                               |
 | `Sources/e2e/RetiredName.swift`                                          | renamed keys and flags, refused with their replacement                                                               |
+| `Sources/e2e/Version.swift`                                              | `Version.current`, the SemVer of this build                                                                          |
 | `Sources/e2e/RunHistory.swift`                                           | run folders in the history                                                                                           |
 | `Sources/e2e/WorkerLock.swift`                                           | the one-run-per-worker-root lock on the worker                                                                       |
 | `Sources/e2e/SSHRsync.swift`                                             | deterministic ssh/rsync argv rendering                                                                               |
@@ -70,6 +71,8 @@ Keep commits small and atomic.
 2. Implement the smallest fix or feature (green).
 3. Run the test commands below that cover the change.
 4. Commit only the verified files.
+
+To release X.Y.Z, add its `## [X.Y.Z] - date` heading to CHANGELOG.md, set `Version.current` in `Sources/e2e/Version.swift` to match (`VersionTests` fails until you do), and tag `X.Y.Z`.
 
 ## Testing
 
