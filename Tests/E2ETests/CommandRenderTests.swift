@@ -140,6 +140,19 @@ struct CommandRenderSuite {
     }
 
     @Test(arguments: [
+        ("/host/project/e2e-out", ["--exclude", "/e2e-out/"]),
+        ("/host/project/build/out", ["--exclude", "/build/out/"]),
+        ("/host/project", []),
+        ("/host/out", []),
+        ("/host/project-out", []),
+    ])
+    func `sync leaves out host out only when it lies strictly inside the host root`(hostOut: String, excludes: [String]) throws {
+        let args = SSHRsync.syncArgs(config: try Self.config(["E2E_HOST_OUT": hostOut, "E2E_HISTORY_DIR": "/host/history"]))
+
+        #expect(Array(args.dropFirst(5).dropLast(4)) == excludes)
+    }
+
+    @Test(arguments: [
         ("/Users/runner/work/project", "2ab71d1e1f381b99"),
         ("/Users/runner/work/project/", "2ab71d1e1f381b99"),
         ("/Users/runner//work/project//", "2ab71d1e1f381b99"),

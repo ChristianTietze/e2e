@@ -54,6 +54,16 @@ struct EndToEndTests {
     }
 
     @Test
+    func `dry run sync leaves out host out inside the host root`() async throws {
+        let result = try await e2e.run(["exec", "-n", "--", "true"], environment: ["E2E_HOST_ROOT": ".", "E2E_HOST_OUT": "./e2e-out"])
+
+        #expect(result.exitCode == 0)
+        #expect(result.stderr.contains("""
+            [sync] rsync -az --delete --mkpath --exclude /e2e-history/ --exclude /e2e-out/ -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' /
+            """))
+    }
+
+    @Test
     func `project command failure returns project command's code and still pulls`() async throws {
         let result = try await e2e.run(
             ["exec", "--", "echo", "ok"],

@@ -16,6 +16,7 @@ enum SSHRsync {
         args.append(contentsOf: config.rsyncOpts.words)
         args.append(contentsOf: rsyncExcludeArgs(config))
         args.append(contentsOf: hostRootExcludeArgs(config.historyDir, config))
+        args.append(contentsOf: hostRootExcludeArgs(config.hostOut, config))
         args.append(contentsOf: [
             "-e",
             rsyncRemoteShell(config),
