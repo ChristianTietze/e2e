@@ -58,7 +58,7 @@ struct ConfigCommandSuite {
         #expect(lines == [""])
     }
 
-    @Test func `annotates values with source from dotenv`() {
+    @Test func `annotates values with source from the env file`() {
         let sources = ConfigSources(
             envFile: ["E2E_SSH_HOST": "vm.local", "E2E_SSH_USER": "runner"],
             environment: [:],

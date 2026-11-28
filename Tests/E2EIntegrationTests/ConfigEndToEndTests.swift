@@ -40,7 +40,7 @@ struct ConfigEndToEndTests {
     }
 
     @Test
-    func `config set writes the key into the dotenv file`() async throws {
+    func `config set writes the key into the env file`() async throws {
         let result = try await e2e.run(["config", "set", "E2E_SSH_PORT", "2222"])
 
         #expect(result.exitCode == 0)

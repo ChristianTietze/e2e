@@ -40,7 +40,7 @@ struct CommandRenderSuite {
     }
 
     @Test
-    func `it renders sync args with comma inline excludes`() {
+    func `it renders sync args with comma-separated exclude patterns`() {
         #expect(SSHRsync.syncArgs(config: inlineExcludeConfig) == [
             "rsync",
             "-az",
