@@ -44,6 +44,15 @@ Upgrading from 0.7: 0.8 renames keys, flags, reply fields and messages without a
   | `Guest runner active: X` | `Test runner active on the worker: X` |
   | `Runner ended or action unresolved; ...` | `Test runner ended or the last request has no receipt; ...` |
   | `missing guest command after '--'` | `missing project command after '--'` |
+  | `missing '--' separator before guest command` | `missing '--' separator before the project command` |
+  | `invalid SSH timeout '<value>'` (`ui`) | `invalid --connect-timeout '<value>'` |
+  | `SSH user must be signed in at the guest console` | `SSH user must be signed in at the worker console` |
+  | `Building guest XCTest driver` | `Building the XCTest driver on the worker` |
+  | `Runner is shutting down; retry stop` | `Test runner is shutting down; retry stop` |
+  | `Runner is still shutting down; retry stop` | `Test runner is still shutting down; retry stop` |
+  | `Legacy runner has no abort supervisor. End its process group in the guest, then retry abort. ...` | `Test runner from an older e2e has no abort supervisor. End its process group on the worker, then retry abort. ...` |
+  | `Session runner is still active. Inspect the guest process and retry abort. ...` | `The session's test runner is still active. Inspect it on the worker and retry abort. ...` |
+  | `E2E_OUTPUT <dir>` (session log, also in the session archive) | `E2E_TEST_OUTPUT <dir>` |
 
   Exit codes are unchanged. How to migrate: session recovery that parses stderr for `Starting guest session ([0-9a-f]{32})` must match `Starting worker session ([0-9a-f]{32})`, or a failed `start` skips its cleanup and leaves the session running on the worker; scripts that grep `e2e doctor` output use the new check names.
 - **Breaking:** each phase has one name, in the trace, in status lines, in error messages and in dry runs: `preflight`, `sync`, `clear`, `execute`, `pull`. `phase_start` events carry `"traceVersion":2`, absent in earlier traces. How to migrate: in tools that read `E2E_TRACE_FILE` or match stderr, replace
