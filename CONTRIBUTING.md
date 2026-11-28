@@ -90,7 +90,7 @@ To release X.Y.Z, add its `## [X.Y.Z] - date` heading to CHANGELOG.md, set `Vers
 Swift test layers:
 
 1. Unit tests: config parsing, defaults and precedence; command rendering and quoting; pipeline order and exit semantics; trace emission; CLI parsing; doctor checks.
-2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a worker (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`, `HistoryEndToEndTests`, `RetiredNameEndToEndTests`, `WorkerLockEndToEndTests`, `VersionEndToEndTests`, `InterruptEndToEndTests`). `EndToEndHarness.start` returns a running binary that a test can signal.
+2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a worker (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`, `HistoryEndToEndTests`, `RetiredNameEndToEndTests`, `WorkerLockEndToEndTests`, `VersionEndToEndTests`, `InterruptEndToEndTests`). `EndToEndHarness.start` returns a running binary that a test can signal. In a debug build, `E2E_TEST_LOCK_TIMEOUT` sets the worker lock's heartbeat timeout in whole seconds, instead of 30, and the heartbeat interval to a third of it.
 3. Golden trace tests: stable JSONL event sequences for success and failure flows, ignoring timestamps (`TraceGoldenTests`).
 
 ### Fixture scripts

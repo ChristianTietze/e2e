@@ -165,6 +165,21 @@ struct CommandRenderSuite {
     }
 
     @Test
+    func `the lock holder waits for heartbeats on stdin under bash, and gives up after the timeout`() throws {
+        let config = try Self.config(["E2E_WORKER_ROOT": "/Users/runner/work/project"])
+
+        let script = WorkerLock.args(config: config, holder: "since now from host mymac", liveness: .init(timeoutSeconds: 7)).last
+
+        #expect(script == #"umask 077; d=/tmp/e2e-lock-$(id -u); mkdir -p "$d" || exit 1; f="$d/2ab71d1e1f381b99"; /usr/bin/lockf -s -t 0 "$f.lock" /bin/bash -c 'printf "%s\n" "$1" > "$0.holder"; echo locked; while IFS= read -r -t 7 _; do :; done' "$f" 'since now from host mymac'; s=$?; if [ $s -eq 75 ]; then cat "$f.holder" 2>/dev/null; fi; exit $s"#)
+    }
+
+    @Test
+    func `the host sends heartbeats three times per lock timeout`() {
+        #expect(WorkerLock.Liveness.standard.timeoutSeconds == 30)
+        #expect(WorkerLock.Liveness.standard.heartbeatInterval == 10)
+    }
+
+    @Test
     func `pull copies worker out whole, whatever the exclude patterns`() {
         let expected = [
             "rsync",

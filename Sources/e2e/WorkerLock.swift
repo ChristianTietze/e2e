@@ -3,8 +3,9 @@ import Foundation
 
 /// The exclusive lock a run holds on its worker root, on the worker, so runs from any host take turns.
 ///
-/// The lock lives as long as one ssh connection whose remote `cat` waits on stdin: releasing closes stdin,
-/// and a host process that dies closes it too, which ends `cat` and frees the lock.
+/// The lock lives as long as one ssh connection whose remote holder reads the host's heartbeats on stdin.
+/// Releasing closes stdin, and so does a host process that dies; a host that goes silent with stdin still open,
+/// because it sleeps or lost its network, loses the lock after `Liveness.timeoutSeconds`.
 enum WorkerLock {
     /// The exit code of a run refused because another run holds its worker root (sysexits `EX_TEMPFAIL`).
     static let busyExitCode: Int32 = 75
@@ -26,17 +27,53 @@ enum WorkerLock {
         var description: String { "could not lock the worker root (exit \(exitCode))" }
     }
 
-    /// A held lock; `release()` frees it.
+    /// How long the worker keeps the lock without a heartbeat, and how often the host sends one.
+    struct Liveness {
+        /// Whole seconds, as the worker's `read -t` takes them.
+        let timeoutSeconds: Int
+
+        var heartbeatInterval: TimeInterval { TimeInterval(timeoutSeconds) / 3 }
+
+        static let standard = Liveness(timeoutSeconds: 30)
+
+        /// `standard`, or in a debug build the whole seconds `E2E_TEST_LOCK_TIMEOUT` names.
+        static var current: Liveness {
+            #if DEBUG
+            if let value = ProcessInfo.processInfo.environment["E2E_TEST_LOCK_TIMEOUT"].flatMap({ Int($0) }), value > 0 {
+                return Liveness(timeoutSeconds: value)
+            }
+            #endif
+            return standard
+        }
+    }
+
+    /// A held lock that sends heartbeats until `release()` frees it.
     final class Holder {
         private let process: Process
         private let stdin: Pipe
+        private let stopHeartbeats = DispatchSemaphore(value: 0)
+        private let heartbeatsStopped = DispatchSemaphore(value: 0)
 
-        fileprivate init(process: Process, stdin: Pipe) {
+        fileprivate init(process: Process, stdin: Pipe, heartbeatInterval: TimeInterval) {
             self.process = process
             self.stdin = stdin
+            let fd = stdin.fileHandleForWriting.fileDescriptor
+            // A heartbeat to an ssh that has exited must fail with EPIPE instead of killing e2e,
+            // and one to an ssh that stopped reading must not block.
+            _ = fcntl(fd, F_SETNOSIGPIPE, 1)
+            _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+            Thread.detachNewThread { [stopHeartbeats, heartbeatsStopped] in
+                var newline = UInt8(ascii: "\n")
+                repeat {
+                    _ = write(fd, &newline, 1)
+                } while stopHeartbeats.wait(timeout: .now() + heartbeatInterval) == .timedOut
+                heartbeatsStopped.signal()
+            }
         }
 
         func release() {
+            stopHeartbeats.signal()
+            heartbeatsStopped.wait()
             try? stdin.fileHandleForWriting.close()
             let deadline = Date().addingTimeInterval(5)
             while process.isRunning && Date() < deadline {
@@ -48,15 +85,17 @@ enum WorkerLock {
         }
     }
 
-    /// The ssh command that takes the worker root's lock, prints `locked`, then holds it until its stdin closes.
+    /// The ssh command that takes the worker root's lock, prints `locked`, then holds it until its stdin closes
+    /// or brings no line for `liveness.timeoutSeconds`.
     /// When another run holds it, the command prints that run's holder line and exits `busyExitCode`.
-    static func args(config: E2EConfig, holder: String) -> [String] {
+    static func args(config: E2EConfig, holder: String, liveness: Liveness = .standard) -> [String] {
+        // The holder runs under bash, not sh: on a worker whose /bin/sh is dash, `read -t` fails at once.
         let script = [
             "umask 077",
             "d=\(directory)",
             "mkdir -p \"$d\" || exit 1",
             "f=\"$d/\(fileName(workerRoot: config.workerRoot))\"",
-            "/usr/bin/lockf -s -t 0 \"$f.lock\" sh -c 'printf \"%s\\n\" \"$1\" > \"$0.holder\"; echo locked; exec cat' \"$f\" \(SSHRsync.shellQuote(holder))",
+            "/usr/bin/lockf -s -t 0 \"$f.lock\" /bin/bash -c 'printf \"%s\\n\" \"$1\" > \"$0.holder\"; echo locked; while IFS= read -r -t \(liveness.timeoutSeconds) _; do :; done' \"$f\" \(SSHRsync.shellQuote(holder))",
             "s=$?",
             "if [ $s -eq \(busyExitCode) ]; then cat \"$f.holder\" 2>/dev/null; fi",
             "exit $s",
@@ -75,8 +114,8 @@ enum WorkerLock {
         return SHA256.hash(data: Data(lockKey.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Takes the lock with `command`, an argv from `args(config:holder:)`.
-    static func acquire(_ command: [String], workerRoot: String) throws -> Holder {
+    /// Takes the lock with `command`, an argv from `args(config:holder:liveness:)` with the same `liveness`.
+    static func acquire(_ command: [String], workerRoot: String, liveness: Liveness = .standard) throws -> Holder {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = command
@@ -92,7 +131,7 @@ enum WorkerLock {
             if chunk.isEmpty { break }
             output.append(chunk)
             if String(decoding: output, as: UTF8.self).hasPrefix("locked\n") {
-                return Holder(process: process, stdin: stdin)
+                return Holder(process: process, stdin: stdin, heartbeatInterval: liveness.heartbeatInterval)
             }
         }
         process.waitUntilExit()

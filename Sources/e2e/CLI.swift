@@ -605,12 +605,13 @@ struct CLI {
 
     /// Takes the worker root's lock for a run started now, printing the command first when asked to.
     private func lock(config: E2EConfig) -> () throws -> WorkerLock.Holder {
-        let command = WorkerLock.args(config: config, holder: WorkerLock.holderLine(startedAt: Date()))
+        let liveness = WorkerLock.Liveness.current
+        let command = WorkerLock.args(config: config, holder: WorkerLock.holderLine(startedAt: Date()), liveness: liveness)
         return {
             if config.printCommand {
                 fputs("[e2e] $ \(ShellWords(command).line)\n", stderr)
             }
-            return try WorkerLock.acquire(command, workerRoot: config.workerRoot.path)
+            return try WorkerLock.acquire(command, workerRoot: config.workerRoot.path, liveness: liveness)
         }
     }
 
