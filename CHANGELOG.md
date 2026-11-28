@@ -13,9 +13,10 @@ Upgrading from 0.7: 0.8 renames keys, flags, reply fields and messages without a
 2. Copy anything you want to keep out of `E2E_HOST_OUT/ui`; 0.8 writes screenshots and session archives to the history instead, and the next pull deletes that folder.
 3. Install 0.8 on every host that uses the worker (`./scripts/install-local`). Do this before step 4: 0.7 does not know the new keys.
 4. Rename keys in every env file (`.e2e.env` and files passed with `--env-file`, for example `~/.config/e2e/*.env`), in shell profiles and in CI: `E2E_GUEST_ROOT` to `E2E_WORKER_ROOT`, `E2E_GUEST_OUT` to `E2E_WORKER_OUT`, `E2E_CLEAR_GUEST_OUT` to `E2E_CLEAR_WORKER_OUT`, `E2E_TIMEOUT_SSH` to `E2E_CONNECT_TIMEOUT`. Set `E2E_HISTORY_DIR` if `e2e-history` in the host root does not suit you. Run `e2e doctor`; it names any retired key left over.
-5. Relink the agent skill as `worker-ui` wherever `guest-ui` is linked (for example `~/.agents/skills/guest-ui`).
-6. Update scripts and agent instructions: flags (`--connect-timeout`, `--text`), reply fields (`request`, `answered`), stderr patterns (`Starting worker session`), trace phases (`sync`, `clear`, `execute`, `pull`), `e2e config` source labels (`(not set)`), archive entries (`receipt-N`), and the history location for screenshots and archives.
-7. The first `ui start` rebuilds the XCTest driver on the worker; old builds under `/tmp/e2e-ui-<uid>/` can be deleted.
+5. Add `e2e-history/`, or your `E2E_HISTORY_DIR` if it lies inside the host root, to `.gitignore`. The first run after upgrading writes a run folder there that holds a full copy of host out.
+6. Relink the agent skill as `worker-ui` wherever `guest-ui` is linked (for example `~/.agents/skills/guest-ui`).
+7. Update scripts and agent instructions: flags (`--connect-timeout`, `--text`), reply fields (`request`, `answered`), stderr patterns (`Starting worker session`), trace phases (`sync`, `clear`, `execute`, `pull`), `e2e config` source labels (`(not set)`), archive entries (`receipt-N`), and the history location for screenshots and archives.
+8. The first `ui start` rebuilds the XCTest driver on the worker; old builds under `/tmp/e2e-ui-<uid>/` can be deleted.
 
 ### Added
 
