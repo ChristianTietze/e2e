@@ -188,6 +188,25 @@ esac''',
         self.assertEqual(json.loads(aborted.stdout)["evidence"], str(self.root / "output/sessions" / CURRENT / "session.tar.gz"))
         self.assertFalse((self.worker / "active").exists())
 
+    def test_status_on_a_session_started_by_0_7_reads_its_result_receipts(self):
+        session = self.worker / CURRENT
+        session.mkdir(parents=True, mode=0o700)
+        self.worker.chmod(0o700)
+        (self.worker / "active").symlink_to(session)
+        (session / "ended").touch()
+        output = self.root / "test-output"
+        output.mkdir()
+        (session / "log").write_text("E2E_OUTPUT %s\n" % output)
+        (session / "request-1").write_text('["type", "a"]')
+        (output / "result-1").write_text('{"ok": "ok"}')
+
+        status = self.ui("--session", CURRENT, "status")
+        self.assertEqual(status.returncode, 0, status.stderr)
+        self.assertEqual(json.loads(status.stdout), {
+            "session": CURRENT, "alive": False, "request": 1, "receipt": {"ok": "ok"},
+            "outcome": "answered", "log": str(session / "log"),
+        })
+
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--fake-ssh"]:

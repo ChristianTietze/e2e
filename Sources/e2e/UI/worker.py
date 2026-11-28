@@ -170,8 +170,10 @@ def run(lock_fd):
     if abort_requested:
         alive = not abort_ready(session)
     number = max((int(p.name.split("-")[1]) for p in session.glob("request-*")), default=0)
+    # A test runner built by e2e 0.7 writes result-N.
+    receipt_name = "receipt-%d" if (session / "driver").exists() else "result-%d"
     def receipt(i):
-        path = output / ("receipt-%d" % i) if output else None
+        path = output / (receipt_name % i) if output else None
         return json.loads(path.read_text()) if path and path.exists() else None
     last = receipt(number)
     # Whether the last request has a receipt; nothing to say before the first request.
