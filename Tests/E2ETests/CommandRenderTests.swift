@@ -139,6 +139,18 @@ struct CommandRenderSuite {
         #expect(Array(args.dropFirst(5).dropLast(4)) == excludes)
     }
 
+    @Test(arguments: [
+        ("/Users/runner/work/project", "2ab71d1e1f381b99"),
+        ("/Users/runner/work/project/", "2ab71d1e1f381b99"),
+        ("/Users/runner//work/project//", "2ab71d1e1f381b99"),
+        ("/", "8a5edab282632443"),
+    ])
+    func `the lock file names the worker root without repeated or trailing slashes`(workerRoot: String, digest: String) throws {
+        let script = try #require(WorkerLock.args(config: try Self.config(["E2E_WORKER_ROOT": workerRoot]), holder: "h").last)
+
+        #expect(script.contains("; f=\"$d/\(digest)\"; "))
+    }
+
     @Test
     func `pull copies worker out whole, whatever the exclude patterns`() {
         let expected = [
