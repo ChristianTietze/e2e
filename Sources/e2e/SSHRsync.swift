@@ -15,7 +15,7 @@ enum SSHRsync {
         ]
         args.append(contentsOf: config.rsyncOpts.words)
         args.append(contentsOf: rsyncExcludeArgs(config))
-        args.append(contentsOf: historyExcludeArgs(config))
+        args.append(contentsOf: hostRootExcludeArgs(config.historyDir, config))
         args.append(contentsOf: [
             "-e",
             rsyncRemoteShell(config),
@@ -69,13 +69,13 @@ enum SSHRsync {
         return excludes + ["--exclude-from", excludeFile.path]
     }
 
-    /// Keeps the history, which belongs to the host, from reaching the worker when it lies inside the host root.
-    private static func historyExcludeArgs(_ config: E2EConfig) -> [String] {
-        let root = config.hostRoot.path.hasSuffix("/") ? config.hostRoot.path : config.hostRoot.path + "/"
-        guard config.historyDir.path.hasPrefix(root), config.historyDir.path.count > root.count else {
+    /// The anchored exclude pattern for `path` when it lies strictly inside the host root, none otherwise.
+    private static func hostRootExcludeArgs(_ path: HostPath, _ config: E2EConfig) -> [String] {
+        guard config.hostRoot.contains(path), path != config.hostRoot else {
             return []
         }
-        return ["--exclude", "/" + config.historyDir.path.dropFirst(root.count) + "/"]
+        let relative = path.path.split(separator: "/").dropFirst(config.hostRoot.path.split(separator: "/").count)
+        return ["--exclude", "/" + relative.joined(separator: "/") + "/"]
     }
 
     static func shellQuote(_ value: String) -> String {
