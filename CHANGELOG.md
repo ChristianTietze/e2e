@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-28
+
+Upgrading from 0.8: install 0.9 on every host (`./scripts/install-local`) and check it with `e2e --version`. Sessions started by 0.8 keep working but refuse `click --secondary`; start a new session for it. Scripts that match the old `ui` refusal text or the exact execute line of `--dry-run`, `-v` or the trace need updating, as described below.
+
 ### Added
 
 - `e2e --version` and `e2e version` print the installed version, such as `0.8.0`, on stdout and exit `0`, so every host can confirm it runs the release an upgrade requires. Extra arguments are a usage error (exit `2`). README's install check uses it instead of `observe --help`, which also passed on 0.7. Closes #24.
