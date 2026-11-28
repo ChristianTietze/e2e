@@ -7,7 +7,7 @@ private enum UIAction: String, CaseIterable {
         switch self {
         case .start: return "start (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]"
         case .observe: return "observe [--tree-only]"
-        case .click: return "click (--id IDENTIFIER | --text TEXT | --point X Y)"
+        case .click: return "click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)"
         case .read: return "read (--id IDENTIFIER | --text TEXT)"
         case .type: return "type TEXT"
         case .key: return "key CHORD  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)"
@@ -38,7 +38,9 @@ private enum UIAction: String, CaseIterable {
         switch self {
         case .click:
             return synopsis + "\n\n" + selectors
-                + "\n--point X Y clicks X and Y points from the top-left corner of the app's first window.\n" + several
+                + "\n--point X Y clicks X and Y points from the top-left corner of the app's first window.\n"
+                + "--secondary sends a secondary click (right-click) instead of a primary click.\n"
+                + "Choose an item of the context menu it opens with click --text.\n" + several
         case .read:
             return synopsis + "\n\n" + selectors + "\n" + several
                 + "\nread returns the first non-empty of the element's value, title and label."
@@ -117,13 +119,18 @@ extension CLI {
                 options: .regularExpression
             ) != nil
         case .click, .read:
-            for selector in stride(from: 0, to: operands.count, by: 2).map({ operands[$0] }) {
-                try RetiredName.refuseFlag(selector, in: .uiSelector)
+            let secondary = operands.first == "--secondary"
+            if secondary, action == .read {
+                throw UsageError(message: "read does not take --secondary")
             }
-            if action == .click, operands.first == "--point" {
-                valid = operands.count == 3 && operands.dropFirst().allSatisfy { Double($0)?.isFinite == true }
+            let selector = operands.dropFirst(secondary ? 1 : 0)
+            for flag in stride(from: selector.startIndex, to: selector.endIndex, by: 2).map({ selector[$0] }) {
+                try RetiredName.refuseFlag(flag, in: .uiSelector)
+            }
+            if action == .click, selector.first == "--point" {
+                valid = selector.count == 3 && selector.dropFirst().allSatisfy { Double($0)?.isFinite == true }
             } else {
-                valid = operands.count == 2 && ["--id", "--text"].contains(operands[0])
+                valid = selector.count == 2 && ["--id", "--text"].contains(selector.first)
             }
         case .start:
             // argparse on the worker owns the launch options and fixture separator.

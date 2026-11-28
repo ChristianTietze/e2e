@@ -19,8 +19,8 @@ root.mkdir(exist_ok=True)
 if root.is_symlink() or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
     sys.exit("Unsafe worker session directory")
 active = root / "active"
-# Recorded in each session this worker script starts; e2e 0.7 recorded none.
-DRIVER = "2"
+# Recorded in each session this worker script starts; e2e 0.7 recorded none, e2e 0.8 recorded 2.
+DRIVER = "3"
 payload = json.load(sys.stdin)
 action, *args = payload["args"]
 
@@ -212,11 +212,15 @@ def run(lock_fd):
     elif action == "key":
         valid = len(args) == 1 and re.fullmatch(r"(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])", args[0])
     elif action in ("read", "click"):
-        valid = len(args) == 2 and args[0] in ("--id", "--text")
-        if action == "click" and len(args) == 3 and args[0] == "--point":
-            coordinates = [float(value) for value in args[1:]]
+        button = args[:1] if action == "click" and args[:1] == ["--secondary"] else []
+        selector = args[len(button):]
+        valid = len(selector) == 2 and selector[0] in ("--id", "--text")
+        if action == "click" and len(selector) == 3 and selector[0] == "--point":
+            coordinates = [float(value) for value in selector[1:]]
             valid = all(map(math.isfinite, coordinates))
-            request = [action, "--point", *map(repr, coordinates)]
+            request = [action, *button, "--point", *map(repr, coordinates)]
+        if valid and button and (session / "driver").read_text() == "2":
+            raise ValueError("Session " + session.name + " was started by e2e 0.8, whose driver has no secondary click; stop it, then start a new session.")
     else:
         valid = False
     if not valid:

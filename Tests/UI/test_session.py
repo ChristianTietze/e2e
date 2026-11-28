@@ -147,6 +147,58 @@ class SessionTests(unittest.TestCase):
                          f"run e2e ui --session {CURRENT} status before retry, and if the outcome stays unknown, "
                          f"verify the app's state, then run e2e ui --session {CURRENT} abort")
 
+    def live_session(self, driver, name="worker"):
+        """An active session whose driver has already written the receipt for request 1."""
+        self.worker = self.root / name
+        session = self.worker / CURRENT
+        session.mkdir(parents=True, mode=0o700)
+        self.worker.chmod(0o700)
+        (self.worker / "active").symlink_to(session)
+        (session / "driver").write_text(driver)
+        (session / "pid").write_text(str(os.getpid()))
+        output = self.worker / "test-output"
+        output.mkdir()
+        (session / "log").write_text("E2E_TEST_OUTPUT %s\n" % output)
+        (output / "receipt-1").write_text('{"ok": "ok"}')
+        return session
+
+    def test_click_writes_the_request_the_driver_reads(self):
+        requests = [
+            (("click", "--id", "Row"), ["click", "--id", "Row"]),
+            (("click", "--point", "10", "20.5"), ["click", "--point", "10.0", "20.5"]),
+            (("click", "--secondary", "--id", "Row"), ["click", "--secondary", "--id", "Row"]),
+            (("click", "--secondary", "--text", "Revert"), ["click", "--secondary", "--text", "Revert"]),
+            (("click", "--secondary", "--point", "10", "20.5"), ["click", "--secondary", "--point", "10.0", "20.5"]),
+        ]
+        for number, (action, request) in enumerate(requests):
+            with self.subTest(action=action):
+                session = self.live_session("3", name="worker-%d" % number)
+                sent = self.ui("--session", CURRENT, *action)
+                self.assertEqual(sent.returncode, 0, sent.stderr)
+                self.assertEqual(json.loads((session / "request-1").read_text()), request)
+
+    def test_worker_refuses_a_misplaced_or_repeated_secondary_flag(self):
+        session = self.live_session("3")
+        for action in [
+            ("read", "--secondary", "--id", "Row"),
+            ("click", "--id", "Row", "--secondary"),
+            ("click", "--secondary", "--secondary", "--id", "Row"),
+            ("click", "--secondary"),
+        ]:
+            with self.subTest(action=action):
+                refused = self.ui("--session", CURRENT, *action)
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertEqual(refused.stderr.strip(), "Invalid action arguments; see e2e ui --help")
+                self.assertFalse((session / "request-1").exists())
+
+    def test_a_session_started_by_0_8_refuses_a_secondary_click(self):
+        session = self.live_session("2")
+        refused = self.ui("--session", CURRENT, "click", "--secondary", "--id", "Row")
+        self.assertEqual(refused.returncode, 1, refused.stderr)
+        self.assertEqual(refused.stderr.strip(), f"Session {CURRENT} was started by e2e 0.8, whose driver has no "
+                         "secondary click; stop it, then start a new session.")
+        self.assertFalse((session / "request-1").exists())
+
     def test_disconnected_start_can_identify_its_session(self):
         tools = self.root / "bin"
         tools.mkdir()

@@ -106,6 +106,7 @@ struct RetiredNameEndToEndTests {
         ["click", "--label", "Save"],
         ["read", "--label", "Save"],
         ["click", "--text", "Save", "--label", "Save"],
+        ["click", "--secondary", "--label", "Save"],
     ])
     func `ui refuses the retired label selector, naming text`(action: [String]) async throws {
         let result = try await e2e.run(["ui", "--session", Self.session] + action)

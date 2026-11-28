@@ -13,7 +13,8 @@ struct UIEndToEndTests {
     @Test(arguments: [
         (["check"], Int32(1), "set E2E_SSH_HOST"),
         (["clik"], Int32(2), "error: unknown UI action or option 'clik'\nRun `e2e ui --help` for usage.\n"),
-        (["click", "--help"], Int32(0), "e2e ui --session ID click (--id IDENTIFIER | --text TEXT | --point X Y)\n"),
+        (["click", "--help"], Int32(0), "e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)\n"),
+        (["click", "--help"], Int32(0), "\n--secondary sends a secondary click (right-click) instead of a primary click.\n"),
         (["click", "--help"], Int32(0), "\n--point X Y clicks X and Y points from the top-left corner of the app's first window.\n"),
         (["read", "--help"], Int32(0), "\n--text matches an element whose title or label equals TEXT, ignoring surrounding whitespace;\nits value is not compared. "),
         (["-e", "absent", "-t", "2", "--help"], Int32(0), "Scoped status returns the\nlast request, its receipt and outcome"),
@@ -21,6 +22,11 @@ struct UIEndToEndTests {
         (["--session", "ABC", "stop"], Int32(2), "error: invalid session ID. Use the ID returned by start.\n"),
         (["--session", session, "start", "--bundle-id", "test"], Int32(2), "error: start does not take --session\n"),
         (["--session", session, "click", "--point", "NaN", "0"], Int32(2), "error: expected e2e ui --session ID click"),
+        (["--session", session, "click", "--secondary"], Int32(2), "error: expected e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)\n"),
+        (["--session", session, "click", "--secondary", "--secondary", "--id", "Row"], Int32(2), "error: expected e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)\n"),
+        (["--session", session, "click", "--id", "Row", "--secondary"], Int32(2), "error: expected e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)\n"),
+        (["--session", session, "click", "--secondary", "--point", "NaN", "0"], Int32(2), "error: expected e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)\n"),
+        (["--session", session, "read", "--secondary", "--id", "Row"], Int32(2), "error: read does not take --secondary\n"),
         (["--session", session, "key", "command+q"], Int32(2), "error: expected e2e ui --session ID key CHORD"),
         (["--session", session, "type", "--help"], Int32(1), "set E2E_SSH_HOST"),
         (["start", "--bundle-id", "test", "--", "--help"], Int32(1), "set E2E_SSH_HOST"),
@@ -43,6 +49,10 @@ struct UIEndToEndTests {
         (["--connect-timeout", "9", "status"], ["status"], nil),
         (["--session", session, "type", "--help"], ["type", "--help"], session),
         (["--session", session, "click", "--point", "10", "20.5"], ["click", "--point", "10", "20.5"], session),
+        (["--session", session, "click", "--id", "Row"], ["click", "--id", "Row"], session),
+        (["--session", session, "click", "--secondary", "--id", "Row"], ["click", "--secondary", "--id", "Row"], session),
+        (["--session", session, "click", "--secondary", "--text", "Revert"], ["click", "--secondary", "--text", "Revert"], session),
+        (["--session", session, "click", "--secondary", "--point", "10", "20.5"], ["click", "--secondary", "--point", "10", "20.5"], session),
         (["start", "--bundle-id", "test", "--", "--help"], ["start", "--bundle-id", "test", "--", "--help"], nil),
     ] as [([String], [String], String?)])
     func `ui sends the action and its operands to the worker`(

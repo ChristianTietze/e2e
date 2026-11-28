@@ -55,12 +55,14 @@ final class WorkerDriver: XCTestCase {
                 let key = keys.last!
                 app.typeKey(named[key]?.rawValue ?? key, modifierFlags: flags)
             default:
-                switch Target(Array(args.dropFirst())) {
+                let secondary = args[1] == "--secondary"
+                switch Target(Array(args.dropFirst(secondary ? 2 : 1))) {
                 case nil:
                     reply = ["error": "Point coordinates must be finite numbers"]
                 case .point(let offset)?:
                     let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-                    origin.withOffset(offset).click()
+                    let point = origin.withOffset(offset)
+                    if secondary { point.rightClick() } else { point.click() }
                 case .element(let flag, let value)?:
                     let predicate = Self.selectorPredicate(flag: flag, value: value)
                     let matches = app.descendants(matching: .any).matching(predicate).allElementsBoundByIndex
@@ -76,6 +78,8 @@ final class WorkerDriver: XCTestCase {
                         reply = ["error": (["Found \(matches.count) matches for \(selector). \(hint)"] + samples).joined(separator: "\n")]
                     } else if args[0] == "read" {
                         reply["ok"] = Self.readableText(matches[0])
+                    } else if secondary {
+                        matches[0].rightClick()
                     } else { matches[0].click() }
                 }
             }
