@@ -7,6 +7,7 @@ struct CLI {
     enum ParsedCommand {
         case ui(ExecOptions, [String])
         case help
+        case version
         case subcommandHelp(String)
         case exec(ExecInvocation)
         case initCommand
@@ -80,6 +81,7 @@ struct CLI {
           config set [KEY VALUE]           update the env file
           exec [options] -- <cmd...>       sync, execute, pull
           provision --script <path>        run a setup script on the worker
+          version, --version               print the version of e2e
 
         options (common):
           -e, --env-file <path>            env file, dotenv syntax (default: .e2e.env)
@@ -155,6 +157,9 @@ struct CLI {
                 return process.terminationStatus
             case .help:
                 fputs(Self.usageBanner + "\n", stderr)
+                return 0
+            case .version:
+                print(Version.current)
                 return 0
             case let .subcommandHelp(text):
                 fputs(text + "\n", stderr)
@@ -282,6 +287,11 @@ struct CLI {
         switch command {
         case "--help", "-h", "help":
             return .help
+        case "--version", "version":
+            guard userArguments.count == 1 else {
+                throw UsageError(message: "version does not accept arguments")
+            }
+            return .version
         case "ui":
             return try parseUI(arguments: userArguments.dropFirst())
         case "exec":

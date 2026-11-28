@@ -14,7 +14,7 @@
 
 ## Install or update locally
 
-From this checkout, run `./scripts/install-local`. It builds the current source in release mode and installs the executable and its XCTest driver together. Put `$HOME/.local/bin` first on your `PATH`. From any directory, `command -v e2e` should print `$HOME/.local/bin/e2e`, and `e2e ui observe --help` should list `--tree-only`. Rerun the same installer after updating the checkout.
+From this checkout, run `./scripts/install-local`. It builds the current source in release mode and installs the executable and its XCTest driver together. Put `$HOME/.local/bin` first on your `PATH`. From any directory, `command -v e2e` should print `$HOME/.local/bin/e2e`, and `e2e --version` should print the newest release in CHANGELOG.md. Rerun the same installer after updating the checkout.
 
 ## Upgrading from 0.7
 
@@ -259,6 +259,15 @@ The worker, an Apple Silicon Mac with a signed-in user, needs Xcode with working
 For a repeatable TextEdit smoke run, execute `scripts/ui-smoke` from a configured project (optionally pass `--env-file PATH`). It opens a disposable document, verifies a unique typed marker in the accessibility tree and retrieves a PNG and session archive.
 
 If the last request has no receipt (outcome `unknown`) and `stop` cannot finish, use `e2e ui --session ID abort` with the ID returned by your `start`. Abort asks the session's test runner to stop, then ends its process group if needed. It collects the session archive, including logs, numbered requests (`request-N`) and the receipts (`receipt-N`) available when the test runner exits. An `unknown` outcome means the last request has no receipt. Verify its effect in the app before repeating it. If a test runner survives outside the session's process group, or a session started with an earlier driver is still running, identify and end that session's test runner on the worker and retry abort to collect evidence.
+
+### `e2e version`
+
+```
+e2e version
+e2e --version
+```
+
+Prints the version of `e2e`, for example `0.8.0`, on stdout and exits `0`.
 
 ## Exit codes
 
