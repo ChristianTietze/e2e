@@ -13,6 +13,7 @@ Phase inference:
 - lock: last argv item runs /usr/bin/lockf; the script runs locally for real, under `FAKE_LOCK_BASE` instead of /tmp
 - clear: last argv item starts with "rm -rf " and contains " && mkdir -p "
 - execute: last argv item starts with "cd " and contains " && "
+- end: last argv item ends a project command's process group with `kill`; the script runs locally for real, under `FAKE_LOCK_BASE`
 - doctor: last argv item is one of "rsync --version", "xcodebuild -version", "mise --version"
 - ui: last argv item starts with "python3 -c " (the `e2e ui` worker script); prints `FAKE_UI_REPLY` (default "{}")
 - otherwise: "unknown"
@@ -20,6 +21,8 @@ Phase inference:
 Failure controls:
 - If `FAKE_FAIL_PHASE` matches the inferred phase, exit with `FAKE_FAIL_CODE` (default 1).
 - With `FAKE_EXEC_WAIT_FILE` set, the execute phase waits until that file exists, at most 10 seconds.
+- With `FAKE_EXEC_ON_HOST=1`, the execute phase runs its remote command locally under `FAKE_LOCK_BASE`, in a new session
+  the way sshd does, so it outlives this fake when the fake is killed; the worker root must then exist on the host.
 - Otherwise exit 0.
 """
 
@@ -40,6 +43,8 @@ def infer_phase(argv: list[str]) -> str:
         return "clear"
     if last_arg.startswith("cd ") and " && " in last_arg:
         return "execute"
+    if "kill -s " in last_arg:
+        return "end"
     if last_arg in {"rsync --version", "xcodebuild -version", "mise --version"}:
         return "doctor"
     if last_arg.startswith("python3 -c "):
@@ -65,9 +70,12 @@ def main() -> int:
     if os.environ.get("FAKE_FAIL_PHASE", "") == phase:
         return int(os.environ.get("FAKE_FAIL_CODE", "1"))
 
-    if phase == "lock":
-        base = os.environ.get("FAKE_LOCK_BASE", "/tmp")
-        return subprocess.run(["sh", "-c", remote_command.replace("/tmp/e2e-lock-", base + "/e2e-lock-")]).returncode
+    base = os.environ.get("FAKE_LOCK_BASE", "/tmp")
+    on_host = remote_command.replace("/tmp/e2e-lock-", base + "/e2e-lock-")
+    if phase in ("lock", "end"):
+        return subprocess.run(["sh", "-c", on_host]).returncode
+    if phase == "execute" and os.environ.get("FAKE_EXEC_ON_HOST") == "1":
+        return subprocess.run(["sh", "-c", on_host], start_new_session=True).returncode
     gate = os.environ.get("FAKE_EXEC_WAIT_FILE")
     if phase == "execute" and gate:
         deadline = time.monotonic() + 10
