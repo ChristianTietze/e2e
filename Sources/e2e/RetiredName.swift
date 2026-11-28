@@ -52,7 +52,7 @@ struct RetiredKeyUse: Equatable {
     var hint: String {
         switch origin {
         case let .envFile(path): "\(key.renamed); rename it in \(path)"
-        case .environment: "\(key.renamed); rename it in the environment"
+        case .environment: "\(key.renamed); unset it, and rename it where it is exported (shell profile, CI)"
         }
     }
 
