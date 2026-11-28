@@ -189,7 +189,7 @@ Status lines go to stderr:
 
 The execute line reads `completed` whatever the command's exit code. A failed preflight, sync, clear or pull prints `failed after` and stops with `error: preflight failed (exit 255)`.
 
-`--dry-run` prints one line per phase, ready to paste into a shell:
+`--dry-run` prints one line per command, ready to paste into a shell. Pasted, the `[lock]` line takes the worker lock and holds it until its stdin closes (Ctrl-D), so later runs fail as busy meanwhile:
 
 ```
 [e2e] dry run: nothing executed. These commands would run, in order:
@@ -265,7 +265,7 @@ If the last request has no receipt (outcome `unknown`) and `stop` cannot finish,
 | `75`     | `exec` and `provision`: another run holds the worker root   |
 | any else | from `exec` and `provision`: see below                      |
 
-`exec` and `provision` forward the project command's exit code. When an earlier phase fails, they exit with that phase command's own code, for example `255` when ssh cannot connect during preflight. A failed pull decides the exit code only when the project command exited `0`.
+`exec` and `provision` forward the project command's exit code. When an earlier phase fails, they exit with that phase command's own code, for example `255` when ssh cannot connect during preflight. When taking the worker lock fails for another reason than a busy worker root, they print `error: could not lock the worker root (exit N)` and exit with the lock ssh's own code `N`. A failed pull decides the exit code only when the project command exited `0`.
 
 `doctor` exits `1` when any check fails. For `config set`, exit code `2` indicates an unknown key and exit code `1` indicates an invalid value or a write failure. `e2e ui` exits `1` when the worker reports an error and forwards ssh's code (for example `255`) when the worker is unreachable.
 
