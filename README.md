@@ -125,6 +125,8 @@ Updates a config key in the env file.
 - With `KEY VALUE`, writes the specified value non-interactively.
 - With no arguments, walks through every configuration key in order, showing the current value as the default. Press Enter to keep it, or type a new value. Only keys whose values change are written back to the file.
 
+When the env file still sets the retired key that the key replaces (for example `E2E_GUEST_ROOT` for `E2E_WORKER_ROOT`), its line is renamed in place, and the walkthrough offers its value.
+
 Validates types: integers for port/timeout keys, within their ranges (see [Configuration](#configuration)), booleans for toggle keys.
 
 ```bash

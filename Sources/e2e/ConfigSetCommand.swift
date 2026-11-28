@@ -17,8 +17,10 @@ enum ConfigSetCommand {
         }
     }
 
+    /// A retired key's line takes the name and value of its replacement in `updates`, or goes when the replacement has a line too.
     static func updateEnvFile(content: String, updates: [(key: String, value: String)]) -> String {
         let updateDict = Dictionary(updates.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last })
+        let presentKeys = Set(parseEnvFileKeys(content: content).map(\.key))
         var updatedKeys = Set<String>()
 
         var lines: [String]
@@ -31,20 +33,27 @@ enum ConfigSetCommand {
             }
         }
 
+        var droppedLines = IndexSet()
         for i in lines.indices {
             let trimmed = lines[i].trimmingCharacters(in: .whitespaces)
             if trimmed.isEmpty || trimmed.hasPrefix("#") { continue }
 
             let normalizedLine = trimmed.hasPrefix("export ") ? String(trimmed.dropFirst(7)) : trimmed
             guard let eqIdx = normalizedLine.firstIndex(of: "=") else { continue }
-            let key = String(normalizedLine[..<eqIdx]).trimmingCharacters(in: .whitespaces)
+            let lineKey = String(normalizedLine[..<eqIdx]).trimmingCharacters(in: .whitespaces)
+            let key = RetiredName.key(lineKey)?.replacement ?? lineKey
 
             if let newValue = updateDict[key] {
+                if key != lineKey && presentKeys.contains(key) {
+                    droppedLines.insert(i)
+                    continue
+                }
                 let prefix = trimmed.hasPrefix("export ") ? "export " : ""
                 lines[i] = "\(prefix)\(key)=\(newValue)"
                 updatedKeys.insert(key)
             }
         }
+        lines = lines.indices.filter { !droppedLines.contains($0) }.map { lines[$0] }
 
         for key in ConfigKey.allCases.map(\.rawValue) {
             if let value = updateDict[key], !updatedKeys.contains(key) {
@@ -115,6 +124,7 @@ enum ConfigSetCommand {
                 promptWriter("error: could not write \(envFile): \(error.localizedDescription)\n")
                 return 1
             }
+            reportRenamedKeys(replacedBy: [key], in: content, envFile: envFile, writer: promptWriter)
             return 0
         }
 
@@ -126,7 +136,7 @@ enum ConfigSetCommand {
         var changes: [(key: String, value: String)] = []
 
         for key in ConfigKey.allCases.map(\.rawValue) {
-            let current = existing[key] ?? ""
+            let current = existing[key] ?? retiredKey(replacedBy: key, in: existing).flatMap { existing[$0.name] } ?? ""
             if current.isEmpty {
                 promptWriter("\(key): ")
             } else {
@@ -136,15 +146,16 @@ enum ConfigSetCommand {
                 break
             }
             let trimmed = input.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty {
+            let value = trimmed.isEmpty ? current : trimmed
+            if value.isEmpty {
                 continue
             }
-            if let error = validate(key: key, value: trimmed) {
+            if let error = validate(key: key, value: value) {
                 promptWriter("error: \(error)\n")
                 return 1
             }
-            if trimmed != current {
-                changes.append((key, trimmed))
+            if value != existing[key] {
+                changes.append((key, value))
             }
         }
 
@@ -159,6 +170,19 @@ enum ConfigSetCommand {
             promptWriter("error: could not write \(envFile): \(error.localizedDescription)\n")
             return 1
         }
+        reportRenamedKeys(replacedBy: changes.map(\.key), in: content, envFile: envFile, writer: promptWriter)
         return 0
+    }
+
+    /// The retired key that `key` replaces, when `existing` sets it.
+    private static func retiredKey(replacedBy key: String, in existing: [String: String]) -> RetiredName? {
+        RetiredName.keys.first { $0.replacement == key && existing[$0.name] != nil }
+    }
+
+    private static func reportRenamedKeys(replacedBy keys: [String], in content: String, envFile: String, writer: (String) -> Void) {
+        let existing = Dictionary(parseEnvFileKeys(content: content).map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last })
+        for retired in keys.compactMap({ retiredKey(replacedBy: $0, in: existing) }) {
+            writer("renamed \(retired.name) to \(retired.replacement) in \(envFile)\n")
+        }
     }
 }

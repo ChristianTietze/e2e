@@ -54,6 +54,20 @@ struct RetiredNameEndToEndTests {
     }
 
     @Test
+    func `config set renames the retired key it replaces, so the env file loads again`() async throws {
+        try writeEnvFile("old.env", "# worker\nexport E2E_GUEST_ROOT=/w\n")
+
+        let set = try await e2e.run(["config", "set", "-e", "old.env", "E2E_WORKER_ROOT", "/w2"])
+        let loaded = try await e2e.run(["config", "-e", "old.env", "E2E_SSH_HOST"])
+
+        #expect(set.exitCode == 0)
+        #expect(set.stderr == "renamed E2E_GUEST_ROOT to E2E_WORKER_ROOT in old.env\n")
+        #expect(try String(contentsOf: e2e.hostRoot.appendingPathComponent("old.env"), encoding: .utf8) == "# worker\nexport E2E_WORKER_ROOT=/w2\n")
+        #expect(loaded.exitCode == 0)
+        #expect(loaded.stdout == "vm.local (from environment)\n")
+    }
+
+    @Test
     func `config refuses to print a retired key`() async throws {
         let result = try await e2e.run(["config", "E2E_GUEST_OUT"])
 

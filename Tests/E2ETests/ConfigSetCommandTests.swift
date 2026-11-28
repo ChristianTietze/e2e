@@ -111,6 +111,48 @@ struct ConfigSetCommandTests {
         #expect(written == [])
     }
 
+    @Test(arguments: [
+        ("# worker\nexport E2E_GUEST_ROOT=/w\nE2E_SSH_HOST=vm\n", "# worker\nexport E2E_WORKER_ROOT=/w2\nE2E_SSH_HOST=vm\n"),
+        ("E2E_GUEST_ROOT=/a\nE2E_WORKER_ROOT=/b\n", "E2E_WORKER_ROOT=/w2\n"),
+    ])
+    func `setting a key renames its retired key in place`(before: String, after: String) {
+        var written: [String] = []
+        var messages: [String] = []
+
+        let result = ConfigSetCommand.run(
+            key: "E2E_WORKER_ROOT",
+            value: "/w2",
+            envFile: "old.env",
+            promptWriter: { messages.append($0) },
+            fileReader: { _ in before },
+            fileWriter: { _, content in written.append(content) }
+        )
+
+        #expect(result == 0)
+        #expect(written == [after])
+        #expect(messages == ["renamed E2E_GUEST_ROOT to E2E_WORKER_ROOT in old.env\n"])
+    }
+
+    @Test func `interactive offers a retired key's value and renames it when kept`() {
+        var written: [String] = []
+        var prompts: [String] = []
+
+        let result = ConfigSetCommand.run(
+            key: nil,
+            value: nil,
+            envFile: "old.env",
+            promptReader: answers(Array(repeating: "", count: 8)),
+            promptWriter: { prompts.append($0) },
+            fileReader: { _ in "E2E_SSH_HOST=vm\nE2E_GUEST_ROOT=/w\n" },
+            fileWriter: { _, content in written.append(content) }
+        )
+
+        #expect(result == 0)
+        #expect(prompts.contains("E2E_WORKER_ROOT [/w]: "))
+        #expect(prompts.last == "renamed E2E_GUEST_ROOT to E2E_WORKER_ROOT in old.env\n")
+        #expect(written == ["E2E_SSH_HOST=vm\nE2E_WORKER_ROOT=/w\n"])
+    }
+
     /// A prompt reader that returns `inputs` in order, then end of input.
     private func answers(_ inputs: [String]) -> () -> String? {
         var remaining = inputs[...]
