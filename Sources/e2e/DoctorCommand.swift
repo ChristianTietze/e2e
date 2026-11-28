@@ -169,6 +169,8 @@ enum DoctorCommand {
                 return ["set \(key.rawValue) to \(allowed.integerDescription) (current: '\(value)') and rerun `e2e doctor`"]
             case let .retiredKeys(uses):
                 return uses.map(\.hint)
+            case let .historyOverlapsHostOut(history, hostOut):
+                return ["set E2E_HISTORY_DIR and E2E_HOST_OUT so that neither lies inside the other, since each pull overwrites host out (current: E2E_HISTORY_DIR '\(history.path)', E2E_HOST_OUT '\(hostOut.path)') and rerun `e2e doctor`"]
             }
         case let usageError as CLI.UsageError:
             if usageError.message.hasPrefix("E2E_HOST_ROOT does not exist") {

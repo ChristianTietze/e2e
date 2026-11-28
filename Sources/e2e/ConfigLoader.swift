@@ -7,6 +7,8 @@ enum ConfigLoaderError: Error, Equatable {
     case outOfRange(key: ConfigKey, value: String, allowed: ClosedRange<Int>)
     /// Every retired key that is set, never empty.
     case retiredKeys([RetiredKeyUse])
+    /// The history equals host out or one lies inside the other, so a pull would overwrite the history.
+    case historyOverlapsHostOut(history: HostPath, hostOut: HostPath)
 }
 
 struct ConfigSources {
@@ -84,7 +86,11 @@ enum ConfigLoader {
         let hostRoot = try values.string(.hostRoot)
         let workerRoot = try values.string(.workerRoot)
         let workerOut = try values.string(.workerOut)
-        let hostOut = try values.string(.hostOut)
+        let hostOutPath = HostPath(try values.string(.hostOut), relativeTo: workingDirectory)
+        let historyDir = values.hostPath(.historyDir, hostRoot: HostPath(hostRoot, relativeTo: workingDirectory))
+        if historyDir.contains(hostOutPath) || hostOutPath.contains(historyDir) {
+            throw ConfigLoaderError.historyOverlapsHostOut(history: historyDir, hostOut: hostOutPath)
+        }
 
         return E2EConfig(
             ssh: WorkerConnection(
@@ -97,8 +103,8 @@ enum ConfigLoader {
             hostRoot: HostPath(hostRoot, relativeTo: workingDirectory),
             workerRoot: WorkerPath(path: workerRoot),
             workerOut: WorkerPath(path: workerOut),
-            hostOut: HostPath(hostOut, relativeTo: workingDirectory),
-            historyDir: values.hostPath(.historyDir, hostRoot: HostPath(hostRoot, relativeTo: workingDirectory)),
+            hostOut: hostOutPath,
+            historyDir: historyDir,
             rsyncOpts: ShellWords(parsing: try values.string(.rsyncOpts)),
             rsyncExcludes: excludePatterns(values.configured(.rsyncExcludes) ?? ""),
             rsyncExcludeFile: values.hostPath(.rsyncExcludeFile),

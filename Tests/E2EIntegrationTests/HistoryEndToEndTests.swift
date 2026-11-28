@@ -47,4 +47,21 @@ struct HistoryEndToEndTests {
         #expect(succeeded.stderr.contains("[e2e] run folder not saved: "))
         #expect(failed.exitCode == 7)
     }
+
+    @Test
+    func `a history inside host out is a config error before anything runs`() async throws {
+        let result = try await e2e.run(["exec", "--", "true"], environment: ["E2E_HOST_OUT": "./out", "E2E_HISTORY_DIR": "out/history"])
+
+        #expect(result.exitCode == 1)
+        let workingDirectory = try #require(realpath(e2e.hostRoot.path, nil))
+        defer { free(workingDirectory) }
+        let hostRoot = String(cString: workingDirectory)
+        #expect(result.stderr == """
+        [ ] config loaded
+            hint: set E2E_HISTORY_DIR and E2E_HOST_OUT so that neither lies inside the other, since each pull overwrites host out \
+        (current: E2E_HISTORY_DIR '\(hostRoot)/out/history', E2E_HOST_OUT '\(hostRoot)/out') and rerun `e2e doctor`
+
+        """)
+        #expect(result.fakeCalls == [])
+    }
 }

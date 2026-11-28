@@ -12,7 +12,7 @@ enum ConfigSetCommand {
             return "'\(key)' requires a boolean value (0, 1, true, false)"
         case let .outOfRange(_, _, allowed)?:
             return "'\(key)' requires \(allowed.integerDescription)"
-        case .missingRequiredKey?, .retiredKeys?, nil:
+        case .missingRequiredKey?, .retiredKeys?, .historyOverlapsHostOut?, nil:
             return nil
         }
     }

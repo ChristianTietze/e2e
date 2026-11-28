@@ -183,6 +183,41 @@ struct ConfigLoaderDotenvSuite {
     }
 }
 
+@Suite("Config Loader: History and Host Out")
+struct ConfigLoaderHistorySuite {
+    @Test(arguments: [
+        (["E2E_HISTORY_DIR": "/host/out"], "/host/out", "/host/out"),
+        (["E2E_HISTORY_DIR": "/host/out/history"], "/host/out/history", "/host/out"),
+        (["E2E_HISTORY_DIR": "/host/kept", "E2E_HOST_OUT": "/host/kept/out"], "/host/kept", "/host/kept/out"),
+        (["E2E_HISTORY_DIR": "out/history", "E2E_HOST_OUT": "./out/"], "/work/out/history", "/work/out"),
+        (["E2E_HOST_OUT": "/host"], "/host/e2e-history", "/host"),
+    ])
+    func `refuses a history that lies in host out, or host out in the history`(
+        overrides: [String: String],
+        history: String,
+        hostOut: String
+    ) {
+        let error = #expect(throws: ConfigLoaderError.self) {
+            _ = try ConfigLoader.load(from: environment(overrides), workingDirectory: "/work")
+        }
+        #expect(error == .historyOverlapsHostOut(
+            history: HostPath(history, relativeTo: "/"),
+            hostOut: HostPath(hostOut, relativeTo: "/")
+        ))
+    }
+
+    @Test(arguments: [
+        (["E2E_HISTORY_DIR": "/host/out2"], "/host/out2"),
+        (["E2E_HISTORY_DIR": "/host/ou"], "/host/ou"),
+        ([:], "/host/e2e-history"),
+    ])
+    func `accepts a history beside host out`(overrides: [String: String], history: String) throws {
+        let config = try ConfigLoader.load(from: environment(overrides), workingDirectory: "/work")
+
+        #expect(config.historyDir.path == history)
+    }
+}
+
 @Suite("Config Loader: Rsync Excludes")
 struct ConfigLoaderRsyncExcludeFileSuite {
     @Test(arguments: [

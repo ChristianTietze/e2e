@@ -10,4 +10,10 @@ struct HostPath: Equatable {
         let base = URL(fileURLWithPath: workingDirectory, isDirectory: true)
         self.path = URL(fileURLWithPath: expandedPath, relativeTo: base).absoluteURL.standardized.path
     }
+
+    /// Whether `other` is this path or lies below it, compared by path component.
+    func contains(_ other: HostPath) -> Bool {
+        let components = path.split(separator: "/")
+        return Array(other.path.split(separator: "/").prefix(components.count)) == components
+    }
 }
