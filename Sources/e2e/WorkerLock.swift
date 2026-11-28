@@ -49,23 +49,30 @@ enum WorkerLock {
     }
 
     /// The ssh command that takes the worker root's lock, prints `locked`, then holds it until its stdin closes.
-    /// Spellings of the worker root that differ only in repeated or trailing slashes share one lock.
     /// When another run holds it, the command prints that run's holder line and exits `busyExitCode`.
     static func args(config: E2EConfig, holder: String) -> [String] {
-        let root = config.workerRoot.path
-        let lockKey = (root.hasPrefix("/") ? "/" : "") + root.split(separator: "/").joined(separator: "/")
-        let digest = SHA256.hash(data: Data(lockKey.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
         let script = [
             "umask 077",
-            "d=/tmp/e2e-lock-$(id -u)",
+            "d=\(directory)",
             "mkdir -p \"$d\" || exit 1",
-            "f=\"$d/\(digest)\"",
+            "f=\"$d/\(fileName(workerRoot: config.workerRoot))\"",
             "/usr/bin/lockf -s -t 0 \"$f.lock\" sh -c 'printf \"%s\\n\" \"$1\" > \"$0.holder\"; echo locked; exec cat' \"$f\" \(SSHRsync.shellQuote(holder))",
             "s=$?",
             "if [ $s -eq \(busyExitCode) ]; then cat \"$f.holder\" 2>/dev/null; fi",
             "exit $s",
         ].joined(separator: "; ")
         return SSHRsync.sshArgs(config: config, remoteCommand: script)
+    }
+
+    /// The worker directory that holds every lock of the worker login, as a shell word that expands `$(id -u)`.
+    static let directory = "/tmp/e2e-lock-$(id -u)"
+
+    /// The name the worker root's lock files share in `directory`, before their extension.
+    /// Spellings of the worker root that differ only in repeated or trailing slashes share one name.
+    static func fileName(workerRoot: WorkerPath) -> String {
+        let root = workerRoot.path
+        let lockKey = (root.hasPrefix("/") ? "/" : "") + root.split(separator: "/").joined(separator: "/")
+        return SHA256.hash(data: Data(lockKey.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     /// Takes the lock with `command`, an argv from `args(config:holder:)`.
