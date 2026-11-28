@@ -363,7 +363,7 @@ struct CLI {
                 options.connectTimeout = try connectTimeout(arguments, at: index + 1)
                 index += 2
             default:
-                try RetiredName.refuseFlag(arg)
+                try RetiredName.refuseFlag(arg, in: .exec)
                 throw UsageError(message: "unknown exec option '\(arg)'")
             }
         }
@@ -394,7 +394,7 @@ struct CLI {
                 options.connectTimeout = try connectTimeout(arguments, at: index + 1)
                 index += 2
             default:
-                try RetiredName.refuseFlag(arg)
+                try RetiredName.refuseFlag(arg, in: .provision)
                 throw UsageError(message: "unknown provision option '\(arg)'")
             }
         }
@@ -421,7 +421,7 @@ struct CLI {
                 options.connectTimeout = try connectTimeout(arguments, at: index + 1)
                 index += 2
             default:
-                try RetiredName.refuseFlag(arg)
+                try RetiredName.refuseFlag(arg, in: .doctor)
                 if arg.hasPrefix("-") {
                     throw UsageError(message: "unknown doctor option '\(arg)'")
                 }

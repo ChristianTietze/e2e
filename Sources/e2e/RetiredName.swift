@@ -11,23 +11,24 @@ struct RetiredName: Equatable {
         RetiredName(name: "E2E_TIMEOUT_SSH", replacement: ConfigKey.connectTimeout.rawValue, release: "0.8"),
     ]
 
-    static let flags = [
-        RetiredName(name: "--timeout-ssh", replacement: "--connect-timeout", release: "0.8"),
-        RetiredName(name: "--label", replacement: "--text", release: "0.8"),
+    /// The argument lists that took a flag before it was retired.
+    enum FlagParser {
+        case exec, provision, doctor, uiOptions, uiSelector
+    }
+
+    static let flags: [(flag: RetiredName, parsers: Set<FlagParser>)] = [
+        (RetiredName(name: "--timeout-ssh", replacement: "--connect-timeout", release: "0.8"), [.exec, .provision, .doctor, .uiOptions]),
+        (RetiredName(name: "--label", replacement: "--text", release: "0.8"), [.uiSelector]),
     ]
 
     static func key(_ name: String) -> RetiredName? {
         keys.first { $0.name == name }
     }
 
-    static func flag(_ name: String) -> RetiredName? {
-        flags.first { $0.name == name }
-    }
-
-    /// A usage error naming the replacement when `argument` is a retired flag.
-    static func refuseFlag(_ argument: String) throws(CLI.UsageError) {
-        if let retired = flag(argument) {
-            throw CLI.UsageError(message: retired.renamed)
+    /// A usage error naming the replacement when `argument` is a flag that `parser` took before it was retired.
+    static func refuseFlag(_ argument: String, in parser: FlagParser) throws(CLI.UsageError) {
+        if let retired = flags.first(where: { $0.flag.name == argument && $0.parsers.contains(parser) }) {
+            throw CLI.UsageError(message: retired.flag.renamed)
         }
     }
 

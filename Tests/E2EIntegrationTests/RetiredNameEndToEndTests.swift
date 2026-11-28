@@ -100,4 +100,17 @@ struct RetiredNameEndToEndTests {
         #expect(result.stderr.hasPrefix("error: --label was renamed to --text in 0.8\n"))
         #expect(result.phases == [])
     }
+
+    @Test(arguments: [
+        (["exec", "--label", "x", "--", "true"], "error: unknown exec option '--label'\n"),
+        (["doctor", "--label", "x"], "error: unknown doctor option '--label'\n"),
+        (["ui", "-e", ".e2e.env", "--label", "OK"], "error: unknown UI action or option '--label'\n"),
+        (["ui", "--label", "OK"], "error: unknown UI action or option '--label'\n"),
+    ])
+    func `a retired flag is an ordinary unknown option where it never belonged`(arguments: [String], diagnostic: String) async throws {
+        let result = try await e2e.run(arguments)
+
+        #expect(result.exitCode == 2)
+        #expect(result.stderr.hasPrefix(diagnostic))
+    }
 }

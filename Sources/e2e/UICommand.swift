@@ -32,7 +32,7 @@ extension CLI {
         var options = ExecOptions()
         var session: String?
         while let flag = args.first {
-            try RetiredName.refuseFlag(flag)
+            try RetiredName.refuseFlag(flag, in: .uiOptions)
             guard ["--env-file", "-e", "--connect-timeout", "-t", "--session"].contains(flag) else { break }
             args = args.dropFirst()
             guard let value = args.popFirst(), !value.isEmpty, !value.hasPrefix("-") else {
@@ -96,7 +96,7 @@ extension CLI {
             ) != nil
         case .click, .read:
             for selector in stride(from: 0, to: operands.count, by: 2).map({ operands[$0] }) {
-                try RetiredName.refuseFlag(selector)
+                try RetiredName.refuseFlag(selector, in: .uiSelector)
             }
             if action == .click, operands.first == "--point" {
                 valid = operands.count == 3 && operands.dropFirst().allSatisfy { Double($0)?.isFinite == true }
