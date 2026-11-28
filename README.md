@@ -64,15 +64,15 @@ e2e doctor [-e|--env-file <path>] [-t|--connect-timeout <seconds>]
 
 Runs a checklist that validates your setup end-to-end:
 
-| # | Check                    | What it does                                             |
-|---|--------------------------|----------------------------------------------------------|
-| 1 | config loaded            | parses config and checks required keys                   |
-| 2 | host tools present       | looks for `ssh`, `rsync`, `xcodebuild` on PATH           |
-| 3 | host rsync `--mkpath`    | runs `rsync --mkpath --version` to verify support        |
-| 4 | ssh reaches the worker   | `ssh <opts> user@host "echo ok"`                         |
-| 5 | worker tools reachable   | checks `rsync`, `xcodebuild`, `mise` over SSH            |
-| 6 | host xcodebuild readable | runs `xcodebuild -version` locally                       |
-| 7 | host/worker Xcode parity | compares `xcodebuild -version` output; fails on mismatch |
+| # | Check                                    | What it does                                                                         |
+|---|------------------------------------------|--------------------------------------------------------------------------------------|
+| 1 | `config loaded`                          | parses config and checks required keys                                               |
+| 2 | `host tool present: X`                   | looks for `ssh`, `rsync`, `xcodebuild` on PATH; `host tool missing: X` when it fails |
+| 3 | `host rsync supports --mkpath`           | runs `rsync --mkpath --version` to verify support                                    |
+| 4 | `ssh reaches the worker`                 | `ssh <opts> user@host "echo ok"`                                                     |
+| 5 | `worker tool reachable: X`               | checks `rsync`, `xcodebuild`, `mise` over SSH                                        |
+| 6 | `host xcodebuild version readable`       | runs `xcodebuild -version` locally; listed only when it fails                        |
+| 7 | `host/worker xcodebuild -version parity` | compares `xcodebuild -version` output; fails on mismatch                             |
 
 Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint) or `[-]` (skipped). When SSH is unreachable, the worker checks are skipped rather than reported as missing tools:
 
