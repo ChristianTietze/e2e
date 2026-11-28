@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Sync leaves out host out when it lies inside the host root, as it already left out the history: with `E2E_HOST_OUT=./e2e-out`, the sync command gains `--exclude /e2e-out/`. Earlier versions uploaded the previous pull back to the worker on every sync unless an exclude pattern named host out, as the `init` template does. How to migrate: nothing to change; a copy of host out that an earlier sync left in the worker root stays there, since sync no longer touches it, and can be deleted. Closes #26.
 - README says exit `75` means a busy worker only when stderr has a line starting with `error: worker busy:`, since `exec` also forwards a project command's own `75`. Retry only when that line is present. Closes #29.
 - README and `e2e ui click --help`/`read --help` describe which matches a selector with several matches lists: at most five, by identifier, title and label; only those in windows when any lies in a window; the rest counted as `(N more not shown)`. They said it lists each match.
 
