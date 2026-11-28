@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `e2e --version` and `e2e version` print the installed version, such as `0.8.0`, on stdout and exit `0`, so every host can confirm it runs the release an upgrade requires. Extra arguments are a usage error (exit `2`). README's install check uses it instead of `observe --help`, which also passed on 0.7. Closes #24.
+
 ### Changed
 
 - `e2e ui` splits the refusal `Test runner ended or the last request has no receipt; inspect status for this session before retry` into two, each naming the next command: `Test runner ended; run e2e ui --session <ID> stop to collect evidence`, and `Request <N> has no receipt and its input may have reached the app; run e2e ui --session <ID> status before retry, and if the outcome stays unknown, verify the app's state, then run e2e ui --session <ID> abort`. README describes the two shapes of a failed action: an error receipt on stdout, safe to retry, and a refusal on stderr with empty stdout. How to migrate: scripts that match the old text match `Test runner ended` or `has no receipt` instead. Closes #28.
