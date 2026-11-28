@@ -31,10 +31,9 @@ extension CLI {
         var args = arguments
         var options = ExecOptions()
         var session: String?
-        if let first = args.first {
-            try RetiredName.refuseFlag(first)
-        }
-        while let flag = args.first, ["--env-file", "-e", "--connect-timeout", "-t", "--session"].contains(flag) {
+        while let flag = args.first {
+            try RetiredName.refuseFlag(flag)
+            guard ["--env-file", "-e", "--connect-timeout", "-t", "--session"].contains(flag) else { break }
             args = args.dropFirst()
             guard let value = args.popFirst(), !value.isEmpty, !value.hasPrefix("-") else {
                 throw UsageError(message: "missing value for \(flag)")
@@ -96,7 +95,7 @@ extension CLI {
                 options: .regularExpression
             ) != nil
         case .click, .read:
-            if let selector = operands.first {
+            for selector in stride(from: 0, to: operands.count, by: 2).map({ operands[$0] }) {
                 try RetiredName.refuseFlag(selector)
             }
             if action == .click, operands.first == "--point" {

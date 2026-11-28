@@ -70,13 +70,17 @@ struct RetiredNameEndToEndTests {
         #expect(result.phases == [])
     }
 
+    private static let session = String(repeating: "a", count: 32)
+
     @Test(arguments: [
         ["exec", "--timeout-ssh", "5", "--", "echo", "ok"],
         ["provision", "--timeout-ssh", "5", "--script", "setup.sh"],
         ["doctor", "--timeout-ssh", "5"],
         ["ui", "--timeout-ssh", "5", "status"],
+        ["ui", "-e", ".e2e.env", "--timeout-ssh", "9", "status"],
+        ["ui", "--session", session, "--timeout-ssh", "3", "status"],
     ])
-    func `every parser refuses a retired flag as a usage error that names its replacement`(arguments: [String]) async throws {
+    func `every parser that took the connect timeout refuses its retired flag in any option position`(arguments: [String]) async throws {
         let result = try await e2e.run(arguments)
 
         #expect(result.exitCode == 2)
@@ -84,9 +88,13 @@ struct RetiredNameEndToEndTests {
         #expect(result.phases == [])
     }
 
-    @Test(arguments: [["click", "--label", "Save"], ["read", "--label", "Save"]])
+    @Test(arguments: [
+        ["click", "--label", "Save"],
+        ["read", "--label", "Save"],
+        ["click", "--text", "Save", "--label", "Save"],
+    ])
     func `ui refuses the retired label selector, naming text`(action: [String]) async throws {
-        let result = try await e2e.run(["ui", "--session", String(repeating: "a", count: 32)] + action)
+        let result = try await e2e.run(["ui", "--session", Self.session] + action)
 
         #expect(result.exitCode == 2)
         #expect(result.stderr.hasPrefix("error: --label was renamed to --text in 0.8\n"))
