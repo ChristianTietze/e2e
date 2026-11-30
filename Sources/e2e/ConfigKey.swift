@@ -7,6 +7,7 @@ enum ConfigKey: String, CaseIterable {
     case hostRoot = "E2E_HOST_ROOT"
     case workerRoot = "E2E_WORKER_ROOT"
     case workerOut = "E2E_WORKER_OUT"
+    case lockName = "E2E_LOCK_NAME"
     case hostOut = "E2E_HOST_OUT"
     case historyDir = "E2E_HISTORY_DIR"
     case rsyncOpts = "E2E_RSYNC_OPTS"
@@ -23,6 +24,7 @@ enum ConfigKey: String, CaseIterable {
         case words
         case integer(allowed: ClosedRange<Int>)
         case boolean
+        case lockName
     }
 
     /// What loading takes for a key that is unset, or set to an empty value other than empty words.
@@ -48,6 +50,8 @@ enum ConfigKey: String, CaseIterable {
             .integer(allowed: WorkerConnection.ConnectTimeout.allowed)
         case .clearWorkerOut, .printCommand:
             .boolean
+        case .lockName:
+            .lockName
         case .sshHost, .sshUser, .hostRoot, .workerRoot, .workerOut, .hostOut, .historyDir, .rsyncExcludes, .rsyncExcludeFile, .traceFile:
             .text
         }
@@ -73,7 +77,7 @@ enum ConfigKey: String, CaseIterable {
             .value("5")
         case .printCommand:
             .value("0")
-        case .rsyncExcludes, .traceFile:
+        case .rsyncExcludes, .traceFile, .lockName:
             .absent
         }
     }
@@ -110,6 +114,10 @@ enum ConfigKey: String, CaseIterable {
                 }
             case .boolean:
                 _ = try boolean(raw)
+            case .lockName:
+                guard LockName(raw) != nil else {
+                    throw .invalidLockName(value: raw)
+                }
             }
             return nil
         } catch {

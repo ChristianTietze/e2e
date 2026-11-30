@@ -5,6 +5,7 @@ enum ConfigLoaderError: Error, Equatable {
     case invalidInteger(key: ConfigKey, value: String)
     case invalidBoolean(key: ConfigKey, value: String)
     case outOfRange(key: ConfigKey, value: String, allowed: ClosedRange<Int>)
+    case invalidLockName(value: String)
     /// Every retired key that is set, never empty.
     case retiredKeys([RetiredKeyUse])
     /// The history equals host out or one lies inside the other, so a pull would overwrite the history.
@@ -103,6 +104,7 @@ enum ConfigLoader {
             hostRoot: HostPath(hostRoot, relativeTo: workingDirectory),
             workerRoot: WorkerPath(path: workerRoot),
             workerOut: WorkerPath(path: workerOut),
+            lockName: try values.lockName(),
             hostOut: hostOutPath,
             historyDir: historyDir,
             rsyncOpts: ShellWords(parsing: try values.string(.rsyncOpts)),
@@ -148,6 +150,14 @@ enum ConfigLoader {
 
         func boolean(_ key: ConfigKey) throws(ConfigLoaderError) -> Bool {
             try key.boolean(string(key))
+        }
+
+        func lockName() throws(ConfigLoaderError) -> LockName? {
+            guard let raw = configured(.lockName) else { return nil }
+            guard let name = LockName(raw) else {
+                throw .invalidLockName(value: raw)
+            }
+            return name
         }
 
         /// The configured path trimmed of surrounding whitespace, else the default inside `hostRoot`.

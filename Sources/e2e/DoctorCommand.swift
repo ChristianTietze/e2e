@@ -167,6 +167,8 @@ enum DoctorCommand {
                 return ["set \(key.rawValue) to 1/0 or true/false (current: '\(value)') and rerun `e2e doctor`"]
             case let .outOfRange(key, value, allowed):
                 return ["set \(key.rawValue) to \(allowed.integerDescription) (current: '\(value)') and rerun `e2e doctor`"]
+            case let .invalidLockName(value):
+                return ["set E2E_LOCK_NAME to \(LockName.requirement) (current: '\(value)') and rerun `e2e doctor`"]
             case let .retiredKeys(uses):
                 return uses.map(\.hint)
             case let .historyOverlapsHostOut(history, hostOut):

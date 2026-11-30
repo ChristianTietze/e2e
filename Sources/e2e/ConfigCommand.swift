@@ -39,6 +39,7 @@ enum ConfigCommand {
         case .hostRoot: config.hostRoot.path
         case .workerRoot: config.workerRoot.path
         case .workerOut: config.workerOut.path
+        case .lockName: config.lockName?.name ?? ""
         case .hostOut: config.hostOut.path
         case .historyDir: config.historyDir.path
         case .rsyncOpts: config.rsyncOpts.line

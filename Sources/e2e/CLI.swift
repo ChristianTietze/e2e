@@ -567,6 +567,7 @@ struct CLI {
             hostRoot: baseConfig.hostRoot,
             workerRoot: baseConfig.workerRoot,
             workerOut: baseConfig.workerOut,
+            lockName: baseConfig.lockName,
             hostOut: baseConfig.hostOut,
             historyDir: baseConfig.historyDir,
             rsyncOpts: baseConfig.rsyncOpts,
