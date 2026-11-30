@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `E2E_LOCK_NAME` lets runs on different worker roots take turns on one worker: a run with a lock name takes `/tmp/e2e-lock-<uid>/name-<name>.lock` before its worker root's lock, and a second run with the same name fails with `error: worker busy: another run holds lock <name> (...)` and exit code `75`. The name is one or more ASCII letters, digits, `.`, `_` or `-`. A run without one locks only its worker root, as before.
+- `E2E_LOCK_WAIT` makes a run wait up to that many seconds for each held lock instead of failing at once. While it waits, it prints `[e2e] worker busy: another run holds <worker root or lock name> (since …); waiting up to <seconds> seconds`, then `[e2e] lock taken after waiting <n>s`. A wait that runs out fails as busy, with exit code `75`; Ctrl-C or SIGTERM ends it. The default `0` fails at once, as before.
 
 ### Fixed
 

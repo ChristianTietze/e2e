@@ -17,9 +17,14 @@ enum WorkerLock {
         /// Who holds the lock, as that run recorded it, or empty when unknown.
         let holder: String
 
-        var description: String {
+        var description: String { "\(situation); retry when it ends" }
+
+        /// The status line of a run that waits up to `seconds` for this lock.
+        func waiting(seconds: Int) -> String { "\(situation); waiting up to \(seconds) seconds" }
+
+        private var situation: String {
             let since = holder.isEmpty ? "" : " (\(holder))"
-            return "worker busy: another run holds \(held)\(since); retry when it ends"
+            return "worker busy: another run holds \(held)\(since)"
         }
     }
 
@@ -89,25 +94,30 @@ enum WorkerLock {
 
     /// The ssh command that takes the lock name's lock, if any, then the worker root's, prints `locked`,
     /// then holds both until its stdin closes or brings no line for `liveness.timeoutSeconds`.
-    /// When another run holds one, the command prints `namedBusyMarker` if that is the lock name's,
-    /// then that run's holder line, and exits `busyExitCode`.
+    /// When another run holds one, the command prints `namedBusyMarker` if that is the lock name's, then that run's holder line;
+    /// with a lock wait it then prints `waitingMarker` and waits up to that long for each lock.
+    /// When the lock stays held, it prints the holder once more and exits `busyExitCode`.
     static func args(config: E2EConfig, holder: String, liveness: Liveness = .standard) -> [String] {
         let wait = "while IFS= read -r -t \(liveness.timeoutSeconds) _; do :; done"
-        let lockRoot = "/usr/bin/lockf -s -t 0 \"$f.lock\""
-        let lines: [String]
+        let setup: [String]
+        let take: (Int) -> String
+        let held: String
         if let lockName = config.lockName {
-            lines = [
-                "n=\"$d/\(fileName(lockName: lockName))\"",
-                "/usr/bin/lockf -s -t 0 \"$n.lock\" \(lockRoot) /bin/bash -c 'printf \"%s\\n\" \"$1\" > \"$0.holder\"; printf \"%s\\n\" \"$1\" > \"$2.holder\"; echo locked; \(wait)' \"$f\" \(SSHRsync.shellQuote(holder)) \"$n\"",
-                "s=$?",
-                "if [ $s -eq \(busyExitCode) ]; then if /usr/bin/lockf -s -t 0 \"$n.lock\" true; then cat \"$f.holder\"; else echo \(namedBusyMarker); cat \"$n.holder\"; fi 2>/dev/null; fi",
-            ]
+            setup = ["n=\"$d/\(fileName(lockName: lockName))\""]
+            take = { seconds in
+                "/usr/bin/lockf -s -t \(seconds) \"$n.lock\" /usr/bin/lockf -s -t \(seconds) \"$f.lock\" /bin/bash -c 'printf \"%s\\n\" \"$1\" > \"$0.holder\"; printf \"%s\\n\" \"$1\" > \"$2.holder\"; echo locked; \(wait)' \"$f\" \(SSHRsync.shellQuote(holder)) \"$n\""
+            }
+            held = "if /usr/bin/lockf -s -t 0 \"$n.lock\" true; then cat \"$f.holder\"; else echo \(namedBusyMarker); cat \"$n.holder\"; fi 2>/dev/null"
         } else {
-            lines = [
-                "\(lockRoot) /bin/bash -c 'printf \"%s\\n\" \"$1\" > \"$0.holder\"; echo locked; \(wait)' \"$f\" \(SSHRsync.shellQuote(holder))",
-                "s=$?",
-                "if [ $s -eq \(busyExitCode) ]; then cat \"$f.holder\" 2>/dev/null; fi",
-            ]
+            setup = []
+            take = { seconds in
+                "/usr/bin/lockf -s -t \(seconds) \"$f.lock\" /bin/bash -c 'printf \"%s\\n\" \"$1\" > \"$0.holder\"; echo locked; \(wait)' \"$f\" \(SSHRsync.shellQuote(holder))"
+            }
+            held = "cat \"$f.holder\" 2>/dev/null"
+        }
+        var waiting: [String] = []
+        if config.lockWait.seconds > 0 {
+            waiting = ["if [ $s -eq \(busyExitCode) ]; then \(held); echo \(waitingMarker); \(take(config.lockWait.seconds)); s=$?; fi"]
         }
         // The holder runs under bash, not sh: on a worker whose /bin/sh is dash, `read -t` fails at once.
         let script = (
@@ -116,10 +126,17 @@ enum WorkerLock {
                 "d=\(directory)",
                 "mkdir -p \"$d\" || exit 1",
                 "f=\"$d/\(fileName(workerRoot: config.workerRoot))\"",
-            ] + lines + ["exit $s"]
+            ]
+            + setup
+            + [take(0), "s=$?"]
+            + waiting
+            + ["if [ $s -eq \(busyExitCode) ]; then \(held); fi", "exit $s"]
         ).joined(separator: "; ")
         return SSHRsync.sshArgs(config: config, remoteCommand: script)
     }
+
+    /// The line a lock command prints after the holder when it starts to wait for a held lock.
+    static let waitingMarker = "waiting"
 
     /// The line a refused lock command prints before the holder when the lock name's lock is the one held.
     static let namedBusyMarker = "named"
@@ -141,7 +158,15 @@ enum WorkerLock {
     }
 
     /// Takes the lock with `command`, an argv from `args(config:holder:liveness:)` with the same `config` and `liveness`.
-    static func acquire(_ command: [String], config: E2EConfig, liveness: Liveness = .standard) throws -> Holder {
+    /// Calls `onWait` with the run that holds the lock when the command starts to wait for it.
+    /// An interruption while it waits gives up the wait and throws `Interrupted`.
+    static func acquire(
+        _ command: [String],
+        config: E2EConfig,
+        liveness: Liveness = .standard,
+        interruption: Interruption = Interruption(),
+        onWait: (Busy) -> Void = { _ in }
+    ) throws -> Holder {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = command
@@ -150,26 +175,65 @@ enum WorkerLock {
         process.standardInput = stdin
         process.standardOutput = stdout
         try process.run()
+        let wait = PendingWait(process)
+        interruption.whenReceived { wait.giveUp() }
+        defer { wait.end() }
 
-        var output = Data()
+        var unread = Data()
+        var lines: [String] = []
         while true {
             let chunk = stdout.fileHandleForReading.availableData
             if chunk.isEmpty { break }
-            output.append(chunk)
-            if String(decoding: output, as: UTF8.self).hasPrefix("locked\n") {
-                return Holder(process: process, stdin: stdin, heartbeatInterval: liveness.heartbeatInterval)
+            unread.append(chunk)
+            while let newline = unread.firstIndex(of: UInt8(ascii: "\n")) {
+                let line = String(decoding: unread[..<newline], as: UTF8.self)
+                unread.removeSubrange(...newline)
+                switch line {
+                case "locked":
+                    return Holder(process: process, stdin: stdin, heartbeatInterval: liveness.heartbeatInterval)
+                case waitingMarker:
+                    onWait(busy(lines, config: config))
+                    lines = []
+                default:
+                    lines.append(line)
+                }
             }
         }
         process.waitUntilExit()
-        let text = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        try interruption.check()
         if process.terminationStatus == busyExitCode {
-            if let lockName = config.lockName, text.hasPrefix(namedBusyMarker + "\n") || text == namedBusyMarker {
-                let holder = text.dropFirst(namedBusyMarker.count).trimmingCharacters(in: .whitespacesAndNewlines)
-                throw Busy(held: "lock \(lockName.name)", holder: holder)
-            }
-            throw Busy(held: config.workerRoot.path, holder: text)
+            throw busy(lines + [String(decoding: unread, as: UTF8.self)], config: config)
         }
         throw Failure(exitCode: process.terminationStatus == 0 ? 1 : process.terminationStatus)
+    }
+
+    /// Who holds the lock, from the lines a lock command prints about it.
+    private static func busy(_ lines: [String], config: E2EConfig) -> Busy {
+        var lines = lines
+        var held = config.workerRoot.path
+        if let lockName = config.lockName, lines.first == namedBusyMarker {
+            lines.removeFirst()
+            held = "lock \(lockName.name)"
+        }
+        return Busy(held: held, holder: lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// A lock command that may still be waiting, which an interruption ends until the lock is taken.
+    private final class PendingWait: @unchecked Sendable {
+        private let lock = NSLock()
+        private var process: Process?
+
+        init(_ process: Process) {
+            self.process = process
+        }
+
+        func giveUp() {
+            lock.withLock { process?.terminate() }
+        }
+
+        func end() {
+            lock.withLock { process = nil }
+        }
     }
 
     /// What a run records about itself in the lock, for example "since 2026-11-27T16:47:52.714Z from host mymac".

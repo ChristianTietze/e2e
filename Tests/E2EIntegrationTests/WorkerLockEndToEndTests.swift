@@ -55,6 +55,77 @@ struct WorkerLockEndToEndTests {
         #expect(first.exitCode == 0)
     }
 
+    @Test
+    func `a run with a lock wait says whom it waits for and goes on once the lock is free`() async throws {
+        let (first, second) = try await Self.secondRunWhileFirstHolds(
+            first: ["E2E_LOCK_NAME": "vm"],
+            second: ["E2E_LOCK_NAME": "vm", "E2E_LOCK_WAIT": "10", "E2E_WORKER_ROOT": "/worker/other", "E2E_WORKER_OUT": "/worker/other/out"],
+            whileWaiting: { _ in try await Task.sleep(for: .seconds(1)) }
+        )
+
+        #expect(second.exitCode == 0)
+        #expect(second.phases == ["preflight", "lock", "sync", "clear", "execute", "pull"])
+        #expect(second.stderr.contains("[e2e] worker busy: another run holds lock vm (since 20"))
+        #expect(second.stderr.contains("; waiting up to 10 seconds\n"))
+        #expect(second.stderr.contains("[e2e] lock taken after waiting "))
+        #expect(first.exitCode == 0)
+    }
+
+    @Test
+    func `a run whose lock wait runs out fails as busy`() async throws {
+        let (_, second) = try await Self.secondRunWhileFirstHolds(
+            first: [:],
+            second: ["E2E_LOCK_WAIT": "1"],
+            whileWaiting: { waiting in _ = try await waiting.finish() }
+        )
+
+        #expect(second.exitCode == 75)
+        #expect(second.phases == ["preflight", "lock"])
+        #expect(second.stderr.contains("; waiting up to 1 seconds\n"))
+        #expect(second.stderr.contains("error: worker busy: another run holds /worker/work (since 20"))
+    }
+
+    @Test
+    func `an interrupt ends a run that waits for the lock`() async throws {
+        let started = Date()
+        let (_, second) = try await Self.secondRunWhileFirstHolds(
+            first: [:],
+            second: ["E2E_LOCK_WAIT": "30"],
+            whileWaiting: { waiting in
+                try await Task.sleep(for: .seconds(1))
+                waiting.send(SIGINT)
+                _ = try await waiting.finish()
+            }
+        )
+
+        #expect(second.exitCode == 130)
+        #expect(second.phases == ["preflight", "lock"])
+        #expect(second.stderr.contains("error: interrupted by SIGINT"))
+        #expect(Date().timeIntervalSince(started) < 10)
+    }
+
+    /// Starts a second exec while a first exec holds its locks, runs `whileWaiting`, then lets the first one end.
+    private static func secondRunWhileFirstHolds(
+        first firstEnvironment: [String: String],
+        second secondEnvironment: [String: String],
+        whileWaiting: (EndToEndHarness.Running) async throws -> Void = { _ in }
+    ) async throws -> (first: EndToEndHarness.Result, second: EndToEndHarness.Result) {
+        let lockBase = FileManager.default.temporaryDirectory.appendingPathComponent("e2e-lock-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: lockBase, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: lockBase) }
+        let first = try EndToEndHarness()
+        let second = try EndToEndHarness()
+        let release = lockBase.appendingPathComponent("release-first-run")
+
+        let held = try first.start(["exec", "--", "make"], environment: firstEnvironment.merging(["FAKE_LOCK_BASE": lockBase.path, "FAKE_EXEC_WAIT_FILE": release.path]) { $1 })
+        try await waitForHolder(in: lockBase)
+        let waiting = try second.start(["exec", "--", "make"], environment: secondEnvironment.merging(["FAKE_LOCK_BASE": lockBase.path]) { $1 })
+        try await whileWaiting(waiting)
+        FileManager.default.createFile(atPath: release.path, contents: nil)
+        let firstResult = try await held.finish()
+        return (firstResult, try await waiting.finish())
+    }
+
     /// Runs a second exec on another worker root while a first exec on the default worker root holds its locks.
     private static func secondRunOnOtherRoot(
         firstLock: [String: String], secondLock: [String: String]

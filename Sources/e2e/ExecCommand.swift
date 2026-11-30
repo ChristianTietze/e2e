@@ -22,7 +22,7 @@ enum ExecCommand {
         clearWorkerOut: Bool = true,
         runID: String = RunHistory.newRunID(),
         runner: @escaping Runner = ProcessRunner.runInOwnProcessGroup,
-        lock: (() throws -> WorkerLock.Holder)? = nil,
+        lock: ((Interruption) throws -> WorkerLock.Holder)? = nil,
         history: RunHistory? = nil,
         interruption: Interruption = Interruption(),
         traceSink: any TraceSink = NoopTraceSink(),
@@ -41,7 +41,7 @@ enum ExecCommand {
             )
 
             try interruption.check()
-            let lockHolder = try lock?()
+            let lockHolder = try lock?(interruption)
             defer { lockHolder?.release() }
 
             try interruption.check()

@@ -606,14 +606,23 @@ struct CLI {
     }
 
     /// Takes the worker root's lock for a run started now, printing the command first when asked to.
-    private func lock(config: E2EConfig) -> () throws -> WorkerLock.Holder {
+    /// Reports a wait for a held lock, and how long it took, on stderr.
+    private func lock(config: E2EConfig) -> (Interruption) throws -> WorkerLock.Holder {
         let liveness = WorkerLock.Liveness.current
         let command = WorkerLock.args(config: config, holder: WorkerLock.holderLine(startedAt: Date()), liveness: liveness)
-        return {
+        return { interruption in
             if config.printCommand {
                 fputs("[e2e] $ \(ShellWords(command).line)\n", stderr)
             }
-            return try WorkerLock.acquire(command, config: config, liveness: liveness)
+            var waitStartedAt: Date?
+            let holder = try WorkerLock.acquire(command, config: config, liveness: liveness, interruption: interruption) { busy in
+                waitStartedAt = Date()
+                fputs("[e2e] \(busy.waiting(seconds: config.lockWait.seconds))\n", stderr)
+            }
+            if let waitStartedAt {
+                fputs("[e2e] lock taken after waiting \(Int(Date().timeIntervalSince(waitStartedAt).rounded()))s\n", stderr)
+            }
+            return holder
         }
     }
 
