@@ -8,6 +8,7 @@ enum ConfigKey: String, CaseIterable {
     case workerRoot = "E2E_WORKER_ROOT"
     case workerOut = "E2E_WORKER_OUT"
     case lockName = "E2E_LOCK_NAME"
+    case lockWait = "E2E_LOCK_WAIT"
     case hostOut = "E2E_HOST_OUT"
     case historyDir = "E2E_HISTORY_DIR"
     case rsyncOpts = "E2E_RSYNC_OPTS"
@@ -48,6 +49,8 @@ enum ConfigKey: String, CaseIterable {
             .integer(allowed: WorkerConnection.Port.allowed)
         case .connectTimeout:
             .integer(allowed: WorkerConnection.ConnectTimeout.allowed)
+        case .lockWait:
+            .integer(allowed: LockWait.allowed)
         case .clearWorkerOut, .printCommand:
             .boolean
         case .lockName:
@@ -75,6 +78,8 @@ enum ConfigKey: String, CaseIterable {
             .value("1")
         case .connectTimeout:
             .value("5")
+        case .lockWait:
+            .value("0")
         case .printCommand:
             .value("0")
         case .rsyncExcludes, .traceFile, .lockName:

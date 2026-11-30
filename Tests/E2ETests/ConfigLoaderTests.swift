@@ -113,6 +113,7 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         (["E2E_CONNECT_TIMEOUT": "0"], .outOfRange(key: .connectTimeout, value: "0", allowed: 1...Int.max)),
         (["E2E_CONNECT_TIMEOUT": "-5"], .outOfRange(key: .connectTimeout, value: "-5", allowed: 1...Int.max)),
         (["E2E_LOCK_NAME": "vm/ui"], .invalidLockName(value: "vm/ui")),
+        (["E2E_LOCK_WAIT": "-1"], .outOfRange(key: .lockWait, value: "-1", allowed: 0...Int.max)),
     ])
     func `rejects missing and malformed values by key`(overrides: [String: String], expected: ConfigLoaderError) {
         let error = #expect(throws: ConfigLoaderError.self) {

@@ -53,6 +53,8 @@ struct ConfigSetCommandTests {
         ("E2E_LOCK_NAME", "vm-1.ui_tests", nil),
         ("E2E_LOCK_NAME", "my vm", "'E2E_LOCK_NAME' requires one or more ASCII letters, digits, '.', '_' or '-'"),
         ("E2E_LOCK_NAME", "../vm", "'E2E_LOCK_NAME' requires one or more ASCII letters, digits, '.', '_' or '-'"),
+        ("E2E_LOCK_WAIT", "0", nil),
+        ("E2E_LOCK_WAIT", "-1", "'E2E_LOCK_WAIT' requires an integer of at least 0"),
         ("E2E_UNKNOWN", "anything", "unknown key 'E2E_UNKNOWN'"),
     ] as [(String, String, String?)])
     func `validate accepts typed values and names what is wrong otherwise`(key: String, value: String, error: String?) {

@@ -105,6 +105,7 @@ enum ConfigLoader {
             workerRoot: WorkerPath(path: workerRoot),
             workerOut: WorkerPath(path: workerOut),
             lockName: try values.lockName(),
+            lockWait: try values.integer(.lockWait),
             hostOut: hostOutPath,
             historyDir: historyDir,
             rsyncOpts: ShellWords(parsing: try values.string(.rsyncOpts)),

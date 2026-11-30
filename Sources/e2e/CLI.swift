@@ -568,6 +568,7 @@ struct CLI {
             workerRoot: baseConfig.workerRoot,
             workerOut: baseConfig.workerOut,
             lockName: baseConfig.lockName,
+            lockWait: baseConfig.lockWait,
             hostOut: baseConfig.hostOut,
             historyDir: baseConfig.historyDir,
             rsyncOpts: baseConfig.rsyncOpts,
@@ -644,6 +645,7 @@ struct CLI {
             # E2E_SSH_PORT=22
             # E2E_CONNECT_TIMEOUT=5
             # E2E_LOCK_NAME=vm
+            # E2E_LOCK_WAIT=0
             # E2E_RSYNC_EXCLUDE_FILE=e2e/excludes.rsync
             # E2E_HISTORY_DIR=e2e-history
             # E2E_PRINT_COMMAND=0

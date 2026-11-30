@@ -32,6 +32,7 @@ struct ConfigCommandSuite {
             "E2E_WORKER_ROOT=/worker/project",
             "E2E_WORKER_OUT=/worker/project/out",
             "E2E_LOCK_NAME=vm",
+            "E2E_LOCK_WAIT=0",
             "E2E_HOST_OUT=/host/out",
             "E2E_HISTORY_DIR=/host/project/e2e-history",
             "E2E_RSYNC_OPTS=-az --delete --mkpath",
