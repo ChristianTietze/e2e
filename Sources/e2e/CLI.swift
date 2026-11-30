@@ -612,7 +612,7 @@ struct CLI {
             if config.printCommand {
                 fputs("[e2e] $ \(ShellWords(command).line)\n", stderr)
             }
-            return try WorkerLock.acquire(command, workerRoot: config.workerRoot.path, liveness: liveness)
+            return try WorkerLock.acquire(command, config: config, liveness: liveness)
         }
     }
 
@@ -643,6 +643,7 @@ struct CLI {
             # Optional
             # E2E_SSH_PORT=22
             # E2E_CONNECT_TIMEOUT=5
+            # E2E_LOCK_NAME=vm
             # E2E_RSYNC_EXCLUDE_FILE=e2e/excludes.rsync
             # E2E_HISTORY_DIR=e2e-history
             # E2E_PRINT_COMMAND=0

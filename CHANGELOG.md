@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `E2E_LOCK_NAME` lets runs on different worker roots take turns on one worker: a run with a lock name takes `/tmp/e2e-lock-<uid>/name-<name>.lock` before its worker root's lock, and a second run with the same name fails with `error: worker busy: another run holds lock <name> (...)` and exit code `75`. The name is one or more ASCII letters, digits, `.`, `_` or `-`. A run without one locks only its worker root, as before.
+
 ### Fixed
 
 - A worker lock whose host disappears (sleep, Wi-Fi drop, power loss) is freed within about 30 seconds instead of about 2 hours 10 minutes: while a run holds the lock, the host sends a heartbeat every 10 seconds, and the worker drops the lock after 30 seconds without one. A host that stalls longer than that, for example a laptop asleep during a long execute, loses its lock without being told. The lock holder on the worker runs under `/bin/bash`, since `/bin/sh` can lack `read -t`; a worker without `/bin/bash` fails with `could not lock the worker root`. README says how to see and end a holder on the worker, and suggests one worker root per concurrent job. Closes #18.
