@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-30
+
+Upgrading from 0.9: install 0.10 on every host (`./scripts/install-local`) and check it with `e2e --version`. A run from a 0.9 host neither takes nor waits for a lock name's lock, so it takes turns only with runs on its own worker root. Workers need `/bin/bash` for the lock holder.
+
 ### Added
 
 - `E2E_LOCK_NAME` lets runs on different worker roots take turns on one worker: a run with a lock name takes `/tmp/e2e-lock-<uid>/name-<name>.lock` before its worker root's lock, and a second run with the same name fails with `error: worker busy: another run holds lock <name> (...)` and exit code `75`. The name is one or more ASCII letters, digits, `.`, `_` or `-`. A run without one locks only its worker root, as before.
