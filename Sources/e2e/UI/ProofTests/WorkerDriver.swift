@@ -45,6 +45,16 @@ final class WorkerDriver: XCTestCase {
                 if !args.contains("--tree-only"), app.windows.firstMatch.exists {
                     try app.windows.firstMatch.screenshot().pngRepresentation.write(to: output.appendingPathComponent("window-\(request).png"))
                 }
+            case "drag":
+                let window = app.windows.firstMatch
+                if window.exists {
+                    let origin = window.coordinate(withNormalizedOffset: .zero)
+                    let start = origin.withOffset(CGVector(dx: Double(args[2])!, dy: Double(args[3])!))
+                    let end = origin.withOffset(CGVector(dx: Double(args[5])!, dy: Double(args[6])!))
+                    start.click(forDuration: 0.05, thenDragTo: end)
+                } else {
+                    reply = ["error": "No window to drag in"]
+                }
             case "type": app.typeText(args[1])
             case "key":
                 let keys = args[1].components(separatedBy: "+")

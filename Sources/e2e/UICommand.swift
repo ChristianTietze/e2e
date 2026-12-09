@@ -1,13 +1,14 @@
 import Foundation
 
 private enum UIAction: String, CaseIterable {
-    case check, start, status, observe, click, read, type, key, relaunch, stop, abort
+    case check, start, status, observe, click, drag, read, type, key, relaunch, stop, abort
 
     var usage: String {
         switch self {
         case .start: return "start (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]"
         case .observe: return "observe [--tree-only]"
         case .click: return "click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)"
+        case .drag: return "drag --from X Y --to X Y (points from the first window’s top-left)"
         case .read: return "read (--id IDENTIFIER | --text TEXT)"
         case .type: return "type TEXT"
         case .key: return "key CHORD  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)"
@@ -120,6 +121,9 @@ extension CLI {
                 of: #"^(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])\z"#,
                 options: .regularExpression
             ) != nil
+        case .drag:
+            valid = operands.count == 6 && operands[0] == "--from" && operands[3] == "--to"
+                && [1, 2, 4, 5].allSatisfy { Double(operands[$0])?.isFinite == true }
         case .click, .read:
             let secondary = operands.first == "--secondary"
             if secondary, action == .read {

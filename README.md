@@ -243,6 +243,7 @@ e2e ui start (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]
 e2e ui [--session ID] status
 e2e ui --session ID observe [--tree-only]
 e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)
+e2e ui --session ID drag --from X Y --to X Y
 e2e ui --session ID read (--id IDENTIFIER | --text TEXT)
 e2e ui --session ID type TEXT
 e2e ui --session ID key CHORD  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)
@@ -263,6 +264,8 @@ From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com
 The worker, an Apple Silicon Mac with a signed-in user, needs Xcode with working UI testing and Python 3. The first start builds the bundled XCTest project on the worker. A later start reuses it. For local development invoke `swift run --package-path /path/to/e2e e2e ui --help`. Install the optional agent skill by linking `skills/worker-ui` into your agent skills directory.
 
 `start --app PATH -- ARG...` targets the app bundle at the given path on the worker, including when multiple builds share a bundle identifier. One active session per worker login is supported. Update every host that uses the worker login. Older clients send their own worker script and can issue commands without a session ID. Another test runner started outside e2e can still race the one `start` verifies is absent. Bare `e2e ui status` reports the active session ID or null. If start disconnects before returning, compare that ID with the one start printed to stderr before connecting. For your session, run `e2e ui --session "$SID" status` after an interruption and verify any uncertain input before retrying. Screenshots and the session archive go to the session folder in the history, `E2E_HISTORY_DIR/sessions/<session-id>/`; replies name the paths (`screenshot` from `observe`, `evidence` from `stop` and `abort`).
+
+`drag` sends a primary mouse drag. Both endpoints are in points from the top-left of the first window, not in screenshot backing pixels.
 
 For a repeatable TextEdit smoke run, execute `scripts/ui-smoke` from a configured project (optionally pass `--env-file PATH`). It opens a disposable document, verifies a unique typed marker in the accessibility tree and retrieves a PNG and session archive.
 

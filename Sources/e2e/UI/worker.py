@@ -211,6 +211,13 @@ def run(lock_fd):
         valid = len(args) == 1
     elif action == "key":
         valid = len(args) == 1 and re.fullmatch(r"(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])", args[0])
+    elif action == "drag":
+        valid = len(args) == 6 and args[0] == "--from" and args[3] == "--to"
+        if valid:
+            try:
+                valid = all(math.isfinite(float(args[i])) for i in (1, 2, 4, 5))
+            except ValueError:
+                valid = False
     elif action in ("read", "click"):
         button = args[:1] if action == "click" and args[:1] == ["--secondary"] else []
         selector = args[len(button):]
