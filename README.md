@@ -239,7 +239,7 @@ e2e provision --script setup/bootstrap.sh
 
 ```
 e2e ui check
-e2e ui start (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]
+e2e ui start [--request-id KEY] (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]
 e2e ui [--session ID] status
 e2e ui --session ID observe [--tree-only]
 e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)
@@ -263,7 +263,15 @@ From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com
 
 The worker, an Apple Silicon Mac with a signed-in user, needs Xcode with working UI testing and Python 3. The first start builds the bundled XCTest project on the worker. A later start reuses it. For local development invoke `swift run --package-path /path/to/e2e e2e ui --help`. Install the optional agent skill by linking `skills/worker-ui` into your agent skills directory.
 
-`start --app PATH -- ARG...` targets the app bundle at the given path on the worker, including when multiple builds share a bundle identifier. One active session per worker login is supported. Update every host that uses the worker login. Older clients send their own worker script and can issue commands without a session ID. Another test runner started outside e2e can still race the one `start` verifies is absent. Bare `e2e ui status` reports the active session ID or null. If start disconnects before returning, compare that ID with the one start printed to stderr before connecting. For your session, run `e2e ui --session "$SID" status` after an interruption and verify any uncertain input before retrying. Screenshots and the session archive go to the session folder in the history, `E2E_HISTORY_DIR/sessions/<session-id>/`; replies name the paths (`screenshot` from `observe`, `evidence` from `stop` and `abort`).
+`start --app PATH -- ARG...` targets the app bundle at the given path on the worker, including when multiple builds share a bundle identifier. One active session per worker login is supported. Update every host that uses the worker login. Older clients send their own worker script and can issue commands without a session ID. Another test runner started outside e2e can still race the one `start` verifies is absent.
+
+For a retryable start, choose one fresh, nonempty, case-sensitive `--request-id KEY` per intended session. If the SSH reply is lost, repeat `start` with that key on the same worker login. Match the launch flag (`--bundle-id` or `--app`), its literal value, the effective idle timeout, and the app arguments after `--` in order. You can reorder the launch flags or spell out the default `--idle 1800`.
+
+A matching retry waits for startup readiness if needed and returns the original session ID even if the test runner has since ended or abort is in progress. Use `session` from the JSON reply on stdout. The ID printed to stderr before connecting is a candidate. If startup fails to reach readiness after the worker has published a session, stderr names its ID and gives scoped `status` and `abort` commands.
+
+While the session is active, changing the launch operands with the same key exits 1 with a mismatch diagnostic. A different key or an unkeyed start gets the occupied-worker refusal. The worker remembers the key until `stop` or `abort` saves the session archive on the host and releases the session on the worker. A failed archive fetch preserves keyed recovery. After release, starting with the same key can create a new session.
+
+Bare `e2e ui status` reports the active session ID or null. If an unkeyed start disconnects before returning, compare that ID with the one start printed to stderr before connecting. For your session, run `e2e ui --session "$SID" status` after an interruption and verify any uncertain input before retrying. Screenshots and the session archive go to the session folder in the history, `E2E_HISTORY_DIR/sessions/<session-id>/`. Replies name the paths (`screenshot` from `observe`, `evidence` from `stop` and `abort`).
 
 `drag` sends a primary mouse drag. Both endpoints are in points from the top-left of the first window, not in screenshot backing pixels.
 
