@@ -20,6 +20,7 @@ struct UIEndToEndTests {
         (["click", "--help"], Int32(0), "\n--point X Y clicks X and Y points from the top-left corner of the app's first window.\n"),
         (["read", "--help"], Int32(0), "\n--text matches an element whose title or label equals TEXT, ignoring surrounding whitespace;\nits value is not compared. "),
         (["-e", "absent", "-t", "2", "--help"], Int32(0), "Scoped status returns the\nlast request, its receipt and outcome"),
+        (["--json-refusals", "--help"], Int32(0), "Use --json-refusals before the action"),
         (["click", "--text", "Save"], Int32(2), "error: expected a session ID. Use e2e ui --session ID click"),
         (["--session", "ABC", "stop"], Int32(2), "error: invalid session ID. Use the ID returned by start.\n"),
         (["--session", session, "start", "--bundle-id", "test"], Int32(2), "error: start does not take --session\n"),
@@ -79,6 +80,72 @@ struct UIEndToEndTests {
         if let session {
             #expect(request.session == session)
         }
+    }
+
+    @Test(arguments: [
+        (0, nil),
+        (1, "answered"),
+        (1, "unknown"),
+    ] as [(Int, String?)])
+    func `ui recovery argv for an ended runner selects the originating worker login`(
+        request: Int,
+        outcome: String?
+    ) async throws {
+        let e2e = try EndToEndHarness(includeDefaultWorkerLogin: false)
+        let envPath = "workers/test worker.env"
+        let envFile = e2e.hostRoot.appendingPathComponent(envPath)
+        try FileManager.default.createDirectory(at: envFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "E2E_SSH_USER=alternate\nE2E_SSH_HOST=alternate.local\nE2E_CONNECT_TIMEOUT=8\n"
+            .write(to: envFile, atomically: true, encoding: .utf8)
+
+        var wireReply: [String: Any] = [
+            "refusal": ["code": "runner_ended", "message": "Test runner ended"],
+            "session": Self.session, "request": request, "submitted": false,
+        ]
+        if let outcome { wireReply["outcome"] = outcome }
+        let result = try await e2e.run(
+            ["ui", "-e", envPath, "--session", Self.session, "-t", "12", "--json-refusals", "observe", "--tree-only"],
+            environment: ["FAKE_UI_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: wireReply), as: UTF8.self)]
+        )
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr == "")
+        let prefix = ["e2e", "ui", "--env-file", envPath, "--connect-timeout", "12", "--session", Self.session]
+        let stop: [String: Any] = [
+            "kind": "command", "argv": prefix + ["stop"], "purpose": "Collect evidence from the ended test runner",
+            "destructive": false, "when": "same_request_ended",
+        ]
+        var actions: [[String: Any]] = []
+        if outcome == "unknown" {
+            actions = [
+                ["kind": "command", "argv": prefix + ["status"], "purpose": "Check for the receipt for request 1",
+                 "destructive": false, "when": "always"],
+                ["kind": "inspect_app", "purpose": "Inspect the app on the worker to verify the effect of request 1",
+                 "destructive": false, "when": "request_unresolved"],
+            ]
+        }
+        actions.append(stop)
+        var expected: [String: Any] = [
+            "refusal": ["code": "runner_ended", "message": "Test runner ended"],
+            "session": Self.session, "request": request, "submitted": false,
+            "cwd": e2e.hostRoot.path, "actions": actions,
+        ]
+        if let outcome { expected["outcome"] = outcome }
+        var reply = try #require(JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: Any])
+        let cwd = try #require(reply["cwd"] as? String)
+        reply["cwd"] = URL(fileURLWithPath: cwd).resolvingSymlinksInPath().path
+        #expect(reply as NSDictionary == expected as NSDictionary)
+
+        let argv = try #require((reply["actions"] as? [[String: Any]])?.last?["argv"] as? [String])
+        let recovery = try await e2e.run(Array(argv.dropFirst()))
+        #expect(recovery.exitCode == 0)
+        let originalCall = try #require(result.fakeCalls.first)
+        let recoveryCall = try #require(recovery.fakeCalls.first)
+        #expect(recoveryCall.request?.args == ["stop"])
+        #expect(recoveryCall.request?.session == Self.session)
+        #expect(originalCall.argv.dropLast() == recoveryCall.argv.dropLast())
+        #expect(recoveryCall.argv.dropLast().last == "alternate@alternate.local")
+        #expect(recoveryCall.argv.dropLast().contains("ConnectTimeout=12"))
     }
 
     @Test(arguments: [

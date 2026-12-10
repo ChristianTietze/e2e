@@ -205,6 +205,66 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(refused.stderr.strip(),
                          f"Test runner ended; run e2e ui --session {CURRENT} stop to collect evidence")
 
+    def test_structured_ended_refusal_preserves_requests_and_recovers_the_archive(self):
+        prefix = ["e2e", "ui", "--session", CURRENT]
+        stop = {"kind": "command", "argv": [*prefix, "stop"],
+                "purpose": "Collect evidence from the ended test runner", "destructive": False,
+                "when": "same_request_ended"}
+        for outcome in (None, "answered", "unknown"):
+            with self.subTest(outcome=outcome):
+                self.worker = self.root / f"worker-{outcome}"
+                session = self.worker / CURRENT
+                session.mkdir(parents=True, mode=0o700)
+                self.worker.chmod(0o700)
+                (self.worker / "active").symlink_to(session)
+                (session / "driver").write_text("3")
+                (session / "ended").touch()
+                output = self.worker / "test-output"
+                output.mkdir()
+                (session / "log").write_text(f"E2E_TEST_OUTPUT {output}\n")
+                if outcome is not None:
+                    (session / "request-1").write_text('["type", "a"]')
+                if outcome == "answered":
+                    (output / "receipt-1").write_text('{"ok": "ok"}')
+
+                refused = self.ui("--json-refusals", "[]", "--session", CURRENT, "observe", "--tree-only")
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertEqual(refused.stderr, "")
+                expected = {
+                    "refusal": {"code": "runner_ended", "message": "Test runner ended"},
+                    "session": CURRENT, "request": 0 if outcome is None else 1, "submitted": False,
+                    "cwd": str(Path.cwd()), "actions": [stop],
+                }
+                if outcome is not None:
+                    expected["outcome"] = outcome
+                if outcome == "unknown":
+                    expected["actions"] = [
+                        {"kind": "command", "argv": [*prefix, "status"],
+                         "purpose": "Check for the receipt for request 1", "destructive": False,
+                         "when": "always"},
+                        {"kind": "inspect_app", "purpose": "Inspect the app on the worker to verify the effect of request 1",
+                         "destructive": False, "when": "request_unresolved"},
+                        stop,
+                    ]
+                reply = json.loads(refused.stdout)
+                self.assertEqual(reply, expected)
+                requests = [] if outcome is None else ["request-1"]
+                self.assertEqual(sorted(path.name for path in session.glob("request-*")), requests)
+
+                recovered = self.ui(*reply["actions"][-1]["argv"][2:])
+                self.assertEqual(recovered.returncode, 0, recovered.stderr)
+                archive = self.root / "output" / "sessions" / CURRENT / "session.tar.gz"
+                self.assertEqual(json.loads(recovered.stdout), {"session": CURRENT, "evidence": str(archive)})
+                with tarfile.open(archive) as evidence:
+                    self.assertIn("./ended", evidence.getnames())
+                    self.assertEqual([name for name in evidence.getnames() if name.startswith("./request-")],
+                                     [f"./{name}" for name in requests])
+                    if requests:
+                        with evidence.extractfile("./request-1") as original:
+                            self.assertEqual(json.load(original), ["type", "a"])
+                    self.assertEqual("test-output/receipt-1" in evidence.getnames(), outcome == "answered")
+                self.assertEqual(json.loads(self.ui("status").stdout), {"session": None})
+
     def test_input_after_a_request_without_receipt_is_refused_with_status(self):
         session = self.worker / CURRENT
         session.mkdir(parents=True, mode=0o700)
@@ -476,6 +536,11 @@ class SessionTests(unittest.TestCase):
                     "session": session.name, "alive": True, "request": 0, "receipt": None,
                     "log": str(session / "log"),
                 })
+                observe = self.ui("--json-refusals", "[]", "--session", session.name, "observe", "--tree-only", env=env)
+                self.assertEqual(observe.returncode, 1, observe.stderr)
+                self.assertEqual(observe.stdout, "")
+                self.assertEqual(observe.stderr.strip(),
+                                 f"Test runner ended; run e2e ui --session {session.name} stop to collect evidence")
             finally:
                 readiness.with_suffix(".resume").touch()
 

@@ -229,6 +229,9 @@ def run(lock_fd):
     if action == "stop" and last and json.loads((session / ("request-%d" % number)).read_text()) == ["stop"]:
         raise ValueError("Test runner is shutting down; retry stop")
     if not alive:
+        if payload.get("json_refusals") is True and test_runner_gone(session):
+            return dict(refusal={"code": "runner_ended", "message": "Test runner ended"},
+                        session=session.name, request=number, submitted=False, **outcome)
         raise ValueError("Test runner ended; run e2e ui --session " + session.name + " stop to collect evidence")
     if number and last is None:
         raise ValueError("Request %d has no receipt and its input may have reached the app; "

@@ -1,6 +1,7 @@
 """Host transport for the bundled XCTest driver on the worker."""
 import base64
 import json
+import os
 from pathlib import Path
 import shlex
 import subprocess
@@ -10,6 +11,10 @@ import uuid
 root = Path(__file__).parent
 split = sys.argv.index("--", 2)
 args = sys.argv[split + 1:]
+recovery_options = None
+if args[:1] == ["--json-refusals"]:
+    cwd = os.getcwd()
+    recovery_options, args = json.loads(args[1]), args[2:]
 expected = None
 if args and args[0] == "--session":
     if len(args) < 3 or not args[1] or args[1].startswith("-"):
@@ -22,6 +27,8 @@ if expected is not None and args[0] in ("start", "check"):
 payload = {"args": args}
 if expected is not None:
     payload["session"] = expected
+    if recovery_options is not None:
+        payload["json_refusals"] = True
 if args[0] == "start":
     session = uuid.uuid4().hex
     payload["session"] = session
@@ -49,8 +56,28 @@ def ssh(remote, hint=None, **kwargs):
     return proc
 
 
+def refusal_actions(reply, recovery_options):
+    prefix = ["e2e", "ui", *recovery_options, "--session", reply["session"]]
+
+    def command_action(action, purpose, when):
+        return dict(kind="command", argv=[*prefix, action], purpose=purpose, destructive=False, when=when)
+
+    actions = []
+    if reply.get("outcome") == "unknown":
+        request = reply["request"]
+        actions.append(command_action("status", f"Check for the receipt for request {request}", "always"))
+        actions.append(dict(kind="inspect_app", purpose=f"Inspect the app on the worker to verify the effect of request {request}",
+                            destructive=False, when="request_unresolved"))
+    actions.append(command_action("stop", "Collect evidence from the ended test runner", "same_request_ended"))
+    return actions
+
+
 command = "python3 -c " + shlex.quote((root / "worker.py").read_text())
 reply = json.loads(ssh(command, input=json.dumps(payload), stdout=subprocess.PIPE, text=True).stdout)
+if recovery_options is not None and "refusal" in reply:
+    reply.update(cwd=cwd, actions=refusal_actions(reply, recovery_options))
+    print(json.dumps(reply, ensure_ascii=False))
+    sys.exit(1)
 if "png" in reply:
     output = Path(sys.argv[1]) / "sessions" / reply["session"]
     output.mkdir(parents=True, exist_ok=True)

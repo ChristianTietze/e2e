@@ -64,9 +64,11 @@ final class EndToEndHarness {
 
     let hostRoot: URL
     private let sandbox: URL
+    private let includeDefaultWorkerLogin: Bool
     private let fileManager = FileManager.default
 
-    init() throws {
+    init(includeDefaultWorkerLogin: Bool = true) throws {
+        self.includeDefaultWorkerLogin = includeDefaultWorkerLogin
         sandbox = fileManager.temporaryDirectory
             .appendingPathComponent("e2e-harness-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
@@ -119,8 +121,10 @@ final class EndToEndHarness {
             !$0.key.hasPrefix("E2E_") && !$0.key.hasPrefix("FAKE_")
         }
         environment["PATH"] = "\(Self.fixturesDirectory.path):\(environment["PATH"] ?? "")"
-        environment["E2E_SSH_HOST"] = "vm.local"
-        environment["E2E_SSH_USER"] = "runner"
+        if includeDefaultWorkerLogin {
+            environment["E2E_SSH_HOST"] = "vm.local"
+            environment["E2E_SSH_USER"] = "runner"
+        }
         environment["E2E_HOST_ROOT"] = hostRoot.path
         environment["E2E_WORKER_ROOT"] = "/worker/work"
         environment["E2E_WORKER_OUT"] = "/worker/work/out"

@@ -5,7 +5,7 @@ struct CLI {
     static let usageExitCode: Int32 = 2
 
     enum ParsedCommand {
-        case ui(ExecOptions, [String])
+        case ui(UIInvocation)
         case help
         case version
         case subcommandHelp(String)
@@ -27,6 +27,12 @@ struct CLI {
     struct ExecInvocation {
         let options: ExecOptions
         let projectCommand: [String]
+    }
+
+    struct UIInvocation {
+        let options: ExecOptions
+        let jsonRefusals: Bool
+        let actionArguments: [String]
     }
 
     struct ProvisionOptions: Equatable {
@@ -146,12 +152,25 @@ struct CLI {
         do {
             let command = try parse(arguments: arguments)
             switch command {
-            case let .ui(options, args):
-                let config = try loadConfig(for: options)
+            case let .ui(invocation):
+                let config = try loadConfig(for: invocation.options)
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
                 let resource = Bundle.module.resourceURL!.appendingPathComponent("UI/client.py")
-                process.arguments = [resource.path, config.historyDir.path] + Array(SSHRsync.sshArgs(config: config, remoteCommand: "").dropLast()) + ["--"] + args
+                let sshArguments = SSHRsync.sshArgs(config: config, remoteCommand: "").dropLast()
+                var clientArguments = [resource.path, config.historyDir.path] + sshArguments + ["--"]
+                if invocation.jsonRefusals {
+                    var recoveryOptions: [String] = []
+                    if let envFile = invocation.options.envFile {
+                        recoveryOptions += ["--env-file", envFile]
+                    }
+                    if let timeout = invocation.options.connectTimeout {
+                        recoveryOptions += ["--connect-timeout", String(timeout.seconds)]
+                    }
+                    let encodedOptions = try JSONEncoder().encode(recoveryOptions)
+                    clientArguments += ["--json-refusals", String(decoding: encodedOptions, as: UTF8.self)]
+                }
+                process.arguments = clientArguments + invocation.actionArguments
                 let interruption = Interruption.install()
                 try process.run()
                 let client = process.processIdentifier

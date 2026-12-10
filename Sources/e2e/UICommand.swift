@@ -61,9 +61,15 @@ extension CLI {
     func parseUI(arguments: ArraySlice<String>) throws -> ParsedCommand {
         var args = arguments
         var options = ExecOptions()
+        var jsonRefusals = false
         var session: String?
         while let flag = args.first {
             try RetiredName.refuseFlag(flag, in: .uiOptions)
+            if flag == "--json-refusals" {
+                jsonRefusals = true
+                args = args.dropFirst()
+                continue
+            }
             guard ["--env-file", "-e", "--connect-timeout", "-t", "--session"].contains(flag) else { break }
             args = args.dropFirst()
             guard let value = args.popFirst(), !value.isEmpty, !value.hasPrefix("-") else {
@@ -84,6 +90,7 @@ extension CLI {
         if args.first.map(helpFlags.contains) ?? true {
             return .subcommandHelp("""
                 Use -e/--env-file PATH and -t/--connect-timeout SECONDS before the action.
+                Use --json-refusals before the action to get JSON when the test runner has ended.
                 \(UIAction.allCases.map(\.synopsis).joined(separator: "\n"))
 
                 Bare status discovers the active session. Save the ID from start.
@@ -148,6 +155,7 @@ extension CLI {
         }
         guard valid else { throw UsageError(message: "expected \(action.synopsis)") }
         let prefix = session.map { ["--session", $0] } ?? []
-        return .ui(options, prefix + [name] + operands)
+        return .ui(UIInvocation(options: options, jsonRefusals: jsonRefusals,
+                                actionArguments: prefix + [name] + operands))
     }
 }
