@@ -3,15 +3,31 @@ import Foundation
 private enum UIAction: String, CaseIterable {
     case check, start, status, observe, click, drag, read, type, key, relaunch, stop, abort
 
+    static let screenshotHelp = """
+        Add --screenshot after the operands of click, type, key or drag to capture the first available window
+        after input. A successful input reply includes ok, session, and request. When capture and transfer
+        succeed, screenshot is the absolute PNG path. A capture or transfer failure after delivery adds
+        screenshotError and still exits 0.
+        After a screenshotError, use observe to inspect the window without repeating the input. If capture is
+        still in progress, retry observe once it finishes or use abort if capture stays stuck.
+        """
+
+    var supportsScreenshot: Bool {
+        switch self {
+        case .click, .type, .key, .drag: return true
+        default: return false
+        }
+    }
+
     var usage: String {
         switch self {
         case .start: return "start [--request-id KEY] (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]"
         case .observe: return "observe [--tree-only]"
-        case .click: return "click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)"
-        case .drag: return "drag --from X Y --to X Y (points from the first window’s top-left)"
+        case .click: return "click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y) [--screenshot]"
+        case .drag: return "drag --from X Y --to X Y [--screenshot] (points from the first window’s top-left)"
         case .read: return "read (--id IDENTIFIER | --text TEXT)"
-        case .type: return "type TEXT"
-        case .key: return "key CHORD  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)"
+        case .type: return "type TEXT [--screenshot]"
+        case .key: return "key CHORD [--screenshot]  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)"
         default: return rawValue
         }
     }
@@ -47,12 +63,44 @@ private enum UIAction: String, CaseIterable {
                 + "--secondary sends a secondary click (right-click) instead of a primary click.\n"
                 + "Choose an item of the context menu it opens with click --text. An item the menu bar also has,\n"
                 + "such as Cut or Copy, matches twice; click the context menu's one with --id and the identifier\n"
-                + "the error lists for it in a window.\n" + several
+                + "the error lists for it in a window.\n" + several + "\n\n" + Self.screenshotHelp
         case .read:
             return synopsis + "\n\n" + selectors + "\n" + several
                 + "\nread returns the first non-empty of the element's value, title and label."
         default:
-            return synopsis
+            return supportsScreenshot ? synopsis + "\n\n" + Self.screenshotHelp : synopsis
+        }
+    }
+
+    func accepts(_ operands: [String]) throws(CLI.UsageError) -> Bool {
+        switch self {
+        case .observe: return operands.isEmpty || operands == ["--tree-only"]
+        case .check, .status, .relaunch, .stop, .abort: return operands.isEmpty
+        case .type: return operands.count == 1
+        case .key:
+            return operands.count == 1 && operands[0].range(
+                of: #"^(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])\z"#,
+                options: .regularExpression
+            ) != nil
+        case .drag:
+            return operands.count == 6 && operands[0] == "--from" && operands[3] == "--to"
+                && [1, 2, 4, 5].allSatisfy { Double(operands[$0])?.isFinite == true }
+        case .click, .read:
+            let secondary = operands.first == "--secondary"
+            if secondary, self == .read {
+                throw CLI.UsageError(message: "read does not take --secondary")
+            }
+            let selector = operands.dropFirst(secondary ? 1 : 0)
+            for index in stride(from: selector.startIndex, to: selector.endIndex, by: 2) {
+                try RetiredName.refuseFlag(selector[index], in: .uiSelector)
+            }
+            if self == .click, selector.first == "--point" {
+                return selector.count == 3 && selector.dropFirst().allSatisfy { Double($0)?.isFinite == true }
+            }
+            return selector.count == 2 && ["--id", "--text"].contains(selector.first)
+        case .start:
+            // argparse on the worker owns the launch options and fixture separator.
+            return !operands.isEmpty
         }
     }
 }
@@ -100,6 +148,8 @@ extension CLI {
                 Inspect it after a disconnect before repeating input.
                 Stop is a request that ends the session and brings its archive back. Abort ends the
                 test runner without a request, for when stop cannot finish.
+
+                \(UIAction.screenshotHelp)
                 """)
         }
         let name = args.removeFirst()
@@ -122,38 +172,13 @@ extension CLI {
         }
 
         let operands = Array(args)
-        let valid: Bool
-        switch action {
-        case .observe: valid = operands.isEmpty || operands == ["--tree-only"]
-        case .check, .status, .relaunch, .stop, .abort: valid = operands.isEmpty
-        case .type: valid = operands.count == 1 || (operands.count == 2 && operands[1] == "--screenshot")
-        case .key:
-            valid = operands.count == 1 && operands[0].range(
-                of: #"^(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])\z"#,
-                options: .regularExpression
-            ) != nil
-        case .drag:
-            valid = operands.count == 6 && operands[0] == "--from" && operands[3] == "--to"
-                && [1, 2, 4, 5].allSatisfy { Double(operands[$0])?.isFinite == true }
-        case .click, .read:
-            let secondary = operands.first == "--secondary"
-            if secondary, action == .read {
-                throw UsageError(message: "read does not take --secondary")
+        // A complete invocation can use --screenshot as its literal text or selector value.
+        if try !action.accepts(operands) {
+            guard action.supportsScreenshot, operands.last == "--screenshot",
+                  try action.accepts(Array(operands.dropLast())) else {
+                throw UsageError(message: "expected \(action.synopsis)")
             }
-            let selector = operands.dropFirst(secondary ? 1 : 0)
-            for flag in stride(from: selector.startIndex, to: selector.endIndex, by: 2).map({ selector[$0] }) {
-                try RetiredName.refuseFlag(flag, in: .uiSelector)
-            }
-            if action == .click, selector.first == "--point" {
-                valid = selector.count == 3 && selector.dropFirst().allSatisfy { Double($0)?.isFinite == true }
-            } else {
-                valid = selector.count == 2 && ["--id", "--text"].contains(selector.first)
-            }
-        case .start:
-            // argparse on the worker owns the launch options and fixture separator.
-            valid = !operands.isEmpty
         }
-        guard valid else { throw UsageError(message: "expected \(action.synopsis)") }
         let prefix = session.map { ["--session", $0] } ?? []
         return .ui(UIInvocation(options: options, jsonRefusals: jsonRefusals,
                                 actionArguments: prefix + [name] + operands))

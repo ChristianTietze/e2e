@@ -587,6 +587,74 @@ class SessionTests(unittest.TestCase):
                     "receipt": {"ok": "ok"}, "outcome": "answered", "log": str(session / "log"),
                 })
 
+    def test_screenshot_requests_keep_complete_operands_and_point_normalization(self):
+        requests = [
+            (("click", "--id", "--screenshot"), ["click", "--id", "--screenshot"]),
+            (("click", "--text", "--screenshot"), ["click", "--text", "--screenshot"]),
+            (("click", "--text", "--screenshot", "--screenshot"), ["--screenshot", "click", "--text", "--screenshot"]),
+            (("click", "--secondary", "--point", "10", "20.50", "--screenshot"),
+             ["--screenshot", "click", "--secondary", "--point", "10.0", "20.5"]),
+            (("key", "cmd+x", "--screenshot"), ["--screenshot", "key", "cmd+x"]),
+            (("drag", "--from", "12", "30", "--to", "45", "30", "--screenshot"),
+             ["--screenshot", "drag", "--from", "12", "30", "--to", "45", "30"]),
+        ]
+        for index, (action, request) in enumerate(requests):
+            with self.subTest(action=action):
+                session = self.live_session("4", name=f"worker-{index}")
+                png = WINDOW_PNG + bytes([index])
+                (self.worker / "test-output" / "window-1.png").write_bytes(png)
+                result = self.ui("--session", CURRENT, *action)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads((session / "request-1").read_text()), request)
+                reply = {"ok": "ok", "session": CURRENT, "request": 1}
+                if request[0] == "--screenshot":
+                    path = self.root / "output" / "sessions" / CURRENT / "window-1.png"
+                    reply["screenshot"] = str(path)
+                    self.assertEqual(path.read_bytes(), png)
+                self.assertEqual(json.loads(result.stdout), reply)
+
+    def test_worker_refuses_a_misplaced_or_repeated_screenshot_flag(self):
+        session = self.live_session("4")
+        for action in [
+            ("click", "--screenshot", "--secondary", "--id", "Row"),
+            ("click", "--secondary", "--text", "Row", "--screenshot", "--screenshot"),
+            ("click", "--point", "10", "--screenshot"),
+            ("key", "--screenshot", "cmd+x"),
+            ("key", "cmd+x", "--screenshot", "--screenshot"),
+            ("drag", "--from", "12", "30", "--screenshot", "--to", "45", "30"),
+            ("drag", "--from", "12", "30", "--to", "45", "30", "--screenshot", "--screenshot"),
+            ("read", "--text", "Row", "--screenshot"),
+        ]:
+            with self.subTest(action=action):
+                rejected = self.ui("--session", CURRENT, *action)
+                self.assertEqual(rejected.returncode, 1, rejected.stderr)
+                self.assertEqual(rejected.stdout, "")
+                self.assertEqual(rejected.stderr.strip(), "Invalid action arguments; see e2e ui --help")
+                self.assertFalse((session / "request-1").exists())
+
+    def test_screenshot_after_a_selector_error_preserves_the_error_and_leaves_the_driver_available(self):
+        session = self.live_session("4")
+        output = self.worker / "test-output"
+        receipt = {"error": 'Found 0 matches for --id "Missing"'}
+        (output / "receipt-1").write_text(json.dumps(receipt))
+        click = self.ui("--session", CURRENT, "click", "--id", "Missing", "--screenshot")
+        self.assertEqual(click.returncode, 1, click.stderr)
+        self.assertEqual(click.stderr, "")
+        self.assertEqual(json.loads(click.stdout), dict(receipt, session=CURRENT, request=1))
+        self.assertFalse((self.root / "output" / "sessions" / CURRENT / "window-1.png").exists())
+        self.assertFalse((output / "screenshot-error-1").exists())
+
+        status = self.ui("--session", CURRENT, "status")
+        self.assertEqual(status.returncode, 0, status.stderr)
+        self.assertEqual(json.loads(status.stdout), {
+            "session": CURRENT, "alive": True, "request": 1, "receipt": receipt,
+            "outcome": "answered", "log": str(session / "log"),
+        })
+        (output / "receipt-2").write_text('{"ok": "window tree"}')
+        observed = self.ui("--session", CURRENT, "observe", "--tree-only")
+        self.assertEqual(observed.returncode, 0, observed.stderr)
+        self.assertEqual(json.loads(observed.stdout), {"ok": "window tree", "session": CURRENT, "request": 2})
+
     def test_click_writes_the_request_the_driver_reads(self):
         requests = [
             (("click", "--id", "Row"), ["click", "--id", "Row"]),
@@ -680,7 +748,7 @@ class SessionTests(unittest.TestCase):
         app = self.root / "Text Editor.app"
         (app / "Contents").mkdir(parents=True)
         (app / "Contents" / "Info.plist").touch()
-        app_args = ("--request-id", "app value")
+        app_args = ("--request-id", "app value", "--screenshot")
         start = self.ui("start", "--request-id", "TextEdit 1", "--app", str(app), "--", *app_args, env=env)
         self.assertEqual(start.returncode, 255, start.stderr)
         self.assertEqual(start.stdout, "")
@@ -705,7 +773,7 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(scoped.returncode, 0, scoped.stderr)
         self.assertEqual(json.loads(scoped.stdout)["request"], 0)
         config = json.loads((self.worker / session_id / "config").read_text())
-        self.assertEqual(config["args"], ["--request-id", "app value"])
+        self.assertEqual(config["args"], ["--request-id", "app value", "--screenshot"])
 
     def test_competing_keyed_starts_share_one_published_session(self):
         env = self.start_environment()

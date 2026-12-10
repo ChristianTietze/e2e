@@ -217,6 +217,39 @@ def start(expected, lock_fd):
         )
     return wait_for_start(session, proc)
 
+def numbered_request(action, operands):
+    if action == "observe":
+        valid = operands in ([], ["--tree-only"])
+    elif action in ("relaunch", "stop"):
+        valid = not operands
+    elif action == "type":
+        valid = len(operands) == 1
+    elif action == "key":
+        valid = len(operands) == 1 and re.fullmatch(
+            r"(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])", operands[0])
+    elif action == "drag":
+        valid = len(operands) == 6 and operands[0] == "--from" and operands[3] == "--to"
+        if valid:
+            try:
+                valid = all(math.isfinite(float(operands[i])) for i in (1, 2, 4, 5))
+            except ValueError:
+                valid = False
+    elif action in ("read", "click"):
+        button = operands[:1] if action == "click" and operands[:1] == ["--secondary"] else []
+        selector = operands[len(button):]
+        if action == "click" and len(selector) == 3 and selector[0] == "--point":
+            try:
+                coordinates = [float(value) for value in selector[1:]]
+            except ValueError:
+                return None
+            if all(map(math.isfinite, coordinates)):
+                return [action, *button, "--point", *map(repr, coordinates)]
+            return None
+        valid = len(selector) == 2 and selector[0] in ("--id", "--text")
+    else:
+        valid = False
+    return [action, *operands] if valid else None
+
 def run(lock_fd):
     expected = payload.get("session")
     if action == "_release":
@@ -296,44 +329,22 @@ def run(lock_fd):
     if previous[:1] == [SCREENSHOT] and "ok" in last and screenshot_completion(output, number) is None:
         raise ValueError(f"Screenshot capture for request {number} is still in progress; "
                          f"retry after it completes or run e2e ui --session {session.name} abort if it stays stuck")
-    request = [action, *args]
-    screenshot_requested = False
-    if action == "observe":
-        valid = args in ([], ["--tree-only"])
-    elif action in ("relaunch", "stop"):
-        valid = not args
-    elif action == "type":
-        screenshot_requested = len(args) == 2 and args[1] == SCREENSHOT
-        valid = len(args) == 1 or screenshot_requested
-    elif action == "key":
-        valid = len(args) == 1 and re.fullmatch(r"(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])", args[0])
-    elif action == "drag":
-        valid = len(args) == 6 and args[0] == "--from" and args[3] == "--to"
-        if valid:
-            try:
-                valid = all(math.isfinite(float(args[i])) for i in (1, 2, 4, 5))
-            except ValueError:
-                valid = False
-    elif action in ("read", "click"):
-        button = args[:1] if action == "click" and args[:1] == ["--secondary"] else []
-        selector = args[len(button):]
-        valid = len(selector) == 2 and selector[0] in ("--id", "--text")
-        if action == "click" and len(selector) == 3 and selector[0] == "--point":
-            coordinates = [float(value) for value in selector[1:]]
-            valid = all(map(math.isfinite, coordinates))
-            request = [action, *button, "--point", *map(repr, coordinates)]
-        if valid and button and (session / "driver").read_text() == "2":
-            raise ValueError("Session " + session.name + " was started by e2e 0.8, whose driver has no secondary click; stop it, then start a new session.")
-    else:
-        valid = False
-    if not valid:
+    request = numbered_request(action, args)
+    screenshot_requested = (request is None and action in ("click", "type", "key", "drag")
+                            and args[-1:] == [SCREENSHOT])
+    if screenshot_requested:
+        request = numbered_request(action, args[:-1])
+    if request is None:
         raise ValueError("Invalid action arguments; see e2e ui --help")
     if screenshot_requested:
         if int((session / "driver").read_text()) < SCREENSHOT_DRIVER:
             raise ValueError(f"Session {session.name} has no post-input screenshot support; "
                              "stop it, then start a new session.")
         # A leading marker in the numbered request is distinct from any literal operand.
-        request = [SCREENSHOT, *request[:-1]]
+        request = [SCREENSHOT, *request]
+    elif request[:2] == ["click", "--secondary"] and (session / "driver").read_text() == "2":
+        raise ValueError(f"Session {session.name} was started by e2e 0.8, whose driver has no secondary click; "
+                         "stop it, then start a new session.")
     number += 1
     temp = session / "pending"
     temp.write_text(json.dumps(request))

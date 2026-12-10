@@ -15,9 +15,18 @@ struct UIEndToEndTests {
         (["check"], Int32(1), "set E2E_SSH_HOST"),
         (["clik"], Int32(2), "error: unknown UI action or option 'clik'\nRun `e2e ui --help` for usage.\n"),
         (["start", "--help"], Int32(0), "e2e ui start [--request-id KEY] (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]\n"),
-        (["click", "--help"], Int32(0), "e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)\n"),
+        (["click", "--help"], Int32(0), "e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y) [--screenshot]\n"),
         (["click", "--help"], Int32(0), "\n--secondary sends a secondary click (right-click) instead of a primary click.\n"),
         (["click", "--help"], Int32(0), "\n--point X Y clicks X and Y points from the top-left corner of the app's first window.\n"),
+        (["click", "--help"], Int32(0), """
+            A successful input reply includes ok, session, and request. When capture and transfer
+            succeed, screenshot is the absolute PNG path. A capture or transfer failure after delivery adds
+            screenshotError and still exits 0.
+            """),
+        (["type", "--help"], Int32(0), "type TEXT [--screenshot]"),
+        (["key", "--help"], Int32(0), "key CHORD [--screenshot]"),
+        (["drag", "--help"], Int32(0), "drag --from X Y --to X Y [--screenshot]"),
+        (["--help"], Int32(0), "screenshotError"),
         (["read", "--help"], Int32(0), "\n--text matches an element whose title or label equals TEXT, ignoring surrounding whitespace;\nits value is not compared. "),
         (["-e", "absent", "-t", "2", "--help"], Int32(0), "Scoped status returns the\nlast request, its receipt and outcome"),
         (["--json-refusals", "--help"], Int32(0), "Use --json-refusals before the action"),
@@ -25,10 +34,10 @@ struct UIEndToEndTests {
         (["--session", "ABC", "stop"], Int32(2), "error: invalid session ID. Use the ID returned by start.\n"),
         (["--session", session, "start", "--bundle-id", "test"], Int32(2), "error: start does not take --session\n"),
         (["--session", session, "click", "--point", "NaN", "0"], Int32(2), "error: expected e2e ui --session ID click"),
-        (["--session", session, "click", "--secondary"], Int32(2), "error: expected e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)\n"),
-        (["--session", session, "click", "--secondary", "--secondary", "--id", "Row"], Int32(2), "error: expected e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)\n"),
-        (["--session", session, "click", "--id", "Row", "--secondary"], Int32(2), "error: expected e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)\n"),
-        (["--session", session, "click", "--secondary", "--point", "NaN", "0"], Int32(2), "error: expected e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)\n"),
+        (["--session", session, "click", "--secondary"], Int32(2), "error: expected e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y) [--screenshot]\n"),
+        (["--session", session, "click", "--secondary", "--secondary", "--id", "Row"], Int32(2), "error: expected e2e ui --session ID click"),
+        (["--session", session, "click", "--id", "Row", "--secondary"], Int32(2), "error: expected e2e ui --session ID click"),
+        (["--session", session, "click", "--secondary", "--point", "NaN", "0"], Int32(2), "error: expected e2e ui --session ID click"),
         (["--session", session, "read", "--secondary", "--id", "Row"], Int32(2), "error: read does not take --secondary\n"),
         (["--session", session, "drag", "--from", "12", "30", "--to", "inf", "30"], Int32(2), "error: expected e2e ui --session ID drag"),
         (["--session", session, "drag", "--to", "12", "30", "--from", "45", "30"], Int32(2), "error: expected e2e ui --session ID drag"),
@@ -64,7 +73,7 @@ struct UIEndToEndTests {
         (["--session", session, "click", "--secondary", "--id", "Row"], ["click", "--secondary", "--id", "Row"], session),
         (["--session", session, "click", "--secondary", "--text", "Revert"], ["click", "--secondary", "--text", "Revert"], session),
         (["--session", session, "click", "--secondary", "--point", "10", "20.5"], ["click", "--secondary", "--point", "10", "20.5"], session),
-        (["start", "--bundle-id", "test", "--", "--help"], ["start", "--bundle-id", "test", "--", "--help"], nil),
+        (["start", "--bundle-id", "test", "--", "--help", "--screenshot"], ["start", "--bundle-id", "test", "--", "--help", "--screenshot"], nil),
         (
             ["start", "--request-id", "retry key", "--app", "/Apps/Test App.app", "--idle", "42", "--", "--request-id", "app value"],
             ["start", "--request-id", "retry key", "--app", "/Apps/Test App.app", "--idle", "42", "--", "--request-id", "app value"],
@@ -85,6 +94,48 @@ struct UIEndToEndTests {
         if let session {
             #expect(request.session == session)
         }
+    }
+
+    @Test(arguments: [
+        ["click", "--id", "--screenshot"],
+        ["click", "--text", "--screenshot"],
+        ["click", "--id", "--screenshot", "--screenshot"],
+        ["click", "--text", "--screenshot", "--screenshot"],
+        ["click", "--point", "10", "20.5", "--screenshot"],
+        ["click", "--secondary", "--id", "Row", "--screenshot"],
+        ["click", "--secondary", "--text", "Revert", "--screenshot"],
+        ["click", "--secondary", "--point", "10", "20.5", "--screenshot"],
+        ["key", "cmd+x", "--screenshot"],
+        ["drag", "--from", "12", "30.5", "--to", "45", "30.5", "--screenshot"],
+    ])
+    func `ui sends complete screenshot invocations and literal selector operands`(action: [String]) async throws {
+        let result = try await e2e.run(["ui", "--session", Self.session] + action)
+
+        #expect(result.exitCode == 0)
+        #expect(result.phases == ["ui"])
+        let request = try #require(result.fakeCalls.first?.request)
+        #expect(request.args == action)
+        #expect(request.session == Self.session)
+    }
+
+    @Test(arguments: [
+        ["--screenshot", "click", "--id", "Row"],
+        ["click", "--screenshot", "--secondary", "--id", "Row"],
+        ["click", "--id", "Row", "--screenshot", "--screenshot"],
+        ["click", "--point", "10", "--screenshot", "20"],
+        ["key", "--screenshot", "cmd+x"],
+        ["key", "cmd+x", "--screenshot", "--screenshot"],
+        ["drag", "--from", "12", "30", "--screenshot", "--to", "45", "30"],
+        ["drag", "--from", "12", "30", "--to", "45", "30", "--screenshot", "--screenshot"],
+        ["observe", "--screenshot"],
+        ["read", "--text", "Row", "--screenshot"],
+    ])
+    func `ui rejects misplaced repeated and unsupported screenshot options before looking up the worker`(action: [String]) async throws {
+        let result = try await e2e.run(["ui", "--session", Self.session] + action, environment: Self.unconfigured)
+
+        #expect(result.exitCode == 2)
+        #expect(result.stderr.contains("error:"))
+        #expect(result.phases == [])
     }
 
     @Test(arguments: [#""invalid%base64""#, "null", "{}"])

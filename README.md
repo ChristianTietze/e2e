@@ -259,11 +259,11 @@ e2e ui check
 e2e ui start [--request-id KEY] (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]
 e2e ui [--session ID] status
 e2e ui --session ID observe [--tree-only]
-e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)
-e2e ui --session ID drag --from X Y --to X Y
+e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y) [--screenshot]
+e2e ui --session ID drag --from X Y --to X Y [--screenshot]
 e2e ui --session ID read (--id IDENTIFIER | --text TEXT)
-e2e ui --session ID type TEXT
-e2e ui --session ID key CHORD  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)
+e2e ui --session ID type TEXT [--screenshot]
+e2e ui --session ID key CHORD [--screenshot]  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)
 e2e ui --session ID relaunch
 e2e ui --session ID stop
 e2e ui --session ID abort
@@ -294,11 +294,15 @@ A matching retry waits for startup readiness if needed and returns the original 
 
 While the session is active, changing the launch operands with the same key exits 1 with a mismatch diagnostic. A different key or an unkeyed start gets the occupied-worker refusal. The worker remembers the key until `stop` or `abort` saves the session archive on the host and releases the session on the worker. A failed archive fetch preserves keyed recovery. After release, starting with the same key can create a new session.
 
-Bare `e2e ui status` reports the active session ID or null. If an unkeyed start disconnects before returning, compare that ID with the one start printed to stderr before connecting. For your session, run `e2e ui --session "$SID" status` after an interruption and verify any uncertain input before retrying. Screenshots and the session archive go to the session folder in the history, `E2E_HISTORY_DIR/sessions/<session-id>/`. Replies name the paths (`screenshot` from `observe`, `evidence` from `stop` and `abort`).
+Bare `e2e ui status` reports the active session ID or null. If an unkeyed start disconnects before returning, compare that ID with the one start printed to stderr before connecting. For your session, run `e2e ui --session "$SID" status` after an interruption and verify any uncertain input before retrying. Screenshots and the session archive go to the session folder in the history, `E2E_HISTORY_DIR/sessions/<session-id>/`. Replies name the paths (`screenshot` from `observe` or opted-in input, `evidence` from `stop` and `abort`).
 
 `drag` sends a primary mouse drag. Both endpoints are in points from the top-left of the first window, not in screenshot backing pixels.
 
-For a repeatable TextEdit smoke run, execute `scripts/ui-smoke` from a configured project (optionally pass `--env-file PATH`). It opens a disposable document, verifies a unique typed marker in the accessibility tree and retrieves a PNG and session archive.
+Append `--screenshot` after the complete operands of `click` (including `click --secondary`), `drag`, `type`, or `key` to capture the app's first window after delivering the input. In `type --screenshot` and `click --text --screenshot`, `--screenshot` is the literal operand. Append another `--screenshot` to either invocation to request a PNG. If an older driver refuses the option, follow its `stop` or `abort` guidance and start a fresh session.
+
+A successful input reply includes `ok`, `session`, and `request`. After a successful capture and transfer, `screenshot` is the absolute path to `E2E_HISTORY_DIR/sessions/<session-id>/window-<request>.png`. A capture or transfer failure after delivery adds `screenshotError` and still exits `0`. Use `observe` to see the current window after a screenshot failure. If capture is still in progress, retry `observe` once it finishes or use `abort` if it stays stuck. If SSH disconnects before the input reply, check scoped `status` and follow its delivery outcome before issuing more input.
+
+For a repeatable TextEdit smoke run, execute `scripts/ui-smoke` from a configured project (optionally pass `--env-file PATH`). It opens a disposable document, retrieves a PNG from `type --screenshot`, checks both forms of `observe`, and verifies that the session archive contains the type receipt and its PNG.
 
 Abort asks the session's test runner to stop, then ends its process group if needed. It collects the session archive, including logs, numbered requests (`request-N`) and the receipts (`receipt-N`) available when the test runner exits. After the caller chooses abort under the conditions above, a test runner outside the session's process group or one started by an earlier driver may remain alive. Identify and end that session's test runner on the worker, then retry abort to collect evidence.
 
