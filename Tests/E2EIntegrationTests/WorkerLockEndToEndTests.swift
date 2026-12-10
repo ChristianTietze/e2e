@@ -60,7 +60,7 @@ struct WorkerLockEndToEndTests {
         let (first, second) = try await Self.secondRunWhileFirstHolds(
             first: ["E2E_LOCK_NAME": "vm"],
             second: ["E2E_LOCK_NAME": "vm", "E2E_LOCK_WAIT": "10", "E2E_WORKER_ROOT": "/worker/other", "E2E_WORKER_OUT": "/worker/other/out"],
-            whileWaiting: { _ in try await Task.sleep(for: .seconds(1)) }
+            whileWaiting: { waiting in _ = try await Self.waitForLockWait(waiting) }
         )
 
         #expect(second.exitCode == 0)
@@ -92,7 +92,7 @@ struct WorkerLockEndToEndTests {
             first: [:],
             second: ["E2E_LOCK_WAIT": "30"],
             whileWaiting: { waiting in
-                try await Task.sleep(for: .seconds(1))
+                guard try await Self.waitForLockWait(waiting) else { return }
                 waiting.send(SIGINT)
                 _ = try await waiting.finish()
             }
@@ -219,6 +219,16 @@ struct WorkerLockEndToEndTests {
         while try !holderRecorded(in: base), Date() < deadline {
             try await Task.sleep(for: .milliseconds(50))
         }
+    }
+
+    private static func waitForLockWait(_ waiting: EndToEndHarness.Running) async throws -> Bool {
+        let deadline = ContinuousClock.now + .seconds(10)
+        repeat {
+            if try waiting.stderrSoFar().contains("; waiting up to ") { return true }
+            try await Task.sleep(for: .milliseconds(50))
+        } while ContinuousClock.now < deadline
+        Issue.record("The second run did not report waiting for the lock")
+        return false
     }
 
     private static func holderRecorded(in base: URL) throws -> Bool {

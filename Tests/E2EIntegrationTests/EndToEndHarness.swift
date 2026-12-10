@@ -105,6 +105,10 @@ final class EndToEndHarness {
             let exitCode = process.terminationReason == .uncaughtSignal ? 128 + process.terminationStatus : process.terminationStatus
             return try harness.result(exitCode: exitCode)
         }
+
+        func stderrSoFar() throws -> String {
+            String(decoding: try Data(contentsOf: harness.stderrFile), as: UTF8.self)
+        }
     }
 
     /// Runs with a complete config pointing at the sandbox, tracing and call logging on; `environment` entries override it.
