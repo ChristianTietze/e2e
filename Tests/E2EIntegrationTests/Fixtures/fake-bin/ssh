@@ -12,7 +12,7 @@ Phase inference:
 - preflight: last argv item is exactly "echo ok"
 - lock: last argv item runs /usr/bin/lockf; the script runs locally for real, under `FAKE_LOCK_BASE` instead of /tmp
 - clear: last argv item starts with "rm -rf " and contains " && mkdir -p "
-- execute: last argv item starts with "cd " and contains " && "
+- execute: last argv item starts with "if cd ", or starts with "cd " and contains " && "
 - end: last argv item ends a project command's process group with `kill`; the script runs locally for real, under `FAKE_LOCK_BASE`
 - doctor: last argv item is one of "rsync --version", "xcodebuild -version", "mise --version"
 - ui: last argv item starts with "python3 -c " (the `e2e ui` worker script); prints `FAKE_UI_REPLY` (default "{}")
@@ -23,12 +23,18 @@ Failure controls:
 - With `FAKE_EXEC_WAIT_FILE` set, the execute phase waits until that file exists, at most 10 seconds.
 - With `FAKE_UI_WAIT_FILE` set, the ui phase waits until that file exists, at most 10 seconds, before it replies.
 - With `FAKE_EXEC_ON_HOST=1`, the execute phase runs the shell command it would send to the worker locally, under `FAKE_LOCK_BASE`, in a new session
-  the way sshd does, so it outlives this fake when the fake is killed; the worker root must then exist on the host.
+  the way sshd does, so it outlives this fake when the fake is killed. It relays the worker's stdout and stderr separately.
+- `FAKE_EXEC_SHELL` selects the worker shell (default `sh`). `FAKE_EXEC_ERREXIT=1` starts it with `-e`.
+- `FAKE_EXEC_CONTROL` can disconnect (`before`, `midway`, `after`, `overflow-disconnect`) or corrupt stdout at a clean exit
+  (`missing`, `duplicate`, `wrong-token`, `wrong-kind`, `out-of-range`, `setup-zero`, `no-final-newline`, `extra`, `overflow`).
+- On a confirmed execute, the child gets `FAKE_EXEC_COMPLETION_RECORD`, a valid completion line for the current token and status 255.
 - Otherwise exit 0.
 """
 
 import json
 import os
+import re
+import selectors
 import subprocess
 import sys
 import time
@@ -42,7 +48,7 @@ def infer_phase(argv: list[str]) -> str:
         return "lock"
     if last_arg.startswith("rm -rf ") and " && mkdir -p " in last_arg:
         return "clear"
-    if last_arg.startswith("cd ") and " && " in last_arg:
+    if last_arg.startswith("if cd ") or (last_arg.startswith("cd ") and " && " in last_arg):
         return "execute"
     if "kill -s " in last_arg:
         return "end"
@@ -51,6 +57,74 @@ def infer_phase(argv: list[str]) -> str:
     if last_arg.startswith("python3 -c "):
         return "ui"
     return "unknown"
+
+
+def run_worker_shell(command: str) -> int:
+    mode = os.environ.get("FAKE_EXEC_CONTROL", "")
+    environment = os.environ.copy()
+    token = re.search(r"^  printf 'e2e-exec-v1 project %s %s\\n' '([0-9a-f-]+)'", command, re.MULTILINE)
+    if token:
+        environment["FAKE_EXEC_COMPLETION_RECORD"] = f"e2e-exec-v1 project {token[1]} 255\n"
+
+    # The worker must inherit neither of our streams. A disconnected relay can then stop
+    # delivering bytes and return 255 even while the worker shell remains active.
+    shell = [environment.get("FAKE_EXEC_SHELL", "sh")]
+    if environment.get("FAKE_EXEC_ERREXIT") == "1":
+        shell.append("-e")
+    worker = subprocess.Popen(
+        [*shell, "-c", command], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        start_new_session=True, env=environment,
+    )
+    control = bytearray()
+    with worker.stdout, worker.stderr, selectors.DefaultSelector() as streams:
+        streams.register(worker.stdout, selectors.EVENT_READ, sys.stdout.buffer)
+        streams.register(worker.stderr, selectors.EVENT_READ, sys.stderr.buffer)
+        while streams.get_map():
+            for key, _ in streams.select():
+                chunk = os.read(key.fd, 65536)
+                if not chunk:
+                    streams.unregister(key.fileobj)
+                    continue
+                if mode == "before":
+                    if key.fileobj == worker.stderr:
+                        key.data.write(chunk)
+                        key.data.flush()
+                    return 255
+                if mode and key.fileobj == worker.stdout:
+                    control.extend(chunk)
+                else:
+                    key.data.write(chunk)
+                    key.data.flush()
+
+    exit_code = worker.wait()
+    if not mode:
+        return exit_code
+    if mode == "midway":
+        control = control[: len(control) // 2]
+    elif mode == "missing":
+        control.clear()
+    elif mode == "duplicate":
+        control = control * 2
+    elif mode in {"wrong-token", "wrong-kind", "out-of-range", "setup-zero"}:
+        version, kind, token, status = control.split(b" ")
+        if mode == "wrong-token":
+            token = b"wrong-token"
+        elif mode == "wrong-kind":
+            kind = b"wrong-kind"
+        elif mode == "out-of-range":
+            status = b"256\n"
+        else:
+            kind, status = b"setup", b"0\n"
+        control = b" ".join((version, kind, token, status))
+    elif mode == "no-final-newline":
+        control = control.removesuffix(b"\n")
+    elif mode == "extra":
+        control += b"extra"
+    elif mode in {"overflow", "overflow-disconnect"}:
+        control += b"x" * 1024
+    sys.stdout.buffer.write(control)
+    sys.stdout.buffer.flush()
+    return 255 if mode in {"before", "midway", "after", "overflow-disconnect"} else exit_code
 
 
 def main() -> int:
@@ -76,7 +150,7 @@ def main() -> int:
     if phase in ("lock", "end"):
         return subprocess.run(["sh", "-c", on_host]).returncode
     if phase == "execute" and os.environ.get("FAKE_EXEC_ON_HOST") == "1":
-        return subprocess.run(["sh", "-c", on_host], start_new_session=True).returncode
+        return run_worker_shell(on_host)
     gate = os.environ.get({"execute": "FAKE_EXEC_WAIT_FILE", "ui": "FAKE_UI_WAIT_FILE"}.get(phase, ""))
     if gate:
         deadline = time.monotonic() + 10

@@ -171,7 +171,7 @@ enum ExecCommand {
             progress.finish(commandResult)
 
             try interruption.check()
-            _ = await runSubprocess(.pull, SSHRsync.pullArgs(config: config), ignoringFailure: result.projectExitCode != 0)
+            _ = await runSubprocess(.pull, SSHRsync.pullArgs(config: config), ignoringFailure: execute == nil && result.projectExitCode != 0)
 
             try interruption.check()
             if let history {

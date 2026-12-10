@@ -189,7 +189,7 @@ final class EndToEndHarness {
         .deletingLastPathComponent()
         .deletingLastPathComponent()
 
-    private static let fixturesDirectory = repoRoot
+    static let fixturesDirectory = repoRoot
         .appendingPathComponent("Tests/E2EIntegrationTests/Fixtures/fake-bin", isDirectory: true)
 
     private static func binaryURL() throws -> URL {
