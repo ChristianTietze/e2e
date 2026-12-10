@@ -24,7 +24,10 @@ def fake_ssh(worker_root, command):
     python, option, source = shlex.split(command)
     assert (python, option) == ("python3", "-c")
     payload = sys.stdin.read()
-    disconnected_start = json.loads(payload)["args"][0] == "start"
+    dropped_reply = worker_root / "fake-dropped-start-reply"
+    drop_start_reply = (os.environ.get("FAKE_DROP_START_REPLY") == "1"
+                        and json.loads(payload)["args"][0] == "start"
+                        and not dropped_reply.exists())
     sys.stdin = io.StringIO(payload)
 
     def isolated_path(path, *parts):
@@ -34,9 +37,10 @@ def fake_ssh(worker_root, command):
 
     worker = compile(source, "worker.py", "exec")
     with patch("pathlib.Path", side_effect=isolated_path):
-        if disconnected_start:
+        if drop_start_reply:
             with redirect_stdout(io.StringIO()):
                 exec(worker, {"__name__": "__main__"})
+            dropped_reply.touch()
             sys.exit(255)
         exec(worker, {"__name__": "__main__"})
 
@@ -199,7 +203,7 @@ class SessionTests(unittest.TestCase):
                          "secondary click; stop it, then start a new session.")
         self.assertFalse((session / "request-1").exists())
 
-    def test_disconnected_start_can_identify_its_session(self):
+    def start_environment(self):
         tools = self.root / "bin"
         tools.mkdir()
         stubs = {
@@ -207,7 +211,11 @@ class SessionTests(unittest.TestCase):
             "ps": ':',
             "xcodebuild": '''case "$1" in
     -version) echo "Fake Xcode" ;;
-    test-without-building) echo "E2E_TEST_OUTPUT $PWD" ;;
+    test-without-building)
+        echo launch >> "$FAKE_LAUNCH_LOG"
+        output=$(mktemp -d "$FAKE_OUTPUT_ROOT/test-output.XXXXXX")
+        echo "E2E_TEST_OUTPUT $output"
+        ;;
 esac''',
         }
         for name, body in stubs.items():
@@ -215,7 +223,11 @@ esac''',
             tool.write_text("#!/bin/sh\n" + body + "\n")
             tool.chmod(0o700)
 
-        env = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"])
+        return dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"],
+                    FAKE_LAUNCH_LOG=str(self.root / "launches"), FAKE_OUTPUT_ROOT=str(self.root))
+
+    def test_disconnected_start_can_identify_its_session(self):
+        env = dict(self.start_environment(), FAKE_DROP_START_REPLY="1")
         start = self.ui("start", "--bundle-id", "com.apple.TextEdit", env=env)
         self.assertEqual(start.returncode, 255, start.stderr)
         self.assertIn("Worker unreachable", start.stderr)
@@ -229,6 +241,84 @@ esac''',
         scoped = self.ui("--session", expected, "status")
         self.assertEqual(scoped.returncode, 0, scoped.stderr)
         self.assertEqual(json.loads(scoped.stdout)["session"], expected)
+
+        refused = self.ui("start", "--request-id", "new", "--bundle-id", "com.apple.TextEdit", env=env)
+        self.assertEqual(refused.returncode, 1, refused.stderr)
+        self.assertIn(f"Existing session {expected}: use status and coordinate with its owner", refused.stderr)
+
+    def test_disconnected_keyed_start_recovers_the_session_without_relaunching(self):
+        env = dict(self.start_environment(), FAKE_DROP_START_REPLY="1")
+        app = self.root / "Text Editor.app"
+        (app / "Contents").mkdir(parents=True)
+        (app / "Contents" / "Info.plist").touch()
+        app_args = ("--request-id", "app value")
+        start = self.ui("start", "--request-id", "TextEdit 1", "--app", str(app), "--", *app_args, env=env)
+        self.assertEqual(start.returncode, 255, start.stderr)
+        self.assertEqual(start.stdout, "")
+        self.assertIn("Worker unreachable", start.stderr)
+
+        published = self.ui("status")
+        self.assertEqual(published.returncode, 0, published.stderr)
+        session_id = json.loads(published.stdout)["session"]
+        self.assertRegex(session_id, r"^[0-9a-f]{32}$")
+        self.assertIn(session_id, start.stderr)
+        app.rename(self.root / "Moved.app")
+
+        retry = self.ui("start", "--idle", "1800", "--app", str(app), "--request-id", "TextEdit 1",
+                        "--", *app_args, env=env)
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertEqual(json.loads(retry.stdout), {"session": session_id})
+        self.assertIn("candidate", retry.stderr.lower())
+        self.assertNotIn(session_id, retry.stderr)
+        self.assertEqual((self.root / "launches").read_text().splitlines(), ["launch"])
+
+        scoped = self.ui("--session", session_id, "status")
+        self.assertEqual(scoped.returncode, 0, scoped.stderr)
+        self.assertEqual(json.loads(scoped.stdout)["request"], 0)
+        config = json.loads((self.worker / session_id / "config").read_text())
+        self.assertEqual(config["args"], ["--request-id", "app value"])
+
+    def test_keyed_start_refuses_changed_operands_and_other_keys(self):
+        env = self.start_environment()
+        target = ("--bundle-id", "com.apple.TextEdit")
+        start = self.ui("start", "--request-id", "Edit", *target, "--", "first", "second", env=env)
+        self.assertEqual(start.returncode, 0, start.stderr)
+        session_id = json.loads(start.stdout)["session"]
+        for operands in [
+            ("--app", "com.apple.TextEdit", "--", "first", "second"),
+            ("--bundle-id", "com.apple.Preview", "--", "first", "second"),
+            (*target, "--idle", "60", "--", "first", "second"),
+            (*target, "--", "second", "first"),
+        ]:
+            with self.subTest(operands=operands):
+                refused = self.ui("start", "--request-id", "Edit", *operands, env=env)
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertEqual(refused.stdout, "")
+                self.assertIn("does not match the launch operands", refused.stderr)
+        for key in [(), ("--request-id", "edit"), ("--request-id", "different")]:
+            with self.subTest(key=key):
+                refused = self.ui("start", *key, *target, "--", "first", "second", env=env)
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertIn(f"Existing session {session_id}: use status and coordinate with its owner", refused.stderr)
+
+        scoped = self.ui("--session", session_id, "status")
+        self.assertEqual(scoped.returncode, 0, scoped.stderr)
+        self.assertEqual(json.loads(scoped.stdout)["request"], 0)
+        self.assertEqual((self.root / "launches").read_text().splitlines(), ["launch"])
+
+    def test_start_request_id_requires_one_nonempty_value(self):
+        env = self.start_environment()
+        for key in [
+            ("--request-id",),
+            ("--request-id", ""),
+            ("--request-id=",),
+            ("--request-id", "one", "--request-id=one"),
+        ]:
+            with self.subTest(key=key):
+                refused = self.ui("start", "--bundle-id", "com.apple.TextEdit", *key, env=env)
+                self.assertEqual(refused.returncode, 2, refused.stderr)
+                self.assertIn("usage: e2e ui start", refused.stderr)
+                self.assertIn("--request-id", refused.stderr)
 
     def test_stop_retried_after_a_failed_fetch_publishes_and_releases(self):
         session = self.worker / CURRENT

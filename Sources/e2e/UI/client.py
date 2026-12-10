@@ -26,6 +26,8 @@ if args[0] == "start":
     session = uuid.uuid4().hex
     payload["session"] = session
     print("Starting worker session " + session, file=sys.stderr, flush=True)
+    print("This is a candidate session ID. Use the ID from stdout after a successful start.",
+          file=sys.stderr, flush=True)
     files = {}
     for directory in ("WorkerDriverProof.xcodeproj", "ProofApp", "ProofTests"):
         for path in sorted((root / directory).rglob("*")):

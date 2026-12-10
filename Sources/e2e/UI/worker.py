@@ -83,26 +83,54 @@ def abort(session):
         time.sleep(0.1)
     raise ValueError("The session's test runner is still active. Inspect it on the worker and retry abort. Evidence: " + str(session))
 
-def start(expected, lock_fd):
-    if active.exists():
-        raise ValueError("Existing session " + active.resolve().name + ": use status and coordinate with its owner")
-    version = check()
-    parser = argparse.ArgumentParser()
+def parse_start(args):
+    parser = argparse.ArgumentParser(prog="e2e ui start")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--app")
     group.add_argument("--bundle-id")
     parser.add_argument("--idle", type=int, default=1800)
+    parser.add_argument("--request-id", action="append", metavar="KEY")
     split = args.index("--") if "--" in args else len(args)
     opts = parser.parse_args(args[:split])
+    if opts.request_id is not None and (len(opts.request_id) != 1 or not opts.request_id[0]):
+        parser.error("--request-id requires one nonempty value and may appear only once")
     if opts.idle < 1:
         raise ValueError("idle must be positive")
-    if opts.app is not None:
-        app = Path(opts.app).resolve(strict=True)
+    request_id = opts.request_id[0] if opts.request_id is not None else None
+    target = {"appPath": opts.app} if opts.app is not None else {"bundle": opts.bundle_id}
+    return request_id, dict(target, idle=opts.idle, args=args[split+1:])
+
+def wait_for_start(session, proc=None):
+    for _ in range(600):
+        alive, output = runner_state(session)
+        if output:
+            return {"session": session.name}
+        running = proc.poll() is None if proc is not None else alive
+        if not running:
+            break
+        time.sleep(0.1)
+    raise ValueError("Startup incomplete; inspect status for session " + session.name)
+
+def start(expected, lock_fd):
+    request_id, launch = parse_start(args)
+    if active.exists():
+        session = active.resolve()
+        record = session / "start-request"
+        if request_id is not None and record.exists():
+            saved = json.loads(record.read_text())
+            if saved["key"] == request_id:
+                if saved["launch"] != launch:
+                    raise ValueError("This start does not match the launch operands for session "
+                                     + session.name + " with the same --request-id")
+                return wait_for_start(session)
+        raise ValueError("Existing session " + session.name + ": use status and coordinate with its owner")
+    version = check()
+    config = launch.copy()
+    if "appPath" in config:
+        app = Path(config["appPath"]).resolve(strict=True)
         if not (app / "Contents/Info.plist").is_file():
             raise ValueError("Expected a macOS app bundle at " + str(app))
-        target = {"appPath": str(app)}
-    else:
-        target = {"bundle": opts.bundle_id}
+        config["appPath"] = str(app)
     files = payload["files"]
     digest = hashlib.sha256((version + json.dumps(files, sort_keys=True)).encode()).hexdigest()
     cache = root / digest
@@ -118,9 +146,11 @@ def start(expected, lock_fd):
         (cache / "ready").touch()
     session = root / expected
     session.mkdir()
-    (session / "config").write_text(json.dumps(dict(target, idle=opts.idle, args=args[split+1:])))
+    (session / "config").write_text(json.dumps(config))
     (session / "cache").write_text(str(cache))
     (session / "driver").write_text(DRIVER)
+    if request_id is not None:
+        (session / "start-request").write_text(json.dumps({"key": request_id, "launch": launch}))
     with (session / "log").open("w") as log:
         proc = subprocess.Popen(
             [sys.executable, "-c", payload["supervisor"], str(session), str(lock_fd),
@@ -129,14 +159,7 @@ def start(expected, lock_fd):
             cwd=cache, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
             start_new_session=True, pass_fds=(lock_fd,),
         )
-    for _ in range(600):
-        _, output = runner_state(session)
-        if output:
-            return {"session": session.name}
-        if proc.poll() is not None:
-            break
-        time.sleep(0.1)
-    raise ValueError("Startup incomplete; inspect status for session " + session.name)
+    return wait_for_start(session, proc)
 
 def run(lock_fd):
     expected = payload.get("session")

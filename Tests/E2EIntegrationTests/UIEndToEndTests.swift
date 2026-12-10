@@ -14,6 +14,7 @@ struct UIEndToEndTests {
     @Test(arguments: [
         (["check"], Int32(1), "set E2E_SSH_HOST"),
         (["clik"], Int32(2), "error: unknown UI action or option 'clik'\nRun `e2e ui --help` for usage.\n"),
+        (["start", "--help"], Int32(0), "e2e ui start [--request-id KEY] (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]\n"),
         (["click", "--help"], Int32(0), "e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)\n"),
         (["click", "--help"], Int32(0), "\n--secondary sends a secondary click (right-click) instead of a primary click.\n"),
         (["click", "--help"], Int32(0), "\n--point X Y clicks X and Y points from the top-left corner of the app's first window.\n"),
@@ -58,6 +59,11 @@ struct UIEndToEndTests {
         (["--session", session, "click", "--secondary", "--text", "Revert"], ["click", "--secondary", "--text", "Revert"], session),
         (["--session", session, "click", "--secondary", "--point", "10", "20.5"], ["click", "--secondary", "--point", "10", "20.5"], session),
         (["start", "--bundle-id", "test", "--", "--help"], ["start", "--bundle-id", "test", "--", "--help"], nil),
+        (
+            ["start", "--request-id", "retry key", "--app", "/Apps/Test App.app", "--idle", "42", "--", "--request-id", "app value"],
+            ["start", "--request-id", "retry key", "--app", "/Apps/Test App.app", "--idle", "42", "--", "--request-id", "app value"],
+            nil
+        ),
     ] as [([String], [String], String?)])
     func `ui sends the action and its operands to the worker`(
         arguments: [String],

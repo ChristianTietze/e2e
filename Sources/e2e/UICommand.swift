@@ -5,7 +5,7 @@ private enum UIAction: String, CaseIterable {
 
     var usage: String {
         switch self {
-        case .start: return "start (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]"
+        case .start: return "start [--request-id KEY] (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]"
         case .observe: return "observe [--tree-only]"
         case .click: return "click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y)"
         case .drag: return "drag --from X Y --to X Y (points from the first window’s top-left)"
@@ -37,6 +37,10 @@ private enum UIAction: String, CaseIterable {
             title and label: only matches in windows when any lies in a window, the rest as (N more not shown).
             """
         switch self {
+        case .start:
+            return synopsis + "\n\n"
+                + "Retry an uncertain start with the same --request-id and launch options on the same worker login.\n"
+                + "Use the session ID returned on stdout."
         case .click:
             return synopsis + "\n\n" + selectors
                 + "\n--point X Y clicks X and Y points from the top-left corner of the app's first window.\n"
