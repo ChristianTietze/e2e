@@ -56,7 +56,8 @@ private enum UIAction: String, CaseIterable {
         case .start:
             return synopsis + "\n\n"
                 + "Retry an uncertain start with the same --request-id and launch options on the same worker login.\n"
-                + "Use the session ID returned on stdout."
+                + "Use the session ID returned on stdout. Choose a fresh key for each new session.\n"
+                + "The worker remembers the key until stop or abort collects the archive and releases the session."
         case .click:
             return synopsis + "\n\n" + selectors
                 + "\n--point X Y clicks X and Y points from the top-left corner of the app's first window.\n"
@@ -138,8 +139,11 @@ extension CLI {
         if args.first.map(helpFlags.contains) ?? true {
             return .subcommandHelp("""
                 Use -e/--env-file PATH and -t/--connect-timeout SECONDS before the action.
-                Use --json-refusals before the action to get JSON when the test runner has ended or a receipt is missing.
+                Use --json-refusals before the action to get exit 1 with refusal and actions on stdout
+                when the test runner has ended or a receipt is missing.
                 \(UIAction.allCases.map(\.synopsis).joined(separator: "\n"))
+
+                Run e2e ui ACTION -h for action help. For scoped type, -h is literal text.
 
                 Bare status discovers the active session. Save the ID from start.
                 Replies carry request, the number of every request the driver received. Its receipt is what the

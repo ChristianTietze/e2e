@@ -95,7 +95,7 @@ struct CLI {
           doctor [options]                 verify the host, the worker and the connection
           config [<key>]                   print resolved configuration
           config set [KEY VALUE]           update the env file
-          exec [options] -- <cmd...>       sync, execute, pull
+          exec [options] -- <cmd...>       sync, execute, pull (optional --json result)
           provision --script <path>        run a setup script on the worker
           version, --version               print the version of e2e
 
@@ -103,7 +103,7 @@ struct CLI {
           -e, --env-file <path>            env file, dotenv syntax (default: .e2e.env)
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
 
-        Run `e2e <command> --help` for command-specific usage.
+        Run `e2e <command> -h` for command-specific usage or `e2e ui -h` for UI actions.
         """
 
     static let execUsage = """
@@ -114,10 +114,14 @@ struct CLI {
         options:
           -v, --verbose, --print-command   print each shell command before running
           -n, --dry-run                    print commands without executing
-          --json                           write a JSON result to stdout (incompatible with --dry-run)
+          --json                           write one JSON result to stdout and stream logs to stderr
           --no-clear-out                   skip clearing worker out
           -e, --env-file <path>            env file, dotenv syntax (default: .e2e.env)
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
+
+        With --json, read projectExitCode for the project command's status. e2e exits 0 when
+        the status is confirmed and the run's other work succeeds. A busy worker exits 75.
+        --json and --dry-run are mutually exclusive.
         """
 
     static let doctorUsage = """
