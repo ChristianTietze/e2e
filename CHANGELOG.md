@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-10
+
+### Added
+
+- `e2e exec --json` writes one result to stdout and streams logs to stderr. The result reports the confirmed project exit code separately from worker contention, interruption, transport loss, and artifact collection. (#32)
+- `e2e ui --json-refusals` returns structured recovery actions when the test runner has ended or a receipt is missing. The reply identifies the request in doubt and marks abort as destructive. (#33)
+- `e2e ui start --request-id KEY` can recover the same session after a dropped SSH reply. Repeat the key and launch options on the same worker login. The key is kept until the session archive is collected and the worker releases the session. (#41)
+- `e2e ui drag --from X Y --to X Y` drags between points relative to the app's first window.
+- Append `--screenshot` to `e2e ui click`, `type`, `key`, or `drag` to save a PNG after input. A capture or transfer failure adds `screenshotError` to the successful input reply. If an older driver refuses the flag, collect the session archive and start a fresh session. (#39)
+
+### Changed
+
+- CLI help explains JSON result exit codes, structured refusals, keyed start recovery, and how to find help for individual UI actions.
+
 ## [0.10.0] - 2026-11-30
 
 Upgrading from 0.9: install 0.10 on every host (`./scripts/install-local`) and check it with `e2e --version`. A run from a 0.9 host neither takes nor waits for a lock name's lock, so it takes turns only with runs on its own worker root. Workers need `/bin/bash` for the lock holder.
