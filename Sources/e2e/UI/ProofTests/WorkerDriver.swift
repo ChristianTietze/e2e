@@ -35,15 +35,17 @@ final class WorkerDriver: XCTestCase {
                 Thread.sleep(forTimeInterval: 0.15)
             }
             if fm.fileExists(atPath: abort.path) { return }
-            let args = try JSONDecoder().decode([String].self, from: Data(contentsOf: requestFile))
+            let command = try JSONDecoder().decode([String].self, from: Data(contentsOf: requestFile))
+            let captureScreenshot = command.first == "--screenshot"
+            let args = captureScreenshot ? Array(command.dropFirst()) : command
             var reply = ["ok": "ok"]
             switch args[0] {
             case "stop": break
             case "relaunch": app.terminate(); app.launch()
             case "observe":
                 reply["ok"] = app.debugDescription
-                if !args.contains("--tree-only"), app.windows.firstMatch.exists {
-                    try app.windows.firstMatch.screenshot().pngRepresentation.write(to: output.appendingPathComponent("window-\(request).png"))
+                if !args.contains("--tree-only"), let png = Self.windowScreenshot(app: app) {
+                    try png.write(to: output.appendingPathComponent("window-\(request).png"))
                 }
             case "drag":
                 let window = app.windows.firstMatch
@@ -94,9 +96,43 @@ final class WorkerDriver: XCTestCase {
                 }
             }
             try JSONEncoder().encode(reply).write(to: output.appendingPathComponent("receipt-\(request)"), options: .atomic)
+            if captureScreenshot, reply["ok"] != nil {
+                try Self.publishScreenshot(app: app, output: output, request: request)
+            }
             if args[0] == "stop" { return }
             request += 1
         }
+    }
+
+    private static func windowScreenshot(app: XCUIApplication) -> Data? {
+        let window = app.windows.firstMatch
+        return window.exists ? window.screenshot().pngRepresentation : nil
+    }
+
+    private static func publishScreenshot(app: XCUIApplication, output: URL, request: Int) throws {
+        // XCUI reports capture failures as test issues. Only capture runs inside this scope.
+        var captureIssue: String?
+        let png = XCTExpectFailure("Post-input screenshot capture", strict: false, failingBlock: {
+            Self.windowScreenshot(app: app)
+        }, issueMatcher: { issue in
+            captureIssue = issue.compactDescription
+            return true
+        })
+        let failure: String
+        if let captureIssue {
+            failure = "Could not capture screenshot: \(captureIssue)"
+        } else if let png, !png.isEmpty {
+            do {
+                try png.write(to: output.appendingPathComponent("window-\(request).png"), options: .atomic)
+                return
+            } catch {
+                failure = "Could not write screenshot: \(error.localizedDescription)"
+            }
+        } else {
+            failure = png == nil ? "No window to capture" : "Screenshot capture returned no image"
+        }
+        // If publication fails here too, let the test runner end with its delivery receipt intact.
+        try Data(failure.utf8).write(to: output.appendingPathComponent("screenshot-error-\(request)"), options: .atomic)
     }
 
     /// What a click or read request selects.

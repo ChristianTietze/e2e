@@ -20,7 +20,9 @@ if root.is_symlink() or root.stat().st_uid != os.getuid() or root.stat().st_mode
     sys.exit("Unsafe worker session directory")
 active = root / "active"
 # Recorded in each session this worker script starts; e2e 0.7 recorded none, e2e 0.8 recorded 2.
-DRIVER = "3"
+SCREENSHOT_DRIVER = 4
+DRIVER = str(SCREENSHOT_DRIVER)
+SCREENSHOT = "--screenshot"
 payload = json.load(sys.stdin)
 action, *args = payload["args"]
 
@@ -47,6 +49,39 @@ def test_output(session):
     # A test runner built by e2e 0.7 announces E2E_OUTPUT.
     match = re.search(r"^E2E_(?:TEST_)?OUTPUT (.+)$", log, re.M)
     return Path(match[1]) if match else None
+
+def screenshot_completion(output, number):
+    png = output / f"window-{number}.png"
+    if png.exists():
+        return png
+    failure = output / f"screenshot-error-{number}"
+    return failure if failure.exists() else None
+
+def screenshot_png(path):
+    return {"png": base64.b64encode(path.read_bytes()).decode()}
+
+def wait_for_screenshot(session, output, number):
+    deadline = time.monotonic() + 5
+    try:
+        while (completion := screenshot_completion(output, number)) is None:
+            if not runner_alive(session):
+                error = "Test runner ended before screenshot capture completed"
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                error = "Screenshot capture timed out"
+                break
+            time.sleep(min(0.1, remaining))
+        if completion is None:
+            # Capture can finish while checking the deadline or test runner.
+            completion = screenshot_completion(output, number)
+            if completion is None:
+                return {"screenshotError": error}
+        if completion.suffix == ".png":
+            return screenshot_png(completion)
+        return {"screenshotError": completion.read_text()}
+    except (OSError, UnicodeError) as exc:
+        return {"screenshotError": f"Could not read screenshot capture: {exc}"}
 
 def missing_receipt_message(number):
     return f"Request {number} has no receipt and its input may have reached the app"
@@ -243,7 +278,8 @@ def run(lock_fd):
         if not test_runner_gone(session):
             raise ValueError(f"The session's test runner is still active; run e2e ui --session {session.name} abort")
         return {"evidence": str(session), "session": session.name, "testOutput": str(output) if output else None}
-    if action == "stop" and last and json.loads((session / ("request-%d" % number)).read_text()) == ["stop"]:
+    previous = json.loads((session / f"request-{number}").read_text()) if last else []
+    if action == "stop" and previous == ["stop"]:
         raise ValueError("Test runner is shutting down; retry stop")
     json_refusals = payload.get("json_refusals") is True
     unknown = number > 0 and last is None
@@ -257,13 +293,18 @@ def run(lock_fd):
         raise ValueError(f"{missing_receipt_message(number)}; "
                          f"run e2e ui --session {session.name} status before retry, and if the outcome stays unknown, "
                          f"verify the app's state, then run e2e ui --session {session.name} abort")
+    if previous[:1] == [SCREENSHOT] and "ok" in last and screenshot_completion(output, number) is None:
+        raise ValueError(f"Screenshot capture for request {number} is still in progress; "
+                         f"retry after it completes or run e2e ui --session {session.name} abort if it stays stuck")
     request = [action, *args]
+    screenshot_requested = False
     if action == "observe":
         valid = args in ([], ["--tree-only"])
     elif action in ("relaunch", "stop"):
         valid = not args
     elif action == "type":
-        valid = len(args) == 1
+        screenshot_requested = len(args) == 2 and args[1] == SCREENSHOT
+        valid = len(args) == 1 or screenshot_requested
     elif action == "key":
         valid = len(args) == 1 and re.fullmatch(r"(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])", args[0])
     elif action == "drag":
@@ -287,6 +328,12 @@ def run(lock_fd):
         valid = False
     if not valid:
         raise ValueError("Invalid action arguments; see e2e ui --help")
+    if screenshot_requested:
+        if int((session / "driver").read_text()) < SCREENSHOT_DRIVER:
+            raise ValueError(f"Session {session.name} has no post-input screenshot support; "
+                             "stop it, then start a new session.")
+        # A leading marker in the numbered request is distinct from any literal operand.
+        request = [SCREENSHOT, *request[:-1]]
     number += 1
     temp = session / "pending"
     temp.write_text(json.dumps(request))
@@ -307,10 +354,12 @@ def run(lock_fd):
             raise ValueError("Action outcome unknown; inspect status for this session before issuing another action")
 
     reply.update(session=session.name, request=number)
-    if request == ["observe"]:
+    if screenshot_requested and "ok" in reply:
+        reply.update(wait_for_screenshot(session, output, number))
+    elif request == ["observe"]:
         png = output / ("window-%d.png" % number)
         if png.exists():
-            reply["png"] = base64.b64encode(png.read_bytes()).decode()
+            reply.update(screenshot_png(png))
     if action == "stop":
         for _ in range(300):
             if not runner_alive(session) and test_runner_gone(session):

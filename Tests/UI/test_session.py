@@ -19,6 +19,7 @@ CLIENT = Path(__file__).resolve().parents[2] / "Sources/e2e/UI/client.py"
 OLD = "a" * 32
 CURRENT = "b" * 32
 KEYED_START = ("start", "--request-id", "TextEdit", "--bundle-id", "com.apple.TextEdit")
+WINDOW_PNG = b"\x89PNG\r\n\x1a\nfixture window bytes"
 
 
 def wait_for(condition, description):
@@ -97,6 +98,39 @@ def simulate_receipt_wait(worker_root, scenario):
         yield
 
 
+@contextmanager
+def simulate_screenshot_wait(worker_root, scenario):
+    session = (worker_root / "active").resolve()
+    output = worker_root / "test-output"
+    elapsed = 0.0
+    exists = Path.exists
+
+    def publish_png():
+        pending = output / "pending.png"
+        pending.write_bytes(WINDOW_PNG)
+        pending.replace(output / "window-1.png")
+
+    def advance(seconds):
+        nonlocal elapsed
+        elapsed += seconds
+        if elapsed == 0.1:
+            (output / "receipt-1").write_text('{"ok": "ok"}')
+        elif scenario == "png" or (scenario == "deadline" and elapsed >= 5.1):
+            publish_png()
+        elif scenario in ("ended", "ended_with_png"):
+            (session / "ended").touch()
+
+    def observe(path):
+        found = exists(path)
+        if found and path == session / "ended" and scenario == "ended_with_png":
+            publish_png()
+        return found
+
+    with patch("time.monotonic", side_effect=lambda: elapsed), patch("time.sleep", side_effect=advance), \
+            patch.object(Path, "exists", new=observe):
+        yield
+
+
 def fake_ssh(worker_root, command):
     if command.startswith("tar "):
         failure = int(os.environ.get("FAKE_FETCH_EXIT", "0"))
@@ -123,6 +157,8 @@ def fake_ssh(worker_root, command):
     worker = compile(source, "worker.py", "exec")
     scenario = os.environ.get("FAKE_RECEIPT_WAIT")
     clock = simulate_receipt_wait(worker_root, scenario) if scenario else nullcontext()
+    if "FAKE_SCREENSHOT_WAIT" in os.environ:
+        clock = simulate_screenshot_wait(worker_root, os.environ["FAKE_SCREENSHOT_WAIT"])
     with patch("pathlib.Path", side_effect=isolated_path), clock:
         if start and os.environ.get("FAKE_DROP_START_REPLY") == "1":
             with redirect_stdout(io.StringIO()) as reply:
@@ -430,6 +466,126 @@ class SessionTests(unittest.TestCase):
         (session / "log").write_text("E2E_TEST_OUTPUT %s\n" % output)
         (output / "receipt-1").write_text('{"ok": "ok"}')
         return session
+
+    def test_screenshot_flag_is_an_optional_trailing_operand_for_type(self):
+        session = self.live_session("4")
+        for args in [("--screenshot", "text"), ("text", "--screenshot", "--screenshot")]:
+            with self.subTest(args=args):
+                refused = self.ui("--session", CURRENT, "type", *args)
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertEqual(refused.stderr.strip(), "Invalid action arguments; see e2e ui --help")
+                self.assertFalse((session / "request-1").exists())
+
+        typed = self.ui("--session", CURRENT, "type", "--screenshot")
+        self.assertEqual(typed.returncode, 0, typed.stderr)
+        self.assertEqual(json.loads(typed.stdout), {"ok": "ok", "session": CURRENT, "request": 1})
+        self.assertEqual(json.loads((session / "request-1").read_text()), ["type", "--screenshot"])
+
+    def test_screenshot_flag_refuses_an_older_driver_without_consuming_a_request(self):
+        session = self.live_session("3")
+        refused = self.ui("--session", CURRENT, "type", "first", "--screenshot")
+        self.assertEqual(refused.returncode, 1, refused.stderr)
+        self.assertEqual(refused.stderr.strip(), f"Session {CURRENT} has no post-input screenshot support; "
+                         "stop it, then start a new session.")
+        self.assertFalse((session / "request-1").exists())
+
+        typed = self.ui("--session", CURRENT, "type", "second")
+        self.assertEqual(typed.returncode, 0, typed.stderr)
+        self.assertEqual(json.loads(typed.stdout), {"ok": "ok", "session": CURRENT, "request": 1})
+        self.assertEqual(json.loads((session / "request-1").read_text()), ["type", "second"])
+
+    def test_screenshot_reply_waits_for_the_png_and_publishes_it_atomically(self):
+        for scenario in ("png", "deadline", "ended_with_png"):
+            with self.subTest(scenario=scenario):
+                session = self.live_session("4", name=f"worker-{scenario}")
+                (self.worker / "test-output" / "receipt-1").unlink()
+                path = self.root / "output" / "sessions" / CURRENT / "window-1.png"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"existing screenshot")
+                with path.open("rb") as reader:
+                    typed = self.ui("--session", CURRENT, "type", "--screenshot", "--screenshot",
+                                    env=dict(os.environ, FAKE_SCREENSHOT_WAIT=scenario))
+                    self.assertEqual(typed.returncode, 0, typed.stderr)
+                    self.assertEqual(reader.read(), b"existing screenshot")
+                self.assertEqual(json.loads((session / "request-1").read_text()),
+                                 ["--screenshot", "type", "--screenshot"])
+                self.assertEqual(json.loads(typed.stdout),
+                                 {"ok": "ok", "session": CURRENT, "request": 1, "screenshot": str(path)})
+                self.assertEqual(path.read_bytes(), WINDOW_PNG)
+                self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_capture_timeout_preserves_the_receipt_and_blocks_new_requests_until_completion(self):
+        session = self.live_session("4")
+        output = self.worker / "test-output"
+        (output / "receipt-1").unlink()
+        typed = self.ui("--session", CURRENT, "type", "hello", "--screenshot",
+                        env=dict(os.environ, FAKE_SCREENSHOT_WAIT="timeout"))
+        self.assertEqual(typed.returncode, 0, typed.stderr)
+        self.assertEqual(json.loads(typed.stdout), {
+            "ok": "ok", "session": CURRENT, "request": 1, "screenshotError": "Screenshot capture timed out",
+        })
+        self.assertFalse((self.root / "output" / "sessions" / CURRENT / "window-1.png").exists())
+
+        status = self.ui("--session", CURRENT, "status")
+        self.assertEqual(status.returncode, 0, status.stderr)
+        self.assertEqual(json.loads(status.stdout), {
+            "session": CURRENT, "alive": True, "request": 1, "receipt": {"ok": "ok"},
+            "outcome": "answered", "log": str(session / "log"),
+        })
+        for action in (("observe",), ("stop",), ("type", "second", "--screenshot")):
+            with self.subTest(action=action):
+                blocked = self.ui("--json-refusals", "[]", "--session", CURRENT, *action)
+                self.assertEqual(blocked.returncode, 1, blocked.stderr)
+                self.assertEqual(blocked.stdout, "")
+                self.assertIn("Screenshot capture for request 1 is still in progress", blocked.stderr)
+                self.assertFalse((session / "request-2").exists())
+
+        (output / "screenshot-error-1").write_text("No window to capture")
+        (output / "receipt-2").write_text('{"ok": "window tree"}')
+        observed = self.ui("--session", CURRENT, "observe", "--tree-only")
+        self.assertEqual(observed.returncode, 0, observed.stderr)
+        self.assertEqual(json.loads(observed.stdout), {"ok": "window tree", "session": CURRENT, "request": 2})
+
+    def test_capture_failures_return_success_and_keep_the_delivery_receipt(self):
+        cases = [
+            ("reported", "No window to capture"),
+            ("ended", "Test runner ended before screenshot capture completed"),
+            ("read", "Could not read screenshot capture:"),
+            ("write", "Could not save screenshot:"),
+        ]
+        for scenario, error in cases:
+            with self.subTest(scenario=scenario):
+                session = self.live_session("4", name=f"worker-{scenario}")
+                output = self.worker / "test-output"
+                path = self.root / "output" / "sessions" / CURRENT / "window-1.png"
+                env = None
+                if scenario == "reported":
+                    (output / "screenshot-error-1").write_text(error)
+                elif scenario == "ended":
+                    (session / "cache").write_text(str(self.worker / "cache"))
+                    (output / "receipt-1").unlink()
+                    env = dict(os.environ, FAKE_SCREENSHOT_WAIT="ended")
+                elif scenario == "read":
+                    (output / "window-1.png").mkdir()
+                elif scenario == "write":
+                    (output / "window-1.png").write_bytes(WINDOW_PNG)
+                    path.mkdir(parents=True)
+
+                typed = self.ui("--session", CURRENT, "type", "hello", "--screenshot", env=env)
+                self.assertEqual(typed.returncode, 0, typed.stderr)
+                reply = json.loads(typed.stdout)
+                self.assertTrue(reply.pop("screenshotError").startswith(error))
+                self.assertEqual(reply, {"ok": "ok", "session": CURRENT, "request": 1})
+                self.assertFalse(path.is_file())
+                if path.parent.exists():
+                    self.assertEqual(list(path.parent.iterdir()), [path])
+                    self.assertEqual(list(path.iterdir()), [])
+                status = self.ui("--session", CURRENT, "status")
+                self.assertEqual(status.returncode, 0, status.stderr)
+                self.assertEqual(json.loads(status.stdout), {
+                    "session": CURRENT, "alive": scenario != "ended", "request": 1,
+                    "receipt": {"ok": "ok"}, "outcome": "answered", "log": str(session / "log"),
+                })
 
     def test_click_writes_the_request_the_driver_reads(self):
         requests = [

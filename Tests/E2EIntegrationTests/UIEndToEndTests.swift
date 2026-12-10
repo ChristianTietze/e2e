@@ -34,6 +34,8 @@ struct UIEndToEndTests {
         (["--session", session, "drag", "--to", "12", "30", "--from", "45", "30"], Int32(2), "error: expected e2e ui --session ID drag"),
         (["--session", session, "key", "command+q"], Int32(2), "error: expected e2e ui --session ID key CHORD"),
         (["--session", session, "type", "--help"], Int32(1), "set E2E_SSH_HOST"),
+        (["--session", session, "type", "--screenshot", "text"], Int32(2), "error: expected e2e ui --session ID type TEXT"),
+        (["--session", session, "type", "text", "--screenshot", "--screenshot"], Int32(2), "error: expected e2e ui --session ID type TEXT"),
         (["start", "--bundle-id", "test", "--", "--help"], Int32(1), "set E2E_SSH_HOST"),
     ] as [([String], Int32, String)])
     func `ui rejects malformed actions and missing config without contacting the worker`(
@@ -53,6 +55,9 @@ struct UIEndToEndTests {
         (["-t", "9", "status"], ["status"], nil),
         (["--connect-timeout", "9", "status"], ["status"], nil),
         (["--session", session, "type", "--help"], ["type", "--help"], session),
+        (["--session", session, "type", "--screenshot"], ["type", "--screenshot"], session),
+        (["--session", session, "type", "text", "--screenshot"], ["type", "text", "--screenshot"], session),
+        (["--session", session, "type", "--screenshot", "--screenshot"], ["type", "--screenshot", "--screenshot"], session),
         (["--session", session, "click", "--point", "10", "20.5"], ["click", "--point", "10", "20.5"], session),
         (["--session", session, "drag", "--from", "12", "30.5", "--to", "45", "30.5"], ["drag", "--from", "12", "30.5", "--to", "45", "30.5"], session),
         (["--session", session, "click", "--id", "Row"], ["click", "--id", "Row"], session),
@@ -80,6 +85,24 @@ struct UIEndToEndTests {
         if let session {
             #expect(request.session == session)
         }
+    }
+
+    @Test(arguments: [#""invalid%base64""#, "null", "{}"])
+    func `ui preserves a delivered input receipt when the screenshot cannot be decoded`(pngJSON: String) async throws {
+        let result = try await e2e.run(
+            ["ui", "--session", Self.session, "type", "Hello", "--screenshot"],
+            environment: ["FAKE_UI_REPLY": #"{"ok": "ok", "session": "\#(Self.session)", "request": 3, "png": \#(pngJSON)}"#]
+        )
+
+        #expect(result.exitCode == 0)
+        #expect(result.stderr == "")
+        let reply = try #require(JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: Any])
+        #expect(reply["ok"] as? String == "ok")
+        #expect(reply["session"] as? String == Self.session)
+        #expect(reply["request"] as? Int == 3)
+        #expect((reply["screenshotError"] as? String)?.hasPrefix("Could not save screenshot:") == true)
+        #expect(reply["png"] == nil)
+        #expect(reply["screenshot"] == nil)
     }
 
     @Test(arguments: [

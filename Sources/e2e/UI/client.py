@@ -6,6 +6,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+import tempfile
 import uuid
 
 root = Path(__file__).parent
@@ -82,13 +83,21 @@ if recovery_options is not None and "refusal" in reply:
     print(json.dumps(reply, ensure_ascii=False))
     sys.exit(1)
 if "png" in reply:
-    output = Path(sys.argv[1]) / "sessions" / reply["session"]
-    output.mkdir(parents=True, exist_ok=True)
-    path = output / ("window-%d.png" % reply["request"])
-    path.write_bytes(base64.b64decode(reply.pop("png")))
-    reply["screenshot"] = str(path.resolve())
+    png = reply.pop("png")
+    try:
+        output = Path(sys.argv[1]) / "sessions" / reply["session"]
+        output.mkdir(parents=True, exist_ok=True)
+        path = output.resolve() / ("window-%d.png" % reply["request"])
+        with tempfile.TemporaryDirectory(dir=output) as staging:
+            pending = Path(staging) / path.name
+            pending.write_bytes(base64.b64decode(png, validate=True))
+            pending.replace(path)
+        reply["screenshot"] = str(path)
+    except (OSError, TypeError, ValueError) as exc:
+        if args[0] == "observe":
+            raise
+        reply["screenshotError"] = f"Could not save screenshot: {exc}"
 if args[0] in ("stop", "abort") and "evidence" in reply:
-    import tempfile
     folder = Path(sys.argv[1]) / "sessions" / reply["session"]
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "session.tar.gz"

@@ -14,12 +14,24 @@ def ui(*args):
     result = subprocess.check_output([*cli, *args], text=True)
     return json.loads(result)
 
+def window_png(reply):
+    screenshot = Path(reply["screenshot"])
+    if not screenshot.is_absolute() or screenshot.name != "window-%d.png" % reply["request"]:
+        sys.exit("Screenshot is not an absolute path named for its request number")
+    if not screenshot.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
+        sys.exit("Missing PNG")
+    return screenshot
+
 ui("check")
 session = ui("start", "--bundle-id", "com.apple.TextEdit")["session"]
 try:
     ui("--session", session, "key", "cmd+n")
     marker = "ui-" + uuid.uuid4().hex[:10]
-    ui("--session", session, "type", marker)
+    typed = ui("--session", session, "type", marker, "--screenshot")
+    if typed.get("ok") != "ok" or "screenshotError" in typed:
+        sys.exit(f"Expected a successful type receipt with a screenshot, got {typed}")
+    typed_png = window_png(typed)
+    print(f"Typed marker {marker}: {typed_png}")
     missing = subprocess.run([*cli, "--session", session, "read", "--id", marker],
                              text=True, capture_output=True)
     if missing.returncode != 1 or "observe --tree-only" not in json.loads(missing.stdout)["error"]:
@@ -30,11 +42,7 @@ try:
     observation = ui("--session", session, "observe")
     if marker not in observation["ok"]:
         sys.exit("TextEdit tree did not contain the typed marker")
-    screenshot = Path(observation["screenshot"])
-    if not screenshot.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
-        sys.exit("Missing PNG")
-    if screenshot.name != "window-%d.png" % observation["request"]:
-        sys.exit("Screenshot is not named for its request number")
+    screenshot = window_png(observation)
     status = ui("--session", session, "status")
     if (status["request"], status["outcome"]) != (observation["request"], "answered"):
         sys.exit("Status did not report the observe request as answered")
@@ -43,5 +51,9 @@ finally:
     archive = ui("--session", session, "stop")["evidence"]
     print(archive)
 with tarfile.open(archive) as published:
-    if not any(Path(name).name == "receipt-1" for name in published.getnames()):
-        sys.exit("Session archive has no receipt-1")
+    names = {Path(name).name: name for name in published.getnames()}
+    receipt = "receipt-%d" % typed["request"]
+    if receipt not in names or json.load(published.extractfile(names[receipt])) != {"ok": "ok"}:
+        sys.exit("Session archive has no successful type receipt")
+    if typed_png.name not in names or published.extractfile(names[typed_png.name]).read() != typed_png.read_bytes():
+        sys.exit("Session archive has no matching type screenshot")

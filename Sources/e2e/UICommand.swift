@@ -126,7 +126,7 @@ extension CLI {
         switch action {
         case .observe: valid = operands.isEmpty || operands == ["--tree-only"]
         case .check, .status, .relaunch, .stop, .abort: valid = operands.isEmpty
-        case .type: valid = operands.count == 1
+        case .type: valid = operands.count == 1 || (operands.count == 2 && operands[1] == "--screenshot")
         case .key:
             valid = operands.count == 1 && operands[0].range(
                 of: #"^(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])\z"#,
