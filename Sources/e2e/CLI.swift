@@ -192,19 +192,7 @@ struct CLI {
                     Self.dryRun(projectCommand: invocation.projectCommand, config: config)
                     return 0
                 }
-                let traceSink = makeTraceSink(config: config)
-                let lock = lock(config: config)
-                return try await Self.runInterruptibly { interruption in
-                    try await ExecCommand.run(
-                        invocation.projectCommand,
-                        config: config,
-                        clearWorkerOut: config.clearWorkerOut,
-                        lock: lock,
-                        history: RunHistory(config: config),
-                        interruption: interruption,
-                        traceSink: traceSink
-                    )
-                }
+                return try await runOrdinaryExec(invocation.projectCommand, config: config, clearWorkerOut: config.clearWorkerOut)
             case .initCommand:
                 try runInit()
                 return 0
@@ -215,20 +203,8 @@ struct CLI {
                     envFile: invocation.options.envFile,
                     connectTimeout: invocation.options.connectTimeout
                 ))
-                let traceSink = makeTraceSink(config: config)
                 let projectCommand = try provisionProjectCommand(scriptPath: invocation.scriptPath, hostRoot: config.hostRoot)
-                let lock = lock(config: config)
-                return try await Self.runInterruptibly { interruption in
-                    try await ExecCommand.run(
-                        projectCommand,
-                        config: config,
-                        clearWorkerOut: false,
-                        lock: lock,
-                        history: RunHistory(config: config),
-                        interruption: interruption,
-                        traceSink: traceSink
-                    )
-                }
+                return try await runOrdinaryExec(projectCommand, config: config, clearWorkerOut: false)
             case let .doctor(invocation):
                 let config: E2EConfig
                 do {
@@ -614,6 +590,80 @@ struct CLI {
         }
         writer("[execute] \(ShellWords(SSHRsync.executeArgs(config: config, projectCommand: projectCommand, runID: runID)).line)")
         writer("[pull] \(ShellWords(SSHRsync.pullArgs(config: config)).line)")
+    }
+
+    private func runOrdinaryExec(_ projectCommand: [String], config: E2EConfig, clearWorkerOut: Bool) async throws -> Int32 {
+        let traceSink = makeTraceSink(config: config)
+        let lock = lock(config: config)
+        return try await Self.runInterruptibly { interruption in
+            var reportedExitCode: Int32?
+            let result = await ExecCommand.run(
+                projectCommand,
+                config: config,
+                clearWorkerOut: clearWorkerOut,
+                lock: lock,
+                history: RunHistory(config: config),
+                interruption: interruption,
+                traceSink: traceSink,
+                beforeUnlock: { result in
+                    let completion = Self.ordinaryCompletion(result)
+                    if let warning = completion.historyWarning {
+                        ExecCommand.defaultStatusWriter("[e2e] \(warning)")
+                    }
+                    if case let .success(code) = completion.exit {
+                        ExecCommand.reportCompletion(
+                            of: result, exitCode: code, traceSink: traceSink, statusWriter: ExecCommand.defaultStatusWriter
+                        )
+                        reportedExitCode = code
+                    }
+                }
+            )
+            if let reportedExitCode { return reportedExitCode }
+            return try Self.finishOrdinaryExec(result, interruption: interruption, traceSink: traceSink)
+        }
+    }
+
+    static func finishOrdinaryExec(
+        _ result: ExecCommand.RunResult,
+        interruption: Interruption,
+        traceSink: any TraceSink,
+        statusWriter: ExecCommand.StatusWriter = ExecCommand.defaultStatusWriter
+    ) throws -> Int32 {
+        var exit = ordinaryCompletion(result).exit
+        if let interrupted = result.interruption {
+            exit = .failure(interrupted)
+        } else if case .failure = exit, let signal = interruption.signal {
+            exit = .failure(Interrupted(signal: signal))
+        }
+        let exitCode: Int32 = switch exit {
+        case let .success(code): code
+        case let .failure(failure as ExecCommand.PhaseFailure): failure.exitCode
+        case .failure(is WorkerLock.Busy): WorkerLock.busyExitCode
+        case let .failure(failure as WorkerLock.Failure): failure.exitCode
+        case let .failure(interrupted as Interrupted): interrupted.exitCode
+        default: 1
+        }
+        ExecCommand.reportCompletion(of: result, exitCode: exitCode, traceSink: traceSink, statusWriter: statusWriter)
+        return try exit.get()
+    }
+
+    private static func ordinaryCompletion(
+        _ result: ExecCommand.RunResult
+    ) -> (exit: Result<Int32, any Error>, historyWarning: RunHistory.SaveFailure?) {
+        let phaseError = result.phases.lazy.compactMap { phase -> (any Error)? in
+            if phase.phase == .pull && result.projectExitCode != 0 { return nil }
+            guard case let .failed(error) = phase.outcome else { return nil }
+            return error
+        }.first
+        let error = result.lockError ?? phaseError
+        let exit: Result<Int32, any Error> = error.map { .failure($0) } ?? .success(result.projectExitCode ?? 1)
+        if case let .failed(historyError) = result.history {
+            if error == nil && result.projectExitCode == 0 {
+                return (.failure(historyError), nil)
+            }
+            return (exit, historyError)
+        }
+        return (exit, nil)
     }
 
     /// Runs `run` with SIGINT and SIGTERM taken over: the first one cancels the task that runs it.

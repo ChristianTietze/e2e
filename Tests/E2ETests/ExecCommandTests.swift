@@ -59,8 +59,9 @@ struct ExecCommandSuite {
         project: Int32?,
         pull: Int32?,
         printCommand: Bool = false,
-        interruptAt: String? = nil
-    ) async throws -> (exitCode: Result<Int32, any Error>, recorder: Recorder) {
+        interruptAt: String? = nil,
+        executeOutcome: ExecCommand.ExecuteOutcome? = nil
+    ) async throws -> (exitCode: Result<Int32, any Error>, result: ExecCommand.RunResult, recorder: Recorder) {
         let config = try loadedConfig(["E2E_PRINT_COMMAND": printCommand ? "1" : "0"])
         let recorder = Recorder()
         let interruption = Interruption()
@@ -86,34 +87,82 @@ struct ExecCommandSuite {
             guard let outcome else { throw SpawnError() }
             return outcome
         }
+        let execute = executeOutcome.map { outcome in
+            ExecCommand.ExecuteInvocation(argv: ["confirmed-command"]) {
+                if interruptAt == "confirmed-command" { interruption.receive(SIGINT) }
+                return outcome
+            }
+        }
+        let result = await ExecCommand.run(
+            ["run-tests"],
+            config: config,
+            runID: "r1",
+            runner: runner,
+            execute: execute,
+            interruption: interruption,
+            traceSink: recorder,
+            statusWriter: { recorder.write(status: $0) }
+        )
         do {
-            let exitCode = try await ExecCommand.run(
-                ["run-tests"],
-                config: config,
-                runID: "r1",
-                runner: runner,
+            let exitCode = try CLI.finishOrdinaryExec(
+                result,
                 interruption: interruption,
                 traceSink: recorder,
                 statusWriter: { recorder.write(status: $0) }
             )
-            return (.success(exitCode), recorder)
+            return (.success(exitCode), result, recorder)
         } catch {
-            return (.failure(error), recorder)
+            return (.failure(error), result, recorder)
         }
     }
 
+    @Test
+    func `execute can report a project status alongside a transport error`() async throws {
+        let (_, result, _) = try await runExec(project: nil, pull: 31, executeOutcome: .failed(SpawnError(), projectExitCode: 255))
+
+        #expect(result.projectExitCode == 255)
+        let failures = result.phases.compactMap { phase -> String? in
+            guard case let .failed(error) = phase.outcome else { return nil }
+            return "\(phase.phase.rawValue): \(error)"
+        }
+        #expect(failures == ["execute: spawn failed", "pull: pull failed (exit 31)"])
+    }
+
+    @Test
+    func `an observed signal preserves a completed execute outcome`() async throws {
+        let (exitCode, result, _) = try await runExec(
+            project: nil, pull: 31, interruptAt: "confirmed-command", executeOutcome: .exited(23)
+        )
+
+        #expect(throws: Interrupted(signal: SIGINT)) { try exitCode.get() }
+        #expect(result.projectExitCode == 23)
+        #expect(result.phases.map(\.phase) == [.preflight, .sync, .clear, .execute])
+        guard case let .succeeded(code) = try #require(result.phases.last).outcome else {
+            Issue.record("Expected execute to complete before the run ended")
+            return
+        }
+        #expect(code == 23)
+    }
+
     @Test(arguments: [Int32(31), nil])
-    func `a failed pull is ignored when the project command failed`(pull: Int32?) async throws {
-        let (exitCode, recorder) = try await runExec(project: 11, pull: pull)
+    func `a failed pull remains visible when the project command failed`(pull: Int32?) async throws {
+        let (exitCode, result, recorder) = try await runExec(project: 11, pull: pull)
 
         #expect(try exitCode.get() == 11)
+        #expect(result.projectExitCode == 11)
+        #expect(result.phases.map(\.phase) == [.preflight, .sync, .clear, .execute, .pull])
+        guard case let .failed(error) = try #require(result.phases.last).outcome else {
+            Issue.record("Expected a failed pull")
+            return
+        }
+        #expect(String(describing: error) == (pull == nil ? "spawn failed" : "pull failed (exit 31)"))
         #expect(recorder.trace.last == "process_exit - 11 -")
         #expect(recorder.trace.dropLast().last == "phase_end pull \(pull.map(String.init) ?? "-") ignored_due_to_project_command_failure")
     }
 
     @Test
     func `a execute that throws still pulls, then exits one`() async throws {
-        let (exitCode, recorder) = try await runExec(project: nil, pull: 0)
+        let (exitCode, _, recorder) = try await runExec(project: nil, pull: 0)
 
         #expect(throws: SpawnError.self) { try exitCode.get() }
         #expect(recorder.lastArguments.suffix(2) == [Self.execute, "/host/out/"])
@@ -132,7 +181,7 @@ struct ExecCommandSuite {
 
     @Test
     func `a pull that throws after project command success fails the run`() async throws {
-        let (exitCode, recorder) = try await runExec(project: 0, pull: nil)
+        let (exitCode, _, recorder) = try await runExec(project: 0, pull: nil)
 
         #expect(throws: SpawnError.self) { try exitCode.get() }
         #expect(recorder.trace.suffix(3) == [
@@ -144,9 +193,14 @@ struct ExecCommandSuite {
 
     @Test
     func `status lines name each phase and report execute as completed whatever its exit code`() async throws {
-        let (exitCode, recorder) = try await runExec(project: 23, pull: 0)
+        let (exitCode, result, recorder) = try await runExec(project: 23, pull: 0)
 
         #expect(try exitCode.get() == 23)
+        guard case let .succeeded(code) = try #require(result.phases.first { $0.phase == .execute }).outcome else {
+            Issue.record("Expected execute to complete")
+            return
+        }
+        #expect(code == 23)
         #expect(recorder.statusShape == [
             "[e2e] preflight...",
             "[e2e] preflight completed in Ns",
@@ -164,7 +218,7 @@ struct ExecCommandSuite {
 
     @Test
     func `print command shows each command after its phase starts`() async throws {
-        let (_, recorder) = try await runExec(project: 0, pull: 0, printCommand: true)
+        let (_, _, recorder) = try await runExec(project: 0, pull: 0, printCommand: true)
 
         #expect(recorder.statusShape.filter { !$0.contains(" in Ns") && !$0.contains("runtime") } == [
             "[e2e] preflight...",
@@ -182,9 +236,15 @@ struct ExecCommandSuite {
 
     @Test
     func `a signal during sync ends the run before the next phase with 128 plus the signal`() async throws {
-        let (exitCode, recorder) = try await runExec(project: 0, pull: 0, interruptAt: "builder@vm.local:/worker/project/")
+        let (exitCode, result, recorder) = try await runExec(project: 0, pull: 0, interruptAt: "builder@vm.local:/worker/project/")
 
         #expect(throws: Interrupted(signal: SIGINT)) { try exitCode.get() }
+        #expect(result.phases.map(\.phase) == [.preflight, .sync])
+        guard case let .interrupted(error) = try #require(result.phases.last).outcome else {
+            Issue.record("Expected interrupted sync")
+            return
+        }
+        #expect(error.signal == SIGINT)
         #expect(recorder.trace.suffix(3) == [
             "command_exit sync 0 -",
             "phase_end sync 0 -",
@@ -194,7 +254,7 @@ struct ExecCommandSuite {
 
     @Test
     func `a signal during execute ends the project command on the worker and skips pull`() async throws {
-        let (exitCode, recorder) = try await runExec(project: 0, pull: 0, interruptAt: Self.execute)
+        let (exitCode, _, recorder) = try await runExec(project: 0, pull: 0, interruptAt: Self.execute)
 
         #expect(throws: Interrupted(signal: SIGINT)) { try exitCode.get() }
         #expect(recorder.lastArguments.suffix(2) == [Self.execute, Self.endTerm])

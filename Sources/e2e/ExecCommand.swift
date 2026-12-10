@@ -16,231 +16,244 @@ enum ExecCommand {
         var description: String { "\(phase.rawValue) failed (exit \(exitCode))" }
     }
 
+    enum PhaseOutcome {
+        case succeeded(exitCode: Int32)
+        case failed(any Error)
+        case interrupted(Interrupted)
+    }
+
+    struct PhaseResult {
+        let phase: Phase
+        let outcome: PhaseOutcome
+    }
+
+    enum ExecuteOutcome {
+        case exited(Int32)
+        case failed(any Error, projectExitCode: Int32? = nil)
+
+        var projectExitCode: Int32? {
+            switch self {
+            case let .exited(code): code
+            case let .failed(_, code): code
+            }
+        }
+
+        fileprivate var commandResult: Result<Int32, any Error> {
+            switch self {
+            case let .exited(code): .success(code)
+            case let .failed(error, _): .failure(error)
+            }
+        }
+    }
+
+    struct ExecuteInvocation {
+        let argv: [String]
+        let run: @Sendable () async throws -> ExecuteOutcome
+    }
+
+    enum HistoryOutcome {
+        case notAttempted
+        case saved(HostPath)
+        case failed(RunHistory.SaveFailure)
+    }
+
+    struct RunResult {
+        fileprivate let startedAt: Date
+        fileprivate(set) var execute: ExecuteOutcome?
+        fileprivate(set) var phases: [PhaseResult] = []
+        fileprivate(set) var history: HistoryOutcome = .notAttempted
+        fileprivate(set) var lockError: (any Error)?
+        fileprivate(set) var interruption: Interrupted?
+
+        var projectExitCode: Int32? { execute?.projectExitCode }
+    }
+
     static func run(
         _ projectCommand: [String],
         config: E2EConfig,
         clearWorkerOut: Bool = true,
         runID: String = RunHistory.newRunID(),
         runner: @escaping Runner = ProcessRunner.runInOwnProcessGroup,
+        execute: ExecuteInvocation? = nil,
         lock: ((Interruption) throws -> WorkerLock.Holder)? = nil,
         history: RunHistory? = nil,
         interruption: Interruption = Interruption(),
         traceSink: any TraceSink = NoopTraceSink(),
-        statusWriter: @escaping StatusWriter = defaultStatusWriter
-    ) async throws -> Int32 {
-        let runStartedAt = Date()
-        do {
+        statusWriter: @escaping StatusWriter = defaultStatusWriter,
+        beforeUnlock: (RunResult) -> Void = { _ in }
+    ) async -> RunResult {
+        var result = RunResult(startedAt: Date())
+
+        func record(_ phase: Phase, _ command: Result<Int32, any Error>) -> PhaseOutcome {
+            let outcome: PhaseOutcome
+            switch (command, interruption.signal) {
+            case let (.success(code), _) where phase == .execute:
+                outcome = .succeeded(exitCode: code)
+            case let (_, signal?):
+                outcome = .interrupted(Interrupted(signal: signal))
+            case (.success(0), nil):
+                outcome = .succeeded(exitCode: 0)
+            case let (.success(code), nil):
+                outcome = .failed(PhaseFailure(phase: phase, exitCode: code))
+            case let (.failure(error), nil):
+                outcome = .failed(error)
+            }
+            result.phases.append(PhaseResult(phase: phase, outcome: outcome))
+            return outcome
+        }
+
+        func runSubprocess(
+            _ phase: Phase, _ argv: [String], ignoringFailure: Bool = false
+        ) async -> PhaseOutcome {
+            let progress = PhaseProgress(phase, argv, verbose: config.printCommand, traceSink: traceSink, statusWriter: statusWriter)
+            let command: Result<Int32, any Error>
+            do {
+                command = .success(try await runner(argv))
+            } catch {
+                command = .failure(error)
+            }
+            let outcome = record(phase, command)
+            progress.finish(command, ignoringFailure: ignoringFailure)
+            return outcome
+        }
+
+        func requirePhase(_ phase: Phase, _ argv: [String]) async throws {
             try interruption.check()
-            try await runRequired(
-                SSHRsync.preflightArgs(config: config),
-                phase: .preflight,
-                printCommand: config.printCommand,
-                runner: runner,
-                traceSink: traceSink,
-                statusWriter: statusWriter
-            )
+            switch await runSubprocess(phase, argv) {
+            case .succeeded: return
+            case let .interrupted(error): throw error
+            case let .failed(error): throw error
+            }
+        }
+
+        do {
+            try await requirePhase(.preflight, SSHRsync.preflightArgs(config: config))
 
             try interruption.check()
-            let lockHolder = try lock?(interruption)
+            let lockHolder: WorkerLock.Holder?
+            do {
+                lockHolder = try lock?(interruption)
+            } catch {
+                result.lockError = error
+                throw error
+            }
             defer { lockHolder?.release() }
 
-            try interruption.check()
-            try await runRequired(
-                SSHRsync.syncArgs(config: config),
-                phase: .sync,
-                printCommand: config.printCommand,
-                runner: runner,
-                traceSink: traceSink,
-                statusWriter: statusWriter
-            )
-
+            try await requirePhase(.sync, SSHRsync.syncArgs(config: config))
             if clearWorkerOut {
-                try interruption.check()
-                try await runRequired(
-                    SSHRsync.clearArgs(config: config),
-                    phase: .clear,
-                    printCommand: config.printCommand,
-                    runner: runner,
-                    traceSink: traceSink,
-                    statusWriter: statusWriter
-                )
+                try await requirePhase(.clear, SSHRsync.clearArgs(config: config))
             }
 
             try interruption.check()
-            let executeCommand = SSHRsync.executeArgs(config: config, projectCommand: projectCommand, runID: runID)
-            let executeStartedAt = Date()
-            emit(.phaseStart, phase: .execute, traceSink: traceSink)
-            statusWriter("[e2e] \(Phase.execute.rawValue)...")
-            if config.printCommand {
-                statusWriter("[e2e] $ \(ShellWords(executeCommand).line)")
+            let invocation: ExecuteInvocation
+            if let execute {
+                invocation = execute
+            } else {
+                let argv = SSHRsync.executeArgs(config: config, projectCommand: projectCommand, runID: runID)
+                invocation = ExecuteInvocation(argv: argv) { .exited(try await runner(argv)) }
             }
-            emit(.commandStart, phase: .execute, argv: executeCommand, traceSink: traceSink)
-
-            let projectExitCode: Int32?
-            let executeError: Error?
+            let progress = PhaseProgress(.execute, invocation.argv, verbose: config.printCommand, traceSink: traceSink, statusWriter: statusWriter)
+            let executeOutcome: ExecuteOutcome
             do {
-                let exitCode = try await runExecute(
-                    executeCommand,
+                executeOutcome = try await runExecute(
+                    invocation.run,
                     endArgs: { ProjectCommandGroup.endArgs(config: config, runID: runID, signal: $0) },
                     runner: runner,
                     interruption: interruption,
                     statusWriter: statusWriter
                 )
-                projectExitCode = exitCode
-                executeError = nil
-                emit(.commandExit, phase: .execute, argv: executeCommand, exitCode: exitCode, traceSink: traceSink)
-                let phaseDurationMs = durationMs(since: executeStartedAt)
-                emit(
-                    .phaseEnd,
-                    phase: .execute,
-                    exitCode: exitCode,
-                    durationMs: phaseDurationMs,
-                    note: exitCode == 0 ? nil : .failed,
-                    traceSink: traceSink
-                )
-                statusWriter("[e2e] execute completed in \(formatDuration(ms: phaseDurationMs))")
             } catch {
-                projectExitCode = nil
-                executeError = error
-                emit(.commandError, phase: .execute, argv: executeCommand, note: .errorText("\(error)"), traceSink: traceSink)
-                let phaseDurationMs = durationMs(since: executeStartedAt)
-                emit(.phaseEnd, phase: .execute, durationMs: phaseDurationMs, note: .error, traceSink: traceSink)
-                statusWriter("[e2e] execute errored after \(formatDuration(ms: phaseDurationMs))")
+                executeOutcome = .failed(error)
             }
+            result.execute = executeOutcome
+            let commandResult = executeOutcome.commandResult
+            _ = record(.execute, commandResult)
+            progress.finish(commandResult)
 
             try interruption.check()
-            let pullCommand = SSHRsync.pullArgs(config: config)
-            let pullPhaseStartedAt = Date()
-            emit(.phaseStart, phase: .pull, traceSink: traceSink)
-            statusWriter("[e2e] \(Phase.pull.rawValue)...")
-            if config.printCommand {
-                statusWriter("[e2e] $ \(ShellWords(pullCommand).line)")
-            }
-            emit(.commandStart, phase: .pull, argv: pullCommand, traceSink: traceSink)
-            var pullFailure: Error?
-            do {
-                let pullExitCode = try await runner(pullCommand)
-                emit(.commandExit, phase: .pull, argv: pullCommand, exitCode: pullExitCode, traceSink: traceSink)
-                let pullPhaseDurationMs = durationMs(since: pullPhaseStartedAt)
-                if projectExitCode == 0 && pullExitCode != 0 {
-                    emit(.phaseEnd, phase: .pull, exitCode: pullExitCode, durationMs: pullPhaseDurationMs, note: .failed, traceSink: traceSink)
-                    statusWriter("[e2e] pull failed after \(formatDuration(ms: pullPhaseDurationMs))")
-                    pullFailure = PhaseFailure(phase: .pull, exitCode: pullExitCode)
-                } else {
-                    let note: TraceEvent.Note? = pullExitCode != 0 ? .ignoredDueToProjectCommandFailure : nil
-                    emit(.phaseEnd, phase: .pull, exitCode: pullExitCode, durationMs: pullPhaseDurationMs, note: note, traceSink: traceSink)
-                    statusWriter("[e2e] pull completed in \(formatDuration(ms: pullPhaseDurationMs))")
-                }
-            } catch {
-                emit(.commandError, phase: .pull, argv: pullCommand, note: .errorText("\(error)"), traceSink: traceSink)
-                let pullPhaseDurationMs = durationMs(since: pullPhaseStartedAt)
-                if projectExitCode == 0 {
-                    emit(.phaseEnd, phase: .pull, durationMs: pullPhaseDurationMs, note: .error, traceSink: traceSink)
-                    statusWriter("[e2e] pull errored after \(formatDuration(ms: pullPhaseDurationMs))")
-                    pullFailure = error
-                } else {
-                    emit(.phaseEnd, phase: .pull, durationMs: pullPhaseDurationMs, note: .ignoredDueToProjectCommandFailure, traceSink: traceSink)
-                    statusWriter("[e2e] pull error ignored after \(formatDuration(ms: pullPhaseDurationMs))")
-                }
-            }
+            _ = await runSubprocess(.pull, SSHRsync.pullArgs(config: config), ignoringFailure: result.projectExitCode != 0)
+
             try interruption.check()
             if let history {
                 do {
-                    statusWriter("[e2e] run folder: \(try history.save(startedAt: runStartedAt, id: runID).path)")
+                    let folder = try history.save(startedAt: result.startedAt, id: runID)
+                    result.history = .saved(folder)
+                    statusWriter("[e2e] run folder: \(folder.path)")
                 } catch {
-                    if pullFailure == nil && executeError == nil && projectExitCode == 0 {
-                        throw error
-                    }
-                    statusWriter("[e2e] \(error)")
+                    result.history = .failed(error)
                 }
             }
-            if let pullFailure {
-                throw pullFailure
-            }
-
-            if let executeError {
-                throw executeError
-            }
-            let processExitCode = projectExitCode ?? 1
-            let totalDurationMs = durationMs(since: runStartedAt)
-            emit(.processExit, exitCode: processExitCode, durationMs: totalDurationMs, traceSink: traceSink)
-            statusWriter("[e2e] total runtime \(formatDuration(ms: totalDurationMs))")
-            return processExitCode
+            // Ordinary exec reports completion here when the CLI can forward the project status.
+            beforeUnlock(result)
         } catch {
-            let error: any Error = interruption.signal.map { Interrupted(signal: $0) } ?? error
-            let totalDurationMs = durationMs(since: runStartedAt)
-            emit(.processExit, exitCode: processExitCode(for: error), durationMs: totalDurationMs, traceSink: traceSink)
-            statusWriter("[e2e] total runtime \(formatDuration(ms: totalDurationMs))")
-            throw error
+            // The phase or lock already recorded its failure. An observed signal takes precedence.
+            result.interruption = interruption.signal.map { Interrupted(signal: $0) } ?? (error as? Interrupted)
         }
+        return result
     }
 
-    private static func runRequired(
-        _ command: [String],
-        phase: Phase,
-        printCommand: Bool = false,
-        runner: Runner,
-        traceSink: any TraceSink,
-        statusWriter: StatusWriter
-    ) async throws {
-        let phaseStartedAt = Date()
-        emit(.phaseStart, phase: phase, traceSink: traceSink)
-        statusWriter("[e2e] \(phase.rawValue)...")
-        if printCommand {
-            statusWriter("[e2e] $ \(ShellWords(command).line)")
-        }
-        emit(.commandStart, phase: phase, argv: command, traceSink: traceSink)
-        let exitCode: Int32
-        do {
-            exitCode = try await runner(command)
-        } catch {
-            emit(.commandError, phase: phase, argv: command, note: .errorText("\(error)"), traceSink: traceSink)
-            let phaseDurationMs = durationMs(since: phaseStartedAt)
-            emit(.phaseEnd, phase: phase, durationMs: phaseDurationMs, note: .error, traceSink: traceSink)
-            statusWriter("[e2e] \(phase.rawValue) errored after \(formatDuration(ms: phaseDurationMs))")
-            throw error
-        }
-        emit(.commandExit, phase: phase, argv: command, exitCode: exitCode, traceSink: traceSink)
-        let phaseDurationMs = durationMs(since: phaseStartedAt)
-        guard exitCode == 0 else {
-            emit(.phaseEnd, phase: phase, exitCode: exitCode, durationMs: phaseDurationMs, note: .failed, traceSink: traceSink)
-            statusWriter("[e2e] \(phase.rawValue) failed after \(formatDuration(ms: phaseDurationMs))")
-            throw PhaseFailure(phase: phase, exitCode: exitCode)
-        }
-        emit(.phaseEnd, phase: phase, exitCode: exitCode, durationMs: phaseDurationMs, traceSink: traceSink)
-        statusWriter("[e2e] \(phase.rawValue) completed in \(formatDuration(ms: phaseDurationMs))")
+    static func reportCompletion(
+        of result: RunResult, exitCode: Int32, traceSink: any TraceSink, statusWriter: StatusWriter
+    ) {
+        let elapsed = durationMs(since: result.startedAt)
+        emit(.processExit, exitCode: exitCode, durationMs: elapsed, traceSink: traceSink)
+        statusWriter("[e2e] total runtime \(formatDuration(ms: elapsed))")
     }
 
-    private static func processExitCode(for error: Error) -> Int32 {
-        if let phaseFailure = error as? PhaseFailure {
-            return phaseFailure.exitCode
+    private struct PhaseProgress {
+        let phase: Phase
+        let argv: [String]
+        let startedAt: Date
+        let traceSink: any TraceSink
+        let statusWriter: StatusWriter
+
+        init(_ phase: Phase, _ argv: [String], verbose: Bool, traceSink: any TraceSink, statusWriter: @escaping StatusWriter) {
+            self.phase = phase
+            self.argv = argv
+            self.startedAt = Date()
+            self.traceSink = traceSink
+            self.statusWriter = statusWriter
+            emit(.phaseStart, phase: phase, traceSink: traceSink)
+            statusWriter("[e2e] \(phase.rawValue)...")
+            if verbose {
+                statusWriter("[e2e] $ \(ShellWords(argv).line)")
+            }
+            emit(.commandStart, phase: phase, argv: argv, traceSink: traceSink)
         }
-        if error is WorkerLock.Busy {
-            return WorkerLock.busyExitCode
+
+        func finish(_ result: Result<Int32, any Error>, ignoringFailure: Bool = false) {
+            let duration = durationMs(since: startedAt)
+            let action: String
+            switch result {
+            case let .success(exitCode):
+                let note: TraceEvent.Note? = exitCode == 0 ? nil : ignoringFailure ? .ignoredDueToProjectCommandFailure : .failed
+                emit(.commandExit, phase: phase, argv: argv, exitCode: exitCode, traceSink: traceSink)
+                emit(.phaseEnd, phase: phase, exitCode: exitCode, durationMs: duration, note: note, traceSink: traceSink)
+                action = exitCode == 0 || phase == .execute || ignoringFailure ? "completed in" : "failed after"
+            case let .failure(error):
+                let note: TraceEvent.Note = ignoringFailure ? .ignoredDueToProjectCommandFailure : .error
+                emit(.commandError, phase: phase, argv: argv, note: .errorText("\(error)"), traceSink: traceSink)
+                emit(.phaseEnd, phase: phase, durationMs: duration, note: note, traceSink: traceSink)
+                action = ignoringFailure ? "error ignored after" : "errored after"
+            }
+            statusWriter("[e2e] \(phase.rawValue) \(action) \(formatDuration(ms: duration))")
         }
-        if let lockFailure = error as? WorkerLock.Failure {
-            return lockFailure.exitCode
-        }
-        if let interrupted = error as? Interrupted {
-            return interrupted.exitCode
-        }
-        return 1
     }
 
     /// Runs the execute command where cancelling the run cannot reach it, and returns its exit code.
     /// On an interrupt it ends the project command's process group on the worker, with SIGTERM and then SIGKILL,
     /// and returns once the execute command exits; when it does not, it cancels the execute command.
     private static func runExecute(
-        _ command: [String],
+        _ execute: @escaping @Sendable () async throws -> ExecuteOutcome,
         endArgs: @escaping @Sendable (String) -> [String],
         runner: @escaping Runner,
         interruption: Interruption,
         statusWriter: @escaping StatusWriter
-    ) async throws -> Int32 {
+    ) async throws -> ExecuteOutcome {
         let finished = Latch()
         let execution = Task {
             defer { finished.set() }
-            return try await runner(command)
+            return try await execute()
         }
         while !finished.isSet {
             if let signal = interruption.signal {
@@ -291,7 +304,7 @@ enum ExecCommand {
         String(format: "%.2fs", Double(ms) / 1000.0)
     }
 
-    private static func defaultStatusWriter(_ line: String) {
+    static func defaultStatusWriter(_ line: String) {
         fputs("\(line)\n", stderr)
     }
 }
