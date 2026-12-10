@@ -9,10 +9,11 @@ import time
 session = Path(sys.argv[1])
 lock_fd = int(sys.argv[2])
 group = os.getpid()
+# Keep the inherited lock through publication so a disconnected start remains discoverable.
 (session / "pid").write_text(str(group))
 (session.parent / "active").symlink_to(session)
-# If the SSH command disconnects during startup, keep its lock through publication.
 os.close(lock_fd)
+# The test runner reads active when it starts.
 abort = session / "abort"
 if abort.exists():
     sys.exit(0)

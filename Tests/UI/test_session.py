@@ -1,20 +1,68 @@
 """Run with python3 -m unittest discover -s Tests/UI."""
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
+import fcntl
 import io
 import json
 import os
 from pathlib import Path
 import shlex
+import signal
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
 CLIENT = Path(__file__).resolve().parents[2] / "Sources/e2e/UI/client.py"
 OLD = "a" * 32
 CURRENT = "b" * 32
+KEYED_START = ("start", "--request-id", "TextEdit", "--bundle-id", "com.apple.TextEdit")
+
+
+def wait_for(condition, description):
+    deadline = time.monotonic() + 10
+    while not condition():
+        if time.monotonic() >= deadline:
+            raise AssertionError(f"Timed out waiting for {description}")
+        time.sleep(0.02)
+
+
+def record_pid(path):
+    pending = path.with_suffix(".pending")
+    pending.write_text(str(os.getpid()))
+    pending.replace(path)
+
+
+def gate_publication():
+    marker = Path(os.environ["FAKE_PUBLICATION_GATE"])
+    symlink_to = Path.symlink_to
+
+    def publish(path, *args, **kwargs):
+        record_pid(marker)
+        wait_for(marker.with_suffix(".resume").exists, "publication gate to open")
+        return symlink_to(path, *args, **kwargs)
+
+    Path.symlink_to = publish
+
+
+def fake_xcodebuild(args):
+    if args[0] == "-version":
+        print("Fake Xcode")
+    if args[0] != "test-without-building":
+        return
+    launch_log = Path(os.environ["FAKE_LAUNCH_LOG"])
+    with launch_log.open("a") as launches:
+        launches.write("launch\n")
+    if "FAKE_READINESS_GATE" in os.environ:
+        gate = Path(os.environ["FAKE_READINESS_GATE"])
+        gate.touch()
+        wait_for(gate.with_suffix(".resume").exists, "readiness gate to open")
+        if os.environ.get("FAKE_FAIL_BEFORE_READY") == "1":
+            sys.exit(1)
+    output = tempfile.mkdtemp(prefix="test-output.", dir=os.environ["FAKE_OUTPUT_ROOT"])
+    print(f"E2E_TEST_OUTPUT {output}", flush=True)
 
 
 def fake_ssh(worker_root, command):
@@ -23,12 +71,17 @@ def fake_ssh(worker_root, command):
         sys.exit(failure or subprocess.run(command, shell=True).returncode)
     python, option, source = shlex.split(command)
     assert (python, option) == ("python3", "-c")
-    payload = sys.stdin.read()
-    dropped_reply = worker_root / "fake-dropped-start-reply"
-    drop_start_reply = (os.environ.get("FAKE_DROP_START_REPLY") == "1"
-                        and json.loads(payload)["args"][0] == "start"
-                        and not dropped_reply.exists())
-    sys.stdin = io.StringIO(payload)
+    payload = json.load(sys.stdin)
+    start = payload["args"][0] == "start"
+    if start and "FAKE_PUBLICATION_GATE" in os.environ:
+        payload["supervisor"] = (f"import runpy\nrunpy.run_path({__file__!r})['gate_publication']()\n"
+                                 + payload["supervisor"])
+    if start and "FAKE_WORKER_PID" in os.environ:
+        def disconnect(signum, frame):
+            sys.exit(255)
+        signal.signal(signal.SIGTERM, disconnect)
+        record_pid(Path(os.environ["FAKE_WORKER_PID"]))
+    sys.stdin = io.StringIO(json.dumps(payload))
 
     def isolated_path(path, *parts):
         if path == "/tmp/e2e-ui-%d" % os.getuid():
@@ -37,12 +90,17 @@ def fake_ssh(worker_root, command):
 
     worker = compile(source, "worker.py", "exec")
     with patch("pathlib.Path", side_effect=isolated_path):
-        if drop_start_reply:
-            with redirect_stdout(io.StringIO()):
+        if start and os.environ.get("FAKE_DROP_START_REPLY") == "1":
+            with redirect_stdout(io.StringIO()) as reply:
                 exec(worker, {"__name__": "__main__"})
-            dropped_reply.touch()
-            sys.exit(255)
-        exec(worker, {"__name__": "__main__"})
+            try:
+                (worker_root / "fake-dropped-start-reply").touch(exist_ok=False)
+            except FileExistsError:
+                print(reply.getvalue(), end="")
+            else:
+                sys.exit(255)
+        else:
+            exec(worker, {"__name__": "__main__"})
 
 
 class SessionTests(unittest.TestCase):
@@ -52,12 +110,25 @@ class SessionTests(unittest.TestCase):
         self.root = Path(temp.name).resolve()
         self.worker = self.root / "worker"
 
-    def ui(self, *args, env=None):
+    @contextmanager
+    def running_ui(self, *args, env=None):
         transport = [sys.executable, __file__, "--fake-ssh", str(self.worker)]
-        return subprocess.run(
-            [sys.executable, CLIENT, self.root / "output", *transport, "--", *args],
-            env=env, capture_output=True, text=True,
-        )
+        command = [sys.executable, CLIENT, self.root / "output", *transport, "--", *args]
+        with subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, start_new_session=True) as process:
+            try:
+                yield process
+            finally:
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+
+    def finish_ui(self, process):
+        stdout, stderr = process.communicate(timeout=15)
+        return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
+
+    def ui(self, *args, env=None):
+        with self.running_ui(*args, env=env) as process:
+            return self.finish_ui(process)
 
     def test_only_matching_id_can_use_active_session(self):
         session = self.worker / CURRENT
@@ -209,14 +280,7 @@ class SessionTests(unittest.TestCase):
         stubs = {
             "stat": 'id -un',
             "ps": ':',
-            "xcodebuild": '''case "$1" in
-    -version) echo "Fake Xcode" ;;
-    test-without-building)
-        echo launch >> "$FAKE_LAUNCH_LOG"
-        output=$(mktemp -d "$FAKE_OUTPUT_ROOT/test-output.XXXXXX")
-        echo "E2E_TEST_OUTPUT $output"
-        ;;
-esac''',
+            "xcodebuild": f"exec {shlex.quote(sys.executable)} {shlex.quote(__file__)} --fake-xcodebuild \"$@\"",
         }
         for name, body in stubs.items():
             tool = tools / name
@@ -225,6 +289,21 @@ esac''',
 
         return dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"],
                     FAKE_LAUNCH_LOG=str(self.root / "launches"), FAKE_OUTPUT_ROOT=str(self.root))
+
+    def worker_lock_is_held(self):
+        with (self.worker / "lock").open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+        return False
+
+    def assert_start_recovery(self, result, session):
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertIn(f"Startup incomplete for session {session}", result.stderr)
+        self.assertIn(f"e2e ui --session {session} status", result.stderr)
+        self.assertIn(f"e2e ui --session {session} abort", result.stderr)
 
     def test_disconnected_start_can_identify_its_session(self):
         env = dict(self.start_environment(), FAKE_DROP_START_REPLY="1")
@@ -278,6 +357,158 @@ esac''',
         config = json.loads((self.worker / session_id / "config").read_text())
         self.assertEqual(config["args"], ["--request-id", "app value"])
 
+    def test_competing_keyed_starts_share_one_published_session(self):
+        env = self.start_environment()
+        readiness = self.root / "waiting-for-readiness"
+        second_pid = self.root / "second-worker"
+        with self.running_ui(*KEYED_START, env=dict(env, FAKE_READINESS_GATE=str(readiness))) as first:
+            wait_for(readiness.exists, "the first test runner to reach the readiness gate")
+            published = (self.worker / "active").resolve().name
+            with self.running_ui(*KEYED_START, env=dict(env, FAKE_WORKER_PID=str(second_pid))) as second:
+                wait_for(second_pid.exists, "the competing worker command")
+                self.assertIsNone(first.poll())
+                self.assertIsNone(second.poll())
+                readiness.with_suffix(".resume").touch()
+                replies = [self.finish_ui(first), self.finish_ui(second)]
+
+        for reply in replies:
+            self.assertEqual(reply.returncode, 0, reply.stderr)
+            self.assertEqual(json.loads(reply.stdout), {"session": published})
+        self.assertEqual((self.root / "launches").read_text().splitlines(), ["launch"])
+        status = self.ui("--session", published, "status", env=env)
+        self.assertEqual(status.returncode, 0, status.stderr)
+        self.assertEqual(json.loads(status.stdout)["request"], 0)
+
+    def test_unpublished_start_can_be_replaced_after_worker_and_supervisor_exit(self):
+        env = self.start_environment()
+        publication = self.root / "waiting-for-publication"
+        worker_pid = self.root / "first-worker"
+        with self.running_ui(*KEYED_START, env=dict(env, FAKE_PUBLICATION_GATE=str(publication),
+                                                   FAKE_WORKER_PID=str(worker_pid))) as first:
+            wait_for(publication.exists, "the supervisor to reach the publication gate")
+            supervisor = int(publication.read_text())
+            try:
+                os.kill(int(worker_pid.read_text()), signal.SIGTERM)
+                lost = self.finish_ui(first)
+                self.assertEqual(lost.returncode, 255, lost.stderr)
+                initial = lost.stderr.splitlines()[0].split()[-1]
+                self.assertFalse((self.worker / "active").is_symlink())
+                self.assertFalse((self.root / "launches").exists())
+                self.assertTrue(self.worker_lock_is_held(), "the detached supervisor lost the inherited lock")
+            finally:
+                os.kill(supervisor, signal.SIGKILL)
+
+        retried = self.ui(*KEYED_START, env=env)
+        self.assertEqual(retried.returncode, 0, retried.stderr)
+        published = (self.worker / "active").resolve().name
+        self.assertEqual(json.loads(retried.stdout), {"session": published})
+        self.assertNotEqual(published, initial)
+        self.assertEqual((self.root / "launches").read_text().splitlines(), ["launch"])
+
+    def test_retry_after_publication_waits_for_existing_test_runner_readiness(self):
+        env = self.start_environment()
+        readiness = self.root / "waiting-for-readiness"
+        worker_pid = self.root / "first-worker"
+        with self.running_ui(*KEYED_START, env=dict(env, FAKE_READINESS_GATE=str(readiness),
+                                                   FAKE_WORKER_PID=str(worker_pid))) as first:
+            wait_for(readiness.exists, "the test runner to reach the readiness gate")
+            os.kill(int(worker_pid.read_text()), signal.SIGTERM)
+            lost = self.finish_ui(first)
+            self.assertEqual(lost.returncode, 255, lost.stderr)
+
+        status = self.ui("status", env=env)
+        self.assertEqual(status.returncode, 0, status.stderr)
+        published = json.loads(status.stdout)["session"]
+        self.assertRegex(published, r"^[0-9a-f]{32}$")
+        with self.running_ui(*KEYED_START, env=env) as retry:
+            wait_for(self.worker_lock_is_held, "the retry to acquire the worker lock and wait for readiness")
+            with self.assertRaises(subprocess.TimeoutExpired):
+                retry.wait(timeout=0.2)
+            readiness.with_suffix(".resume").touch()
+            recovered = self.finish_ui(retry)
+
+        self.assertEqual(recovered.returncode, 0, recovered.stderr)
+        self.assertEqual(json.loads(recovered.stdout), {"session": published})
+        self.assertEqual((self.root / "launches").read_text().splitlines(), ["launch"])
+
+    def test_published_start_that_exits_before_readiness_reports_scoped_recovery(self):
+        env = self.start_environment()
+        readiness = self.root / "waiting-for-readiness"
+        failed_env = dict(env, FAKE_READINESS_GATE=str(readiness), FAKE_FAIL_BEFORE_READY="1")
+        with self.running_ui(*KEYED_START, env=failed_env) as first:
+            wait_for(readiness.exists, "the test runner to reach the readiness gate")
+            published = (self.worker / "active").resolve().name
+            readiness.with_suffix(".resume").touch()
+            self.assert_start_recovery(self.finish_ui(first), published)
+
+        self.assert_start_recovery(self.ui(*KEYED_START, env=env), published)
+        scoped = self.ui("--session", published, "status", env=env)
+        self.assertEqual(scoped.returncode, 0, scoped.stderr)
+        self.assertEqual(json.loads(scoped.stdout), {
+            "session": published, "alive": False, "request": 0, "receipt": None,
+            "log": str(self.worker / published / "log"),
+        })
+        self.assertEqual((self.root / "launches").read_text().splitlines(), ["launch"])
+
+        aborted = self.ui("--session", published, "abort", env=env)
+        self.assertEqual(aborted.returncode, 0, aborted.stderr)
+        self.assertEqual(json.loads(aborted.stdout)["session"], published)
+        self.assertEqual(json.loads(self.ui("status", env=env).stdout), {"session": None})
+
+    def test_stop_keeps_the_session_while_its_test_runner_outlives_the_supervisor(self):
+        env = self.start_environment()
+        readiness = self.root / "waiting-for-readiness"
+        gated_env = dict(env, FAKE_READINESS_GATE=str(readiness), FAKE_FAIL_BEFORE_READY="1")
+        with self.running_ui(*KEYED_START, env=gated_env) as first:
+            wait_for(readiness.exists, "the test runner to reach the readiness gate")
+            session = (self.worker / "active").resolve()
+            os.kill(int((session / "pid").read_text()), signal.SIGKILL)
+            try:
+                self.assertEqual(self.finish_ui(first).returncode, 1)
+                refused = self.ui("--session", session.name, "stop", env=env)
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertEqual(refused.stdout, "")
+                self.assertIn(f"e2e ui --session {session.name} abort", refused.stderr)
+                self.assertEqual(json.loads(self.ui("status", env=env).stdout), {"session": session.name})
+                scoped = self.ui("--session", session.name, "status", env=env)
+                self.assertEqual(scoped.returncode, 0, scoped.stderr)
+                self.assertEqual(json.loads(scoped.stdout), {
+                    "session": session.name, "alive": True, "request": 0, "receipt": None,
+                    "log": str(session / "log"),
+                })
+            finally:
+                readiness.with_suffix(".resume").touch()
+
+        recovered = self.ui("--session", session.name, "abort", env=env)
+        self.assertEqual(recovered.returncode, 0, recovered.stderr)
+        self.assertEqual(json.loads(recovered.stdout)["session"], session.name)
+
+    def test_stop_releases_an_ended_session_when_its_process_group_id_was_reused(self):
+        env = self.start_environment()
+        started = self.ui(*KEYED_START, env=env)
+        self.assertEqual(started.returncode, 0, started.stderr)
+        session_id = json.loads(started.stdout)["session"]
+        session = self.worker / session_id
+        wait_for((session / "ended").exists, "the test runner to end before stop")
+
+        with subprocess.Popen(["/bin/sleep", "30"], start_new_session=True) as unrelated:
+            try:
+                (session / "pid").write_text(str(unrelated.pid))
+                scoped = self.ui("--session", session_id, "status", env=env)
+                self.assertEqual(scoped.returncode, 0, scoped.stderr)
+                self.assertEqual(json.loads(scoped.stdout), {
+                    "session": session_id, "alive": False, "request": 0, "receipt": None,
+                    "log": str(session / "log"),
+                })
+                stopped = self.ui("--session", session_id, "stop", env=env)
+                self.assertEqual(stopped.returncode, 0, stopped.stderr)
+                archive = self.root / "output/sessions" / session_id / "session.tar.gz"
+                self.assertEqual(json.loads(stopped.stdout), {"session": session_id, "evidence": str(archive)})
+                self.assertEqual(json.loads(self.ui("status", env=env).stdout), {"session": None})
+                self.assertIsNone(unrelated.poll())
+            finally:
+                unrelated.terminate()
+
     def test_keyed_start_refuses_changed_operands_and_other_keys(self):
         env = self.start_environment()
         target = ("--bundle-id", "com.apple.TextEdit")
@@ -321,25 +552,36 @@ esac''',
                 self.assertIn("--request-id", refused.stderr)
 
     def test_stop_retried_after_a_failed_fetch_publishes_and_releases(self):
-        session = self.worker / CURRENT
-        session.mkdir(parents=True, mode=0o700)
-        self.worker.chmod(0o700)
-        (self.worker / "active").symlink_to(session)
-        (session / "driver").write_text("2")
-        (session / "ended").touch()
+        env = self.start_environment()
+        started = self.ui(*KEYED_START, env=env)
+        self.assertEqual(started.returncode, 0, started.stderr)
+        session = json.loads(started.stdout)["session"]
+        wait_for((self.worker / session / "ended").exists, "the test runner to end before stop")
 
-        failed = self.ui("--session", CURRENT, "stop", env=dict(os.environ, FAKE_FETCH_EXIT="255"))
+        failed = self.ui("--session", session, "stop", env=dict(env, FAKE_FETCH_EXIT="255"))
         self.assertEqual(failed.returncode, 255, failed.stderr)
         self.assertEqual(failed.stderr.splitlines()[-1], "Session archive not fetched; the worker keeps the evidence. "
-                         f"Retry with: e2e ui --session {CURRENT} stop")
+                         f"Retry with: e2e ui --session {session} stop")
 
-        retried = self.ui("--session", CURRENT, "stop")
+        recovered = self.ui(*KEYED_START, env=env)
+        self.assertEqual(recovered.returncode, 0, recovered.stderr)
+        self.assertEqual(json.loads(recovered.stdout), {"session": session})
+        self.assertEqual((self.root / "launches").read_text().splitlines(), ["launch"])
+
+        retried = self.ui("--session", session, "stop", env=env)
         self.assertEqual(retried.returncode, 0, retried.stderr)
-        archive = self.root / "output/sessions" / CURRENT / "session.tar.gz"
-        self.assertEqual(json.loads(retried.stdout), {"session": CURRENT, "evidence": str(archive)})
+        archive = self.root / "output/sessions" / session / "session.tar.gz"
+        self.assertEqual(json.loads(retried.stdout), {"session": session, "evidence": str(archive)})
         with tarfile.open(archive) as published:
             self.assertIn("./ended", published.getnames())
-        self.assertFalse((self.worker / "active").exists())
+        self.assertEqual(json.loads(self.ui("status", env=env).stdout), {"session": None})
+
+        fresh = self.ui(*KEYED_START, env=env)
+        self.assertEqual(fresh.returncode, 0, fresh.stderr)
+        new_session = json.loads(fresh.stdout)["session"]
+        self.assertNotEqual(new_session, session)
+        self.assertEqual(json.loads(self.ui("status", env=env).stdout), {"session": new_session})
+        self.assertEqual((self.root / "launches").read_text().splitlines(), ["launch", "launch"])
 
     def test_a_session_started_by_0_7_takes_only_status_and_abort(self):
         session = self.worker / CURRENT
@@ -385,5 +627,7 @@ esac''',
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--fake-ssh"]:
         fake_ssh(Path(sys.argv[2]), sys.argv[3])
+    elif sys.argv[1:2] == ["--fake-xcodebuild"]:
+        fake_xcodebuild(sys.argv[2:])
     else:
         unittest.main()

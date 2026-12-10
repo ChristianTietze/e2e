@@ -36,21 +36,24 @@ def check():
         raise ValueError("Test runner active on the worker: " + runners[0])
     return capture("xcodebuild", "-version")
 
-def runner_state(session):
+def runner_alive(session):
+    pidfile = session / "pid"
+    return (not (session / "ended").exists() and pidfile.exists()
+            and subprocess.run(["kill", "-0", pidfile.read_text()], stderr=subprocess.DEVNULL).returncode == 0)
+
+def test_output(session):
     logfile = session / "log"
     log = logfile.read_text(errors="replace") if logfile.exists() else ""
     # A test runner built by e2e 0.7 announces E2E_OUTPUT.
     match = re.search(r"^E2E_(?:TEST_)?OUTPUT (.+)$", log, re.M)
-    output = Path(match[1]) if match else None
-    alive = not (session / "ended").exists()
-    if alive:
-        pidfile = session / "pid"
-        alive = pidfile.exists() and subprocess.run(["kill", "-0", pidfile.read_text()], stderr=subprocess.DEVNULL).returncode == 0
-    return alive, output
+    return Path(match[1]) if match else None
 
-def abort_ready(session):
+def test_runner_gone(session):
     pidfile = session / "pid"
-    if pidfile.exists():
+    cachefile = session / "cache"
+    # The supervisor writes ended after the group is drained, so the PID may have been reused.
+    supervisor_ended = cachefile.exists() and (session / "ended").exists()
+    if pidfile.exists() and not supervisor_ended:
         try:
             os.killpg(int(pidfile.read_text()), 0)
         # macOS answers EPERM for a group whose only members are zombies.
@@ -58,7 +61,6 @@ def abort_ready(session):
             pass
         else:
             return False
-    cachefile = session / "cache"
     # An older start could publish active before recording the group PID.
     if not cachefile.exists() and not pidfile.exists():
         result_bundle = str(root / session.name / "run.xcresult")
@@ -74,11 +76,11 @@ def abort_ready(session):
 def abort(session):
     if args:
         raise ValueError("Abort takes no action arguments; use e2e ui --session ID abort")
-    if not (session / "cache").exists() and not abort_ready(session):
+    if not (session / "cache").exists() and not test_runner_gone(session):
         raise ValueError("Test runner from an older e2e has no abort supervisor. End its process group on the worker, then retry abort. Evidence: " + str(session))
     (session / "abort").touch(exist_ok=True)
     for _ in range(100):
-        if abort_ready(session):
+        if test_runner_gone(session):
             return
         time.sleep(0.1)
     raise ValueError("The session's test runner is still active. Inspect it on the worker and retry abort. Evidence: " + str(session))
@@ -101,15 +103,20 @@ def parse_start(args):
     return request_id, dict(target, idle=opts.idle, args=args[split+1:])
 
 def wait_for_start(session, proc=None):
-    for _ in range(600):
-        alive, output = runner_state(session)
-        if output:
+    deadline = time.monotonic() + 60
+    while True:
+        running = runner_alive(session) if proc is None else proc.poll() is None
+        # A test runner can announce readiness just before the supervisor exits.
+        if test_output(session):
             return {"session": session.name}
-        running = proc.poll() is None if proc is not None else alive
-        if not running:
+        remaining = deadline - time.monotonic()
+        if not running or remaining <= 0:
             break
-        time.sleep(0.1)
-    raise ValueError("Startup incomplete; inspect status for session " + session.name)
+        time.sleep(min(0.1, remaining))
+    if active.resolve() == session.resolve():
+        raise ValueError(f"Startup incomplete for session {session.name}; run e2e ui --session {session.name} status "
+                         f"to inspect it or e2e ui --session {session.name} abort to end it")
+    raise ValueError(f"Startup incomplete for session {session.name}; run e2e ui status before retrying start")
 
 def start(expected, lock_fd):
     request_id, launch = parse_start(args)
@@ -188,10 +195,8 @@ def run(lock_fd):
         raise ValueError("Session " + session.name + " was started by e2e 0.7; abort it, then start a new session.")
     if action == "abort":
         abort(session)
-    alive, output = runner_state(session)
+    alive, output = runner_alive(session), test_output(session)
     abort_requested = (session / "abort").exists()
-    if abort_requested:
-        alive = not abort_ready(session)
     number = max((int(p.name.split("-")[1]) for p in session.glob("request-*")), default=0)
     # A test runner built by e2e 0.7 writes result-N.
     receipt_name = "receipt-%d" if (session / "driver").exists() else "result-%d"
@@ -202,7 +207,7 @@ def run(lock_fd):
     # Whether the last request has a receipt; nothing to say before the first request.
     outcome = {"outcome": "unknown" if last is None else "answered"} if number else {}
     if action == "_release":
-        if alive:
+        if (alive and not abort_requested) or not test_runner_gone(session):
             raise ValueError("Session changed; evidence retained")
         active.unlink()
         shutil.rmtree(session)
@@ -210,12 +215,16 @@ def run(lock_fd):
             shutil.rmtree(output, ignore_errors=True)
         return {"released": session.name}
     if action == "status":
+        if abort_requested or not alive:
+            alive = not test_runner_gone(session)
         return dict(session=session.name, alive=alive, request=number, receipt=last, **outcome, log=str(session / "log"))
     if action == "abort":
         return dict(session=session.name, request=number, receipt=last, **outcome, evidence=str(session), testOutput=str(output) if output else None)
     if abort_requested:
         raise ValueError("Abort requested; retry e2e ui --session " + session.name + " abort to collect evidence")
     if action == "stop" and not alive:
+        if not test_runner_gone(session):
+            raise ValueError(f"The session's test runner is still active; run e2e ui --session {session.name} abort")
         return {"evidence": str(session), "session": session.name, "testOutput": str(output) if output else None}
     if action == "stop" and last and json.loads((session / ("request-%d" % number)).read_text()) == ["stop"]:
         raise ValueError("Test runner is shutting down; retry stop")
@@ -268,7 +277,7 @@ def run(lock_fd):
                 reply["png"] = base64.b64encode(png.read_bytes()).decode()
             if action == "stop":
                 for _ in range(300):
-                    if not runner_state(session)[0]:
+                    if not runner_alive(session) and test_runner_gone(session):
                         reply["evidence"] = str(session)
                         reply["testOutput"] = str(output)
                         break
@@ -276,7 +285,7 @@ def run(lock_fd):
                 if "evidence" not in reply:
                     raise ValueError("Test runner is still shutting down; retry stop")
             return reply
-        if not runner_state(session)[0]:
+        if not runner_alive(session):
             break
         time.sleep(.1)
     raise ValueError("Action outcome unknown; inspect status for this session before issuing another action")
