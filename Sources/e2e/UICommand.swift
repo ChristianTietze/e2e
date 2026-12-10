@@ -90,7 +90,7 @@ extension CLI {
         if args.first.map(helpFlags.contains) ?? true {
             return .subcommandHelp("""
                 Use -e/--env-file PATH and -t/--connect-timeout SECONDS before the action.
-                Use --json-refusals before the action to get JSON when the test runner has ended.
+                Use --json-refusals before the action to get JSON when the test runner has ended or a receipt is missing.
                 \(UIAction.allCases.map(\.synopsis).joined(separator: "\n"))
 
                 Bare status discovers the active session. Save the ID from start.

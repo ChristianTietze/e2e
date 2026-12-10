@@ -148,19 +148,24 @@ struct UIEndToEndTests {
         #expect(recoveryCall.argv.dropLast().contains("ConnectTimeout=12"))
     }
 
-    @Test(arguments: [
-        (["FAKE_UI_REPLY": #"{"session": "s", "error": "No active session"}"#], Int32(1), #""error": "No active session""#),
-        (["FAKE_FAIL_PHASE": "ui", "FAKE_FAIL_CODE": "255"], Int32(255), "Worker unreachable."),
-    ])
-    func `ui exits one for a worker error and forwards ssh failures`(
-        environment: [String: String],
-        exitCode: Int32,
-        diagnostic: String
-    ) async throws {
-        let result = try await e2e.run(["ui", "status"], environment: environment)
+    @Test(arguments: [false, true])
+    func `ui preserves driver error receipts and ssh diagnostics with or without JSON refusals`(optedIn: Bool) async throws {
+        let flags = optedIn ? ["--json-refusals"] : []
+        let arguments = ["ui"] + flags + ["--session", Self.session, "click", "--id", "Missing"]
+        let rejected = try await e2e.run(
+            arguments,
+            environment: ["FAKE_UI_REPLY": #"{"error": "No matching element", "session": "\#(Self.session)", "request": 7}"#]
+        )
 
-        #expect(result.exitCode == exitCode)
-        #expect((result.stdout + result.stderr).contains(diagnostic))
+        #expect(rejected.exitCode == 1)
+        #expect(rejected.stderr == "")
+        let receipt = try #require(JSONSerialization.jsonObject(with: Data(rejected.stdout.utf8)) as? NSDictionary)
+        #expect(receipt == ["error": "No matching element", "session": Self.session, "request": 7] as NSDictionary)
+
+        let disconnected = try await e2e.run(arguments, environment: ["FAKE_FAIL_PHASE": "ui", "FAKE_FAIL_CODE": "255"])
+        #expect(disconnected.exitCode == 255)
+        #expect(disconnected.stdout == "")
+        #expect(disconnected.stderr == "Worker unreachable. Verify the worker is running and reachable at E2E_SSH_HOST.\n")
     }
 
     @Test(arguments: [SIGINT, SIGTERM])

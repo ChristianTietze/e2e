@@ -48,6 +48,20 @@ def test_output(session):
     match = re.search(r"^E2E_(?:TEST_)?OUTPUT (.+)$", log, re.M)
     return Path(match[1]) if match else None
 
+def missing_receipt_message(number):
+    return f"Request {number} has no receipt and its input may have reached the app"
+
+def request_outcome(number, receipt):
+    return {"outcome": "unknown" if receipt is None else "answered"} if number else {}
+
+def request_refusal(session, number, receipt, *, alive, submitted):
+    if alive:
+        code, message = "missing_receipt", missing_receipt_message(number)
+    else:
+        code, message = "runner_ended", "Test runner ended"
+    return dict(refusal={"code": code, "message": message}, session=session.name, request=number,
+                submitted=submitted, **request_outcome(number, receipt))
+
 def test_runner_gone(session):
     pidfile = session / "pid"
     cachefile = session / "cache"
@@ -201,11 +215,14 @@ def run(lock_fd):
     # A test runner built by e2e 0.7 writes result-N.
     receipt_name = "receipt-%d" if (session / "driver").exists() else "result-%d"
     def receipt(i):
+        nonlocal output
+        if i and output is None:
+            output = test_output(session)
         path = output / (receipt_name % i) if output else None
         return json.loads(path.read_text()) if path and path.exists() else None
     last = receipt(number)
     # Whether the last request has a receipt; nothing to say before the first request.
-    outcome = {"outcome": "unknown" if last is None else "answered"} if number else {}
+    outcome = request_outcome(number, last)
     if action == "_release":
         if (alive and not abort_requested) or not test_runner_gone(session):
             raise ValueError("Session changed; evidence retained")
@@ -228,15 +245,18 @@ def run(lock_fd):
         return {"evidence": str(session), "session": session.name, "testOutput": str(output) if output else None}
     if action == "stop" and last and json.loads((session / ("request-%d" % number)).read_text()) == ["stop"]:
         raise ValueError("Test runner is shutting down; retry stop")
+    json_refusals = payload.get("json_refusals") is True
+    unknown = number > 0 and last is None
+    if json_refusals and (not alive or unknown):
+        effective_alive = alive or not test_runner_gone(session)
+        if unknown or not effective_alive:
+            return request_refusal(session, number, last, alive=effective_alive, submitted=False)
     if not alive:
-        if payload.get("json_refusals") is True and test_runner_gone(session):
-            return dict(refusal={"code": "runner_ended", "message": "Test runner ended"},
-                        session=session.name, request=number, submitted=False, **outcome)
         raise ValueError("Test runner ended; run e2e ui --session " + session.name + " stop to collect evidence")
-    if number and last is None:
-        raise ValueError("Request %d has no receipt and its input may have reached the app; "
-                         "run e2e ui --session %s status before retry, and if the outcome stays unknown, "
-                         "verify the app's state, then run e2e ui --session %s abort" % (number, session.name, session.name))
+    if unknown:
+        raise ValueError(f"{missing_receipt_message(number)}; "
+                         f"run e2e ui --session {session.name} status before retry, and if the outcome stays unknown, "
+                         f"verify the app's state, then run e2e ui --session {session.name} abort")
     request = [action, *args]
     if action == "observe":
         valid = args in ([], ["--tree-only"])
@@ -273,25 +293,34 @@ def run(lock_fd):
     temp.rename(session / ("request-%d" % number))
     for _ in range(600):
         reply = receipt(number)
-        if reply:
-            reply.update(session=session.name, request=number)
-            png = output / ("window-%d.png" % number)
-            if request == ["observe"] and png.exists():
-                reply["png"] = base64.b64encode(png.read_bytes()).decode()
-            if action == "stop":
-                for _ in range(300):
-                    if not runner_alive(session) and test_runner_gone(session):
-                        reply["evidence"] = str(session)
-                        reply["testOutput"] = str(output)
-                        break
-                    time.sleep(.1)
-                if "evidence" not in reply:
-                    raise ValueError("Test runner is still shutting down; retry stop")
-            return reply
-        if not runner_alive(session):
+        if reply is not None or not runner_alive(session):
             break
         time.sleep(.1)
-    raise ValueError("Action outcome unknown; inspect status for this session before issuing another action")
+    if reply is None:
+        if json_refusals:
+            effective_alive = runner_alive(session) or not test_runner_gone(session)
+        # A receipt can arrive on the final sleep or during the liveness check.
+        reply = receipt(number)
+        if reply is None:
+            if json_refusals:
+                return request_refusal(session, number, reply, alive=effective_alive, submitted=True)
+            raise ValueError("Action outcome unknown; inspect status for this session before issuing another action")
+
+    reply.update(session=session.name, request=number)
+    if request == ["observe"]:
+        png = output / ("window-%d.png" % number)
+        if png.exists():
+            reply["png"] = base64.b64encode(png.read_bytes()).decode()
+    if action == "stop":
+        for _ in range(300):
+            if not runner_alive(session) and test_runner_gone(session):
+                reply["evidence"] = str(session)
+                reply["testOutput"] = str(output)
+                break
+            time.sleep(.1)
+        if "evidence" not in reply:
+            raise ValueError("Test runner is still shutting down; retry stop")
+    return reply
 
 with (root / "lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)

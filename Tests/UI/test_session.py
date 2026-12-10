@@ -1,5 +1,5 @@
 """Run with python3 -m unittest discover -s Tests/UI."""
-from contextlib import contextmanager, redirect_stdout
+from contextlib import contextmanager, nullcontext, redirect_stdout
 import fcntl
 import io
 import json
@@ -65,6 +65,38 @@ def fake_xcodebuild(args):
     print(f"E2E_TEST_OUTPUT {output}", flush=True)
 
 
+@contextmanager
+def simulate_receipt_wait(worker_root, scenario):
+    session = (worker_root / "active").resolve()
+    elapsed_tenths = 0
+    run = subprocess.run
+
+    def publish_receipt():
+        output = worker_root / "test-output"
+        output.mkdir(exist_ok=True)
+        (session / "log").write_text(f"E2E_TEST_OUTPUT {output}\n")
+        (output / "receipt-1").write_text(os.environ["FAKE_WAIT_RECEIPT"])
+        (output / "window-1.png").write_bytes(b"fixture window")
+
+    def advance(seconds):
+        nonlocal elapsed_tenths
+        elapsed_tenths += round(seconds * 10)
+        if scenario == "end":
+            (session / "ended").touch()
+        if scenario == "boundary" and elapsed_tenths == 600:
+            publish_receipt()
+
+    def probe(argv, *args, **kwargs):
+        if argv[:2] != ["kill", "-0"]:
+            return run(argv, *args, **kwargs)
+        if scenario == "probe" and elapsed_tenths == 600:
+            publish_receipt()
+        return subprocess.CompletedProcess(argv, 0)
+
+    with patch("time.sleep", side_effect=advance), patch("subprocess.run", side_effect=probe):
+        yield
+
+
 def fake_ssh(worker_root, command):
     if command.startswith("tar "):
         failure = int(os.environ.get("FAKE_FETCH_EXIT", "0"))
@@ -89,7 +121,9 @@ def fake_ssh(worker_root, command):
         return Path(path, *parts)
 
     worker = compile(source, "worker.py", "exec")
-    with patch("pathlib.Path", side_effect=isolated_path):
+    scenario = os.environ.get("FAKE_RECEIPT_WAIT")
+    clock = simulate_receipt_wait(worker_root, scenario) if scenario else nullcontext()
+    with patch("pathlib.Path", side_effect=isolated_path), clock:
         if start and os.environ.get("FAKE_DROP_START_REPLY") == "1":
             with redirect_stdout(io.StringIO()) as reply:
                 exec(worker, {"__name__": "__main__"})
@@ -281,6 +315,106 @@ class SessionTests(unittest.TestCase):
                          f"Request 1 has no receipt and its input may have reached the app; "
                          f"run e2e ui --session {CURRENT} status before retry, and if the outcome stays unknown, "
                          f"verify the app's state, then run e2e ui --session {CURRENT} abort")
+
+    def session_waiting_for_its_first_request(self, name="worker"):
+        self.worker = self.root / name
+        session = self.worker / CURRENT
+        session.mkdir(parents=True, mode=0o700)
+        self.worker.chmod(0o700)
+        (self.worker / "active").symlink_to(session)
+        (session / "driver").write_text("3")
+        (session / "pid").write_text(str(os.getpid()))
+        (session / "cache").write_text(str(self.worker / "cache"))
+        return session
+
+    def assert_unknown_refusal(self, result, *, submitted, ended=False, session_id=CURRENT):
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stderr, "")
+        prefix = ["e2e", "ui", "--session", session_id]
+        actions = [
+            {"kind": "command", "argv": [*prefix, "status"], "purpose": "Check for the receipt for request 1",
+             "destructive": False, "when": "always"},
+            {"kind": "inspect_app", "purpose": "Inspect the app on the worker to verify the effect of request 1",
+             "destructive": False, "when": "request_unresolved"},
+        ]
+        if not ended:
+            actions.append({"kind": "command", "argv": [*prefix, "abort"],
+                            "purpose": "End the test runner and collect evidence after inspection",
+                            "destructive": True, "when": "same_request_unknown_and_alive"})
+        actions.append({"kind": "command", "argv": [*prefix, "stop"],
+                        "purpose": "Collect evidence from the ended test runner",
+                        "destructive": False, "when": "same_request_ended"})
+        reply = json.loads(result.stdout)
+        self.assertEqual(reply, {
+            "refusal": {
+                "code": "runner_ended" if ended else "missing_receipt",
+                "message": "Test runner ended" if ended else "Request 1 has no receipt and its input may have reached the app",
+            },
+            "session": session_id, "request": 1, "outcome": "unknown", "submitted": submitted,
+            "cwd": str(Path.cwd()), "actions": actions,
+        })
+        return reply
+
+    def test_missing_receipt_identifies_the_submitted_request_and_leaves_it_for_status(self):
+        session = self.session_waiting_for_its_first_request()
+        output = self.worker / "test-output"
+        output.mkdir()
+        (session / "log").write_text(f"E2E_TEST_OUTPUT {output}\n")
+        opted_in = ("--json-refusals", "[]", "--session", CURRENT)
+        timed_out = self.ui(*opted_in, "type", "a", env=dict(os.environ, FAKE_RECEIPT_WAIT="timeout"))
+        self.assert_unknown_refusal(timed_out, submitted=True)
+        before = {path.name: path.read_bytes() for path in session.glob("request-*")}
+        self.assertEqual(before, {"request-1": b'["type", "a"]'})
+
+        blocked = self.ui(*opted_in, "type", "b")
+        reply = self.assert_unknown_refusal(blocked, submitted=False)
+        self.assertEqual({path.name: path.read_bytes() for path in session.glob("request-*")}, before)
+
+        (output / "receipt-1").write_text('{"ok": "ok"}')
+        scoped = self.ui(*reply["actions"][0]["argv"][2:])
+        self.assertEqual(scoped.returncode, 0, scoped.stderr)
+        self.assertEqual(json.loads(scoped.stdout), {
+            "session": CURRENT, "alive": True, "request": 1, "receipt": {"ok": "ok"},
+            "outcome": "answered", "log": str(session / "log"),
+        })
+
+    def test_legacy_wait_timeout_has_empty_stdout_and_its_original_diagnostic(self):
+        session = self.session_waiting_for_its_first_request()
+        timed_out = self.ui("--session", CURRENT, "type", "a", env=dict(os.environ, FAKE_RECEIPT_WAIT="timeout"))
+        self.assertEqual(timed_out.returncode, 1, timed_out.stderr)
+        self.assertEqual(timed_out.stdout, "")
+        self.assertEqual(timed_out.stderr, "Action outcome unknown; inspect status for this session before issuing another action\n")
+        self.assertEqual({path.name: path.read_bytes() for path in session.glob("request-*")},
+                         {"request-1": b'["type", "a"]'})
+
+    def test_runner_ending_after_an_action_is_submitted_reports_that_request(self):
+        session = self.session_waiting_for_its_first_request()
+        ended = self.ui("--json-refusals", "[]", "--session", CURRENT, "type", "a",
+                        env=dict(os.environ, FAKE_RECEIPT_WAIT="end"))
+        self.assert_unknown_refusal(ended, submitted=True, ended=True)
+        self.assertEqual({path.name: path.read_bytes() for path in session.glob("request-*")},
+                         {"request-1": b'["type", "a"]'})
+
+    def test_receipt_at_wait_boundary_returns_the_usual_driver_reply(self):
+        cases = [
+            ("boundary", False, ("click", "--id", "missing"), {"error": "No matching element"}, 1),
+            ("probe", True, ("observe",), {"tree": "window"}, 0),
+        ]
+        for scenario, opted_in, action, receipt, exit_code in cases:
+            with self.subTest(scenario=scenario):
+                session = self.session_waiting_for_its_first_request(scenario)
+                options = ("--json-refusals", "[]") if opted_in else ()
+                received = self.ui(*options, "--session", CURRENT, *action,
+                                   env=dict(os.environ, FAKE_RECEIPT_WAIT=scenario, FAKE_WAIT_RECEIPT=json.dumps(receipt)))
+                self.assertEqual(received.returncode, exit_code, received.stderr)
+                self.assertEqual(received.stderr, "")
+                expected = dict(receipt, session=CURRENT, request=1)
+                if action == ("observe",):
+                    path = self.root / "output" / "sessions" / CURRENT / "window-1.png"
+                    expected["screenshot"] = str(path)
+                    self.assertEqual(path.read_bytes(), b"fixture window")
+                self.assertEqual(json.loads(received.stdout), expected)
+                self.assertEqual(json.loads((session / "request-1").read_text()), list(action))
 
     def live_session(self, driver, name="worker"):
         """An active session whose driver has already written the receipt for request 1."""
@@ -541,6 +675,11 @@ class SessionTests(unittest.TestCase):
                 self.assertEqual(observe.stdout, "")
                 self.assertEqual(observe.stderr.strip(),
                                  f"Test runner ended; run e2e ui --session {session.name} stop to collect evidence")
+                (session / "request-1").write_text('["type", "a"]')
+                blocked = self.ui("--json-refusals", "[]", "--session", session.name, "observe", "--tree-only", env=env)
+                self.assert_unknown_refusal(blocked, submitted=False, session_id=session.name)
+                self.assertEqual({path.name: path.read_bytes() for path in session.glob("request-*")},
+                                 {"request-1": b'["type", "a"]'})
             finally:
                 readiness.with_suffix(".resume").touch()
 
