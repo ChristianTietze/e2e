@@ -151,6 +151,7 @@ The main command. Syncs your project to the worker, runs a command there, and pu
 | `--no-clear-out`                           | clears     | skip clearing `E2E_WORKER_OUT` before execution |
 | `-v`, `-p`, `--verbose`, `--print-command` | off        | print each ssh/rsync command before running it  |
 | `-n`, `--dry-run`                          | off        | print the commands of every phase, run nothing  |
+| `--json`                                  | off        | write one JSON result to stdout. Incompatible with `--dry-run` |
 | `-e`, `--env-file <path>`                  | `.e2e.env` | env file (dotenv syntax)                        |
 | `-t`, `--connect-timeout <seconds>`        | `5`        | seconds ssh may take to connect                 |
 
@@ -164,9 +165,9 @@ The main command. Syncs your project to the worker, runs a command there, and pu
 
 Each argument after `--` is quoted on its own, so shell syntax such as `&&`, pipes or globs reaches the worker as literal text. Wrap it in a shell when you need it: `e2e exec -- sh -c 'make build && make smoke'`.
 
-Pull runs even if the project command fails, so you still get test artifacts; only an interrupted run (see below) skips it. If the project command succeeded but pull fails, the pull exit code is returned. If the project command failed, its exit code is returned regardless of pull outcome.
+Pull runs even if the project command fails, so you still get test artifacts. An interrupted run skips any remaining phases. By default, a failed pull supplies the exit code when the project command succeeded. When the project command failed, `exec` forwards its exit code regardless of the pull outcome.
 
-A worker root takes one run at a time. After preflight, `exec` and `provision` take a lock on the worker for the worker root, held by one extra ssh connection until the run ends, so runs from any host take turns. A second run fails before sync with `error: worker busy: another run holds <worker root> (since <start> from host <host>); retry when it ends` and exits `75`. A project command can exit `75` too, and `exec` forwards that code, so the exit code alone does not mean a busy worker: retry only when stderr holds a line starting with `error: worker busy:`. The lock ends with its connection, also when the host process dies. While the run lasts, the host sends a heartbeat over that connection every 10 seconds; a holder that hears none for 30 seconds, because its host went to sleep or lost its network, frees the lock, so a vanished host blocks the worker root for at most about 30 seconds.
+A worker root takes one run at a time. After preflight, `exec` and `provision` take a lock on the worker for the worker root, held by one extra ssh connection until the run ends, so runs from any host take turns. A second run fails before sync with `error: worker busy: another run holds <worker root> (since <start> from host <host>); retry when it ends` and exits `75`. Ordinary `exec` also forwards a project exit of `75`, so retry only when stderr holds a line starting with `error: worker busy:`. The lock ends with its connection, also when the host process dies. While the run lasts, the host sends a heartbeat over that connection every 10 seconds. A holder that hears none for 30 seconds, because its host went to sleep or lost its network, frees the lock, so a vanished host blocks the worker root for at most about 30 seconds.
 
 To see who holds the lock, run `pgrep -lf '^/usr/bin/lockf -s -t 0 /tmp/e2e-lock-'` on the worker as the worker login: each line is one holder, with its lock file `/tmp/e2e-lock-<uid>/<digest>.lock` and the start and host the busy message quotes. The `[lock]` line of `--dry-run` shows a worker root's digest. To free a lock by hand, for example one held by an older `e2e` that sends no heartbeats, end its holder with `pkill -f '^/usr/bin/lockf -s -t 0 /tmp/e2e-lock-<uid>/<digest>.lock'`; a run that still holds it goes on without the lock. To run jobs side by side, for example in CI, give each job its own `E2E_WORKER_ROOT` and `E2E_WORKER_OUT` instead of retrying: each worker root has a lock of its own.
 
@@ -176,7 +177,7 @@ To wait for a held lock instead of failing, set `E2E_LOCK_WAIT` to the seconds a
 
 An interrupted run, one that gets SIGINT (Ctrl-C) or SIGTERM, starts no further phase and skips pull. During execute it first ends the project command on the worker and frees the lock only then: execute records its run ID and process group in the worker's `/tmp/e2e-lock-<uid>/` directory, and a second ssh connection sends that process group SIGTERM, then SIGKILL if it still runs 10 seconds later. The run prints `[e2e] SIGINT received, ending the project command on the worker...` and `[e2e] project command ended`, then `error: interrupted by SIGINT`, and exits `130` (`143` for SIGTERM). Further signals meanwhile are ignored. When the project command has not ended 5 seconds after SIGKILL, for example because the worker became unreachable, the run prints `[e2e] project command did not end and may still run on the worker` and frees the lock anyway. A host process that cannot react, because it was killed with SIGKILL or the host went down, leaves a project command already running on the worker; it may still write worker out while the next run starts, and the next run neither waits for it nor ends it.
 
-Host out is staging: each pull makes it a copy of worker out, deleting what worker out no longer has. After the pull, every run that got that far, failed or not, copies host out into its own run folder in the history, `E2E_HISTORY_DIR/runs/<UTC start>-<id>/`, and prints its path. Nothing else writes to host out, and nothing overwrites the history; pruning it is up to you. When the run folder cannot be saved, the run says so once, naming the run folder, `E2E_HISTORY_DIR` and host out, which still holds the pulled files; it exits `1` if the project command and pull succeeded, and keeps their exit code otherwise. When host out or the history lies inside the host root, sync leaves it out, so it never reaches the worker and the previous pull is not uploaded again. The history and host out must not lie inside each other; such a config is an error (exit `1`), since every pull would overwrite the history.
+Host out is staging. Each pull makes it a copy of worker out, deleting what worker out no longer has. After the pull, every run that got that far copies host out into its own run folder in the history, `E2E_HISTORY_DIR/runs/<UTC start>-<id>/`, and prints its path. Nothing else writes to host out, and nothing overwrites the history. You can prune it yourself. When the run folder cannot be saved, the run says so and identifies where to find files from a successful pull. Ordinary `exec` exits `1` if the project command and pull succeeded, and keeps their exit code otherwise. When host out or the history lies inside the host root, sync leaves it out, so it never reaches the worker and the previous pull is not uploaded again. The history and host out must not lie inside each other, since every pull would overwrite the history. Such a config exits `1`.
 
 Status lines go to stderr:
 
@@ -214,9 +215,25 @@ The execute line reads `completed` whatever the command's exit code. A failed pr
 ```bash
 e2e exec -- make smoke
 e2e exec --no-clear-out --verbose -- make xctest
+e2e exec --json -- make smoke
 e2e exec -n -- make smoke
 e2e exec --env-file .e2e.local --connect-timeout 10 -- make smoke
 ```
+
+#### JSON results
+
+Put `--json` before `--` to get one newline-terminated JSON object on stdout after the run. Parsed invocations produce the object even if config loading fails. SSH and rsync output, both project streams, progress, and verbose diagnostics go to stderr. When `E2E_TRACE_FILE` and stdout share a destination, `exec` skips tracing to preserve the JSON result. Help and argument errors keep their usual streams.
+
+| Field | Value |
+|---|---|
+| `resultVersion` | `1` |
+| `projectExitCode` | The shell status confirmed by the worker, or `null` if unknown. A later failure or host interruption preserves any status already confirmed. |
+| `runFolder` | The saved run folder's path, or `null`. If pull failed, a saved folder is a snapshot of possibly incomplete or stale host out. |
+| `phases` | Attempted phases in order, each with a `phase` and a `status` of `succeeded`, `failed`, or `interrupted`. An entry includes `exitCode` or `message` when available. Execute succeeds when SSH delivers a confirmed project status and exits successfully, even when the project command exits nonzero. |
+| `history` | An independent outcome with a `status` of `notAttempted`, `saved`, or `failed`. Failure includes a `message` that names host out if pull succeeded. |
+| `error` | `null` on success. An error includes a stable `code`, a `message`, and the relevant `phase`, subprocess `exitCode`, or numeric `signal` when available. A host interruption takes precedence over other errors. Otherwise, the first e2e failure is primary. Later phase and history failures remain visible in their own outcomes. |
+
+A `workerBusy` error includes `kind: "temporary"`, `held` for the worker root or named lock, and `holder` when known. Retry after the holder finishes. After `transportLost` with an unknown project status, the project command could still be running or could already have finished. Verify its state before repeating the command. Do the same after `executeUnconfirmed`, which means SSH exited successfully without supplying a valid completion record.
 
 ### `e2e provision`
 
@@ -305,7 +322,17 @@ Prints the version of `e2e`, for example `0.8.0`, on stdout and exits `0`.
 | `128+N`  | interrupted by signal `N` (`130` SIGINT, `143` SIGTERM), when stderr has `error: interrupted by` |
 | any else | from `exec` and `provision`: see below                                                           |
 
-`exec` and `provision` forward the project command's exit code, which may itself be `75`; only the `error: worker busy:` line on stderr marks a busy worker root, so retry on `75` only when that line is present. A busy worker root frees itself when the holding run ends, or about 30 seconds after its host vanished; see [`e2e exec`](#e2e-exec) to see or end the holder. When an earlier phase fails, they exit with that phase command's own code, for example `255` when ssh cannot connect during preflight. When taking the worker lock fails for another reason than a busy worker root, they print `error: could not lock the worker root (exit N)` and exit with the lock ssh's own code `N`. A failed pull decides the exit code only when the project command exited `0`. An interrupted run exits `128+N` whatever its phases returned; a project command can exit `130` or `143` itself, so only the `error: interrupted by` line marks an interrupted run.
+Ordinary `exec` and `provision` forward the project command's exit code. Retry on `75` only when stderr has an `error: worker busy:` line, because a project command can exit `75` itself. A busy worker root frees itself when the holding run ends, or about 30 seconds after its host vanished. See [`e2e exec`](#e2e-exec) to see or end the holder. When an earlier phase fails, these commands exit with that phase command's own code, for example `255` when ssh cannot connect during preflight. Other failures taking the worker lock print `error: could not lock the worker root (exit N)` and exit with the lock ssh's own code `N`. A failed pull decides the exit code only when the project command exited `0`. An interrupted run exits `128+N` whatever its phases returned. The `error: interrupted by` line identifies an interrupted run because a project command can also exit `130` or `143`.
+
+`e2e exec --json` uses its process exit code for the run and reports the confirmed project status in `projectExitCode`.
+
+| Code | JSON `error.code` and meaning |
+|---|---|
+| `0` | `error` is `null`. The project status was confirmed and the rest of the run succeeded, even if the project status is nonzero. |
+| `1` | `configFailed`, `lockFailed`, `phaseFailed`, `transportLost`, `executeUnconfirmed`, or `historyFailed`. A missing host root in a parsed JSON run is `configFailed`. |
+| `2` | Argument error. Stdout has no JSON result. |
+| `75` | `workerBusy`. Another run holds the worker root or named lock. |
+| `128+N` | `interrupted`. The host received signal `N`, so the exit is `130` for SIGINT or `143` for SIGTERM. |
 
 `doctor` exits `1` when any check fails. For `config set`, exit code `2` indicates an unknown key and exit code `1` indicates an invalid value or a write failure. `e2e ui` exits `1` when the worker reports an error and forwards ssh's code (for example `255`) when the worker is unreachable. It passes SIGINT and SIGTERM on to its client and that client's ssh, and exits `128+N` when the client ends from signal `N`.
 

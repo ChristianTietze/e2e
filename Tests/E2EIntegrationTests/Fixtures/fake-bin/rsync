@@ -16,11 +16,14 @@ Phase inference:
 
 Failure controls:
 - If `FAKE_FAIL_PHASE` matches the inferred phase, exit with `FAKE_FAIL_CODE` (default 1).
+- With `FAKE_PULL_ON_HOST=1`, copy files from the local stand-in for worker out into host out during pull.
+- With `FAKE_PHASE_LOGS=1`, write phase output to stdout.
 - Otherwise exit 0.
 """
 
 import json
 import os
+import shutil
 import sys
 
 
@@ -55,6 +58,12 @@ def main() -> int:
 
     if os.environ.get("FAKE_FAIL_PHASE", "") == phase:
         return int(os.environ.get("FAKE_FAIL_CODE", "1"))
+
+    if os.environ.get("FAKE_PHASE_LOGS") == "1":
+        print(f"rsync {phase} stdout")
+    if phase == "pull" and os.environ.get("FAKE_PULL_ON_HOST") == "1":
+        source = argv[-2].split(":", 1)[1]
+        shutil.copytree(source, argv[-1], dirs_exist_ok=True)
 
     return 0
 

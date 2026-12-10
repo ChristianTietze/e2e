@@ -12,8 +12,12 @@ struct RunHistory {
         let hostOut: HostPath
         let reason: String
 
+        var saveFailureMessage: String {
+            "run folder \(folder.path) not saved (E2E_HISTORY_DIR=\(directory.path)): \(reason)."
+        }
+
         var description: String {
-            "run folder \(folder.path) not saved (E2E_HISTORY_DIR=\(directory.path)): \(reason). Host out still holds the pulled files at \(hostOut.path)."
+            "\(saveFailureMessage) Host out still holds the pulled files at \(hostOut.path)."
         }
     }
 

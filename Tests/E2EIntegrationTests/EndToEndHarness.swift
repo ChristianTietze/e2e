@@ -181,7 +181,7 @@ final class EndToEndHarness {
 
     private var callsFile: URL { sandbox.appendingPathComponent("fake-calls.jsonl") }
     private var traceFile: URL { sandbox.appendingPathComponent("trace.jsonl") }
-    private var stdoutFile: URL { sandbox.appendingPathComponent("stdout") }
+    var stdoutFile: URL { sandbox.appendingPathComponent("stdout") }
     private var stderrFile: URL { sandbox.appendingPathComponent("stderr") }
 
     private static let repoRoot = URL(fileURLWithPath: #filePath)

@@ -1,5 +1,11 @@
 import Foundation
 
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
 struct CLI {
     /// BSD-style usage error exit code used by argument parsers.
     static let usageExitCode: Int32 = 2
@@ -17,9 +23,13 @@ struct CLI {
     }
 
     struct ExecOptions: Equatable {
+        enum Mode {
+            case ordinary, dryRun, json
+        }
+
         var noClearOut: Bool = false
         var printCommand: Bool = false
-        var dryRun: Bool = false
+        var mode: Mode = .ordinary
         var envFile: String?
         var connectTimeout: WorkerConnection.ConnectTimeout?
     }
@@ -104,6 +114,7 @@ struct CLI {
         options:
           -v, --verbose, --print-command   print each shell command before running
           -n, --dry-run                    print commands without executing
+          --json                           write a JSON result to stdout (incompatible with --dry-run)
           --no-clear-out                   skip clearing worker out
           -e, --env-file <path>            env file, dotenv syntax (default: .e2e.env)
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
@@ -187,8 +198,11 @@ struct CLI {
                 fputs(text + "\n", stderr)
                 return 0
             case let .exec(invocation):
+                if invocation.options.mode == .json {
+                    return try await runJSONExec(invocation)
+                }
                 let config = try loadConfig(for: invocation.options)
-                if invocation.options.dryRun {
+                if invocation.options.mode == .dryRun {
                     Self.dryRun(projectCommand: invocation.projectCommand, config: config)
                     return 0
                 }
@@ -372,8 +386,12 @@ struct CLI {
             case "--verbose", "-v", "-p", "--print-command":
                 options.printCommand = true
                 index += 1
-            case "--dry-run", "-n":
-                options.dryRun = true
+            case "--dry-run", "-n", "--json":
+                let mode: ExecOptions.Mode = arg == "--json" ? .json : .dryRun
+                guard options.mode == .ordinary || options.mode == mode else {
+                    throw UsageError(message: "--json and --dry-run cannot be combined")
+                }
+                options.mode = mode
                 index += 1
             case "--env-file", "-e":
                 guard index + 1 < arguments.count else {
@@ -592,6 +610,58 @@ struct CLI {
         writer("[pull] \(ShellWords(SSHRsync.pullArgs(config: config)).line)")
     }
 
+    private func runJSONExec(_ invocation: ExecInvocation) async throws -> Int32 {
+        try await Self.runInterruptibly { interruption in
+            let config: E2EConfig
+            do {
+                config = try loadConfig(for: invocation.options)
+            } catch {
+                let message: String
+                if let usage = error as? UsageError {
+                    message = usage.message
+                } else {
+                    var diagnostics: [String] = []
+                    DoctorCommand.reportConfigLoadFailure(error) { line in
+                        fputs("\(line)\n", stderr)
+                        diagnostics.append(line)
+                    }
+                    message = diagnostics.joined(separator: "\n")
+                }
+                let summary = ExecJSONResult(configFailure: message, signal: interruption.signal)
+                if let failure = summary.error, error is UsageError || failure.code == .interrupted {
+                    fputs("error: \(failure.message)\n", stderr)
+                }
+                return try summary.write()
+            }
+
+            let runID = RunHistory.newRunID()
+            let traceSink = makeTraceSink(config: config, reservingStandardOutput: true)
+            let result = await ExecCommand.run(
+                invocation.projectCommand,
+                config: config,
+                clearWorkerOut: config.clearWorkerOut,
+                runID: runID,
+                runner: ProcessRunner.runInOwnProcessGroupToStderr,
+                execute: SSHRsync.confirmedExecute(config: config, projectCommand: invocation.projectCommand, runID: runID),
+                lock: lock(config: config),
+                history: RunHistory(config: config),
+                interruption: interruption,
+                traceSink: traceSink
+            )
+            let summary = ExecJSONResult(run: result, signal: interruption.signal)
+            ExecCommand.reportCompletion(
+                of: result, exitCode: summary.exitCode, traceSink: traceSink, statusWriter: ExecCommand.defaultStatusWriter
+            )
+            if let warning = summary.historyWarning {
+                ExecCommand.defaultStatusWriter("[e2e] \(warning)")
+            }
+            if let failure = summary.error {
+                fputs("error: \(failure.message)\n", stderr)
+            }
+            return try summary.write()
+        }
+    }
+
     private func runOrdinaryExec(_ projectCommand: [String], config: E2EConfig, clearWorkerOut: Bool) async throws -> Int32 {
         let traceSink = makeTraceSink(config: config)
         let lock = lock(config: config)
@@ -695,11 +765,32 @@ struct CLI {
         }
     }
 
-    private func makeTraceSink(config: E2EConfig) -> any TraceSink {
+    private func makeTraceSink(config: E2EConfig, reservingStandardOutput: Bool = false) -> any TraceSink {
         guard let traceFile = config.traceFile else {
             return NoopTraceSink()
         }
+        if reservingStandardOutput, Self.pointsToStandardOutput(traceFile.path) {
+            ExecCommand.defaultStatusWriter("[e2e] skipping trace because E2E_TRACE_FILE points to stdout")
+            return NoopTraceSink()
+        }
         return JSONLFileTraceSink(path: traceFile.path)
+    }
+
+    private static func pointsToStandardOutput(_ path: String) -> Bool {
+        var output = stat()
+        guard fstat(STDOUT_FILENO, &output) == 0 else { return false }
+
+        var trace = stat()
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        let descriptorPrefix = "/dev/fd/"
+        let status: Int32
+        if resolved.hasPrefix(descriptorPrefix), let descriptor = Int32(resolved.dropFirst(descriptorPrefix.count)) {
+            // On macOS, stat on /dev/fd reports the descriptor filesystem's device number.
+            status = fstat(descriptor, &trace)
+        } else {
+            status = stat(path, &trace)
+        }
+        return status == 0 && trace.st_dev == output.st_dev && trace.st_ino == output.st_ino
     }
 
     func runInit(baseDirectory: String = FileManager.default.currentDirectoryPath) throws {

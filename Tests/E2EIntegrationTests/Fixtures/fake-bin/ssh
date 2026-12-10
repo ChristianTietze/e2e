@@ -22,6 +22,8 @@ Failure controls:
 - If `FAKE_FAIL_PHASE` matches the inferred phase, exit with `FAKE_FAIL_CODE` (default 1).
 - With `FAKE_EXEC_WAIT_FILE` set, the execute phase waits until that file exists, at most 10 seconds.
 - With `FAKE_UI_WAIT_FILE` set, the ui phase waits until that file exists, at most 10 seconds, before it replies.
+- With `FAKE_PHASE_LOGS=1`, preflight writes output to stdout.
+- With `FAKE_LOCK_RELEASE_GATE` set, a released lock creates the gate file and waits for the test to remove it.
 - With `FAKE_EXEC_ON_HOST=1`, the execute phase runs the shell command it would send to the worker locally, under `FAKE_LOCK_BASE`, in a new session
   the way sshd does, so it outlives this fake when the fake is killed. It relays the worker's stdout and stderr separately.
 - `FAKE_EXEC_SHELL` selects the worker shell (default `sh`). `FAKE_EXEC_ERREXIT=1` starts it with `-e`.
@@ -145,10 +147,21 @@ def main() -> int:
     if os.environ.get("FAKE_FAIL_PHASE", "") == phase:
         return int(os.environ.get("FAKE_FAIL_CODE", "1"))
 
+    if phase == "preflight" and os.environ.get("FAKE_PHASE_LOGS") == "1":
+        print("ssh preflight stdout")
+
     base = os.environ.get("FAKE_LOCK_BASE", "/tmp")
     on_host = remote_command.replace("/tmp/e2e-lock-", base + "/e2e-lock-")
     if phase in ("lock", "end"):
-        return subprocess.run(["sh", "-c", on_host]).returncode
+        status = subprocess.run(["sh", "-c", on_host]).returncode
+        gate = os.environ.get("FAKE_LOCK_RELEASE_GATE")
+        if phase == "lock" and status == 0 and gate:
+            with open(gate, "w"):
+                pass
+            deadline = time.monotonic() + 5
+            while os.path.exists(gate) and time.monotonic() < deadline:
+                time.sleep(0.01)
+        return status
     if phase == "execute" and os.environ.get("FAKE_EXEC_ON_HOST") == "1":
         return run_worker_shell(on_host)
     gate = os.environ.get({"execute": "FAKE_EXEC_WAIT_FILE", "ui": "FAKE_UI_WAIT_FILE"}.get(phase, ""))
