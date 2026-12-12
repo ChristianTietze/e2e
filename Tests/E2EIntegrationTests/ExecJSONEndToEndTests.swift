@@ -88,30 +88,29 @@ struct ExecJSONEndToEndTests {
         #expect(summary.projectExitCode == nil)
         #expect(summary.runFolder == nil)
         #expect(summary.history == .init(status: "notAttempted", message: nil))
-        #expect(result.stderr.contains(failed == "lock" ? "could not lock the worker root (exit 71)" : "\(failed) failed (exit 71)"))
+        #expect(result.stderr.contains(failed == "lock" ? "could not lock the screen (exit 71)" : "\(failed) failed (exit 71)"))
     }
 
     @Test(arguments: [false, true])
-    func `a held worker root or named lock yields a retryable refusal`(named: Bool) async throws {
+    func `a held screen yields a retryable refusal, whatever the holder's worker root`(otherRoot: Bool) async throws {
         let fixture = try Fixture()
         let first = try EndToEndHarness()
         let release = fixture.workerRoot.appendingPathComponent("release-first")
         let lockBase = fixture.workerRoot.deletingLastPathComponent().path
-        let lockName = named ? ["E2E_LOCK_NAME": "shared-worker"] : [:]
-        let firstRun = try first.start(["exec", "--", "true"], environment: lockName.merging([
-            "E2E_WORKER_ROOT": named ? "/another/worker/root" : fixture.workerRoot.path,
-            "FAKE_LOCK_BASE": lockBase, "FAKE_EXEC_WAIT_FILE": release.path,
-        ]) { _, new in new })
+        let holderRoot = otherRoot ? "/another/worker/root" : fixture.workerRoot.path
+        let firstRun = try first.start(["exec", "--", "true"], environment: [
+            "E2E_WORKER_ROOT": holderRoot, "FAKE_LOCK_BASE": lockBase, "FAKE_EXEC_WAIT_FILE": release.path,
+        ])
         defer { try? Data().write(to: release) }
         try await Self.waitUntil { try first.fakeCallsSoFar().contains { $0.phase == "execute" } }
 
-        let result = try await fixture.run(["--", "true"], extra: lockName)
+        let result = try await fixture.run(["--", "true"])
         let summary = try Self.summary(result)
         #expect(result.exitCode == 75)
         #expect(summary.error?.code == "workerBusy")
         #expect(summary.error?.kind == "temporary")
-        #expect(summary.error?.held == (named ? "lock shared-worker" : fixture.workerRoot.path))
-        #expect(summary.error?.holder?.hasPrefix("since 20") == true)
+        #expect(summary.error?.held == "screen")
+        #expect(summary.error?.holder?.hasPrefix("run on \(holderRoot) since 20") == true)
         #expect(summary.error?.holder?.contains(" from host ") == true)
         #expect(summary.projectExitCode == nil)
         #expect(summary.runFolder == nil)

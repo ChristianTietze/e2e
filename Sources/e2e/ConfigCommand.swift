@@ -39,7 +39,6 @@ enum ConfigCommand {
         case .hostRoot: config.hostRoot.path
         case .workerRoot: config.workerRoot.path
         case .workerOut: config.workerOut.path
-        case .lockName: config.lockName?.name ?? ""
         case .lockWait: String(config.lockWait.seconds)
         case .hostOut: config.hostOut.path
         case .historyDir: config.historyDir.path

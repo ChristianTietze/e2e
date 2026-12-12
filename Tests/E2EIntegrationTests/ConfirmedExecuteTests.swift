@@ -162,7 +162,7 @@ struct ConfirmedExecuteTests {
         let running = Task {
             await ExecCommand.run(
                 project, config: config, runID: runID, runner: runner, execute: invocation,
-                lock: { try WorkerLock.acquire(lockArgs, config: config, interruption: $0) },
+                lock: { try WorkerLock.acquire(lockArgs, interruption: $0) },
                 interruption: interruption, statusWriter: { _ in }
             )
         }
@@ -232,8 +232,7 @@ struct ConfirmedExecuteTests {
 
         var lockPath: String {
             let scratch = harness.hostRoot.deletingLastPathComponent()
-            let name = WorkerLock.fileName(workerRoot: config.workerRoot)
-            return scratch.appendingPathComponent("e2e-lock-\(getuid())/\(name).lock").path
+            return scratch.appendingPathComponent("e2e-lock-\(getuid())/\(WorkerLock.screenFileName).lock").path
         }
 
         func command(_ argv: [String]) -> [String] { environment + argv }

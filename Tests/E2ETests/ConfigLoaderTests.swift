@@ -95,16 +95,6 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
     }
 
     @Test(arguments: [
-        ([:], nil),
-        (["E2E_LOCK_NAME": ""], nil),
-        (["E2E_LOCK_NAME": "vm-1"], "vm-1"),
-    ] as [([String: String], String?)])
-    func `a lock name is set only when configured`(overrides: [String: String], expected: String?) throws {
-        let config = try ConfigLoader.load(from: environment(overrides))
-        #expect(config.lockName?.name == expected)
-    }
-
-    @Test(arguments: [
         (["E2E_SSH_USER": ""], ConfigLoaderError.missingRequiredKey(.sshUser)),
         (["E2E_CONNECT_TIMEOUT": "not-int"], .invalidInteger(key: .connectTimeout, value: "not-int")),
         (["E2E_PRINT_COMMAND": "truthy"], .invalidBoolean(key: .printCommand, value: "truthy")),
@@ -112,7 +102,6 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         (["E2E_SSH_PORT": "65536"], .outOfRange(key: .sshPort, value: "65536", allowed: 1...65535)),
         (["E2E_CONNECT_TIMEOUT": "0"], .outOfRange(key: .connectTimeout, value: "0", allowed: 1...Int.max)),
         (["E2E_CONNECT_TIMEOUT": "-5"], .outOfRange(key: .connectTimeout, value: "-5", allowed: 1...Int.max)),
-        (["E2E_LOCK_NAME": "vm/ui"], .invalidLockName(value: "vm/ui")),
         (["E2E_LOCK_WAIT": "-1"], .outOfRange(key: .lockWait, value: "-1", allowed: 0...Int.max)),
     ])
     func `rejects missing and malformed values by key`(overrides: [String: String], expected: ConfigLoaderError) {

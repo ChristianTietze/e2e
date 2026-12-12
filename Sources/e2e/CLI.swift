@@ -584,7 +584,6 @@ struct CLI {
             hostRoot: baseConfig.hostRoot,
             workerRoot: baseConfig.workerRoot,
             workerOut: baseConfig.workerOut,
-            lockName: baseConfig.lockName,
             lockWait: baseConfig.lockWait,
             hostOut: baseConfig.hostOut,
             historyDir: baseConfig.historyDir,
@@ -758,7 +757,7 @@ struct CLI {
                 fputs("[e2e] $ \(ShellWords(command).line)\n", stderr)
             }
             var waitStartedAt: Date?
-            let holder = try WorkerLock.acquire(command, config: config, liveness: liveness, interruption: interruption) { busy in
+            let holder = try WorkerLock.acquire(command, liveness: liveness, interruption: interruption) { busy in
                 waitStartedAt = Date()
                 fputs("[e2e] \(busy.waiting(seconds: config.lockWait.seconds))\n", stderr)
             }
@@ -817,7 +816,6 @@ struct CLI {
             # Optional
             # E2E_SSH_PORT=22
             # E2E_CONNECT_TIMEOUT=5
-            # E2E_LOCK_NAME=vm
             # E2E_LOCK_WAIT=0
             # E2E_RSYNC_EXCLUDE_FILE=e2e/excludes.rsync
             # E2E_HISTORY_DIR=e2e-history

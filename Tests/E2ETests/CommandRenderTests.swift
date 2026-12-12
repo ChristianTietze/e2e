@@ -158,10 +158,26 @@ struct CommandRenderSuite {
         ("/Users/runner//work/project//", "2ab71d1e1f381b99"),
         ("/", "8a5edab282632443"),
     ])
-    func `the lock file names the worker root without repeated or trailing slashes`(workerRoot: String, digest: String) throws {
+    func `the worker root's file name ignores repeated or trailing slashes`(workerRoot: String, digest: String) throws {
+        #expect(WorkerLock.fileName(workerRoot: WorkerPath(path: workerRoot)) == digest)
+    }
+
+    @Test(arguments: ["/Users/runner/work/project", "/Users/runner/work/other"])
+    func `every run locks the one screen lock file, whatever its worker root`(workerRoot: String) throws {
         let script = try #require(WorkerLock.args(config: try Self.config(["E2E_WORKER_ROOT": workerRoot]), holder: "h").last)
 
-        #expect(script.contains("; f=\"$d/\(digest)\"; "))
+        #expect(script.contains("; f=\"$d/screen\"; /usr/bin/lockf -k -s -t 0 \"$f.lock\" "))
+    }
+
+    @Test(arguments: [
+        (WorkerLock.Claim.run, "run on /Users/runner/work/project since now"),
+        (.hold(reason: "recording"), "hold for recording since now"),
+        (.hold(reason: nil), "hold since now"),
+    ])
+    func `the screen's holder says who took it`(claim: WorkerLock.Claim, record: String) throws {
+        let config = try Self.config(["E2E_WORKER_ROOT": "/Users/runner/work/project"])
+
+        #expect(WorkerLock.holderRecord(claim, config: config, holder: "since now") == record)
     }
 
     @Test
@@ -170,7 +186,7 @@ struct CommandRenderSuite {
 
         let script = WorkerLock.args(config: config, holder: "since now from host mymac", liveness: .init(timeoutSeconds: 7)).last
 
-        #expect(script == #"umask 077; d=/tmp/e2e-lock-$(id -u); mkdir -p "$d" || exit 1; f="$d/2ab71d1e1f381b99"; /usr/bin/lockf -s -t 0 "$f.lock" /bin/bash -c 'printf "%s\n" "$1" > "$0.holder"; echo locked; while IFS= read -r -t 7 _; do :; done' "$f" 'since now from host mymac'; s=$?; if [ $s -eq 75 ]; then cat "$f.holder" 2>/dev/null; fi; exit $s"#)
+        #expect(script == #"umask 077; d=/tmp/e2e-lock-$(id -u); mkdir -p "$d" || exit 1; f="$d/screen"; /usr/bin/lockf -k -s -t 0 "$f.lock" /bin/bash -c 'printf "%s\n" "$1" > "$0.holder"; echo locked; while IFS= read -r -t 7 _; do :; done' "$f" 'run on /Users/runner/work/project since now from host mymac'; s=$?; if [ $s -eq 75 ]; then cat "$f.holder" 2>/dev/null; fi; exit $s"#)
     }
 
     @Test
