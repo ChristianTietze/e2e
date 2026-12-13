@@ -91,7 +91,7 @@ _Avoid_: Tarball, evidence bundle
 ## Runs
 
 **Run**:
-One `exec` or `provision` invocation, from preflight to pull; a worker root takes one run at a time.
+One `exec` or `provision` invocation, from preflight to pull; it holds the screen lock from after preflight until it ends.
 _Avoid_: Job, build, execution
 
 **Project command**:
@@ -123,10 +123,18 @@ The phase that copies worker out into host out; it runs even when the project co
 _Avoid_: Fetch, download, pull artifacts
 
 **Interrupted run**:
-A run that gets SIGINT or SIGTERM: it starts no further phase, skips pull, ends its project command on the worker, and only then frees the worker root.
+A run that gets SIGINT or SIGTERM: it starts no further phase, skips pull, ends its project command on the worker, and only then frees the screen lock.
 _Avoid_: Cancelled run, aborted run
 
 ## Sessions
+
+**Screen lock**:
+The one lock per worker login that runs, sessions and holds take, so whatever e2e drives on the worker's screen takes turns. Its holder line says who has it.
+_Avoid_: Worker lock, lock name, named lock
+
+**Hold**:
+An `e2e lock hold` that keeps the screen lock from the host for work outside e2e, such as a screen recording, until its command exits or Ctrl-C.
+_Avoid_: Reservation, lease
 
 **Session**:
 One `ui` session on a worker login, from `start` to `stop` or `abort`, spanning many invocations.

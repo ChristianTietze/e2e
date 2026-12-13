@@ -24,3 +24,5 @@ Agent transcripts on the developer's machine (Claude Code and Codex, through 202
 ## Consequences
 
 Revisit the lock if parallel runs against one worker show up in usage; separating worker out and staging per run is the first step then.
+
+The worker root lock was replaced by one screen lock per worker login; see [ADR 0003](0003-one-screen-lock-per-worker-login.md).

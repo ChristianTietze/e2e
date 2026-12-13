@@ -167,13 +167,13 @@ Each argument after `--` is quoted on its own, so shell syntax such as `&&`, pip
 
 Pull runs even if the project command fails, so you still get test artifacts. An interrupted run skips any remaining phases. By default, a failed pull supplies the exit code when the project command succeeded. When the project command failed, `exec` forwards its exit code regardless of the pull outcome.
 
-A worker root takes one run at a time. After preflight, `exec` and `provision` take a lock on the worker for the worker root, held by one extra ssh connection until the run ends, so runs from any host take turns. A second run fails before sync with `error: worker busy: another run holds <worker root> (since <start> from host <host>); retry when it ends` and exits `75`. Ordinary `exec` also forwards a project exit of `75`, so retry only when stderr holds a line starting with `error: worker busy:`. The lock ends with its connection, also when the host process dies. While the run lasts, the host sends a heartbeat over that connection every 10 seconds. A holder that hears none for 30 seconds, because its host went to sleep or lost its network, frees the lock, so a vanished host blocks the worker root for at most about 30 seconds.
+The worker's screen takes one holder at a time, whatever the worker root: every `exec` and `provision` run, every `e2e ui` session and every [`e2e lock hold`](#e2e-lock) takes the screen lock, `/tmp/e2e-lock-<uid>/screen.lock` on the worker, so they take turns. A run takes it after preflight, held by one extra ssh connection until the run ends, so runs from any host take turns. A second run fails before sync with `error: worker busy: screen held by <holder>; retry when it ends` and exits `75`, where `<holder>` says who holds it, for example `run on /Users/runner/work/app since 2026-12-13T10:00:00.000Z from host mymac`, `ui session <id> since …` or `hold for <reason> since …`. Ordinary `exec` also forwards a project exit of `75`, so retry only when stderr holds a line starting with `error: worker busy:`. The lock ends with its connection, also when the host process dies. While the run lasts, the host sends a heartbeat over that connection every 10 seconds. A holder that hears none for 30 seconds, because its host went to sleep or lost its network, frees the lock, so a vanished host blocks the screen for at most about 30 seconds.
 
-To see who holds the lock, run `pgrep -lf '^/usr/bin/lockf -s -t 0 /tmp/e2e-lock-'` on the worker as the worker login: each line is one holder, with its lock file `/tmp/e2e-lock-<uid>/<digest>.lock` and the start and host the busy message quotes. The `[lock]` line of `--dry-run` shows a worker root's digest. To free a lock by hand, for example one held by an older `e2e` that sends no heartbeats, end its holder with `pkill -f '^/usr/bin/lockf -s -t 0 /tmp/e2e-lock-<uid>/<digest>.lock'`; a run that still holds it goes on without the lock. To run jobs side by side, for example in CI, give each job its own `E2E_WORKER_ROOT` and `E2E_WORKER_OUT` instead of retrying: each worker root has a lock of its own.
+Runs that do not touch the screen, such as builds, take turns too: one worker login has one screen. To run jobs side by side, for example in CI, give each its own worker login or worker. Only processes of one worker login share the lock.
 
-Runs on different worker roots still share the worker, its screen for one. To have them take turns as well, for example projects that run UI tests on one worker, set the same `E2E_LOCK_NAME` in each, for example in a shared env file. A run with a lock name takes that name's lock, `/tmp/e2e-lock-<uid>/name-<name>.lock`, before its worker root's, and holds both; a second run with the same name fails with `error: worker busy: another run holds lock <name> (since <start> from host <host>); retry when it ends` and exits `75`. Only runs as one worker login share a name. Its worker root's lock still applies, so a run without the name still takes turns with one on the same worker root. `pgrep` lists a run with a lock name twice, first with `name-<name>.lock`; to free both locks by hand, end the line with its worker root's `<digest>.lock` as above.
+`e2e lock status` shows who holds the screen. On the worker, `pgrep -lf '^/usr/bin/lockf -k -s -t 0 /tmp/e2e-lock-'` lists the holder of a run or hold. To free one by hand, for example one held by a host that went silent with its connection still open, end it with `pkill -f '^/usr/bin/lockf -k -s -t 0 /tmp/e2e-lock-<uid>/screen.lock'`; a run that still holds it goes on without the lock. A `ui` session holds the screen until its test runner ends; end it with `e2e ui --session ID stop` or `abort`.
 
-To wait for a held lock instead of failing, set `E2E_LOCK_WAIT` to the seconds a run may wait. A run that finds its locks held then prints `[e2e] worker busy: another run holds <worker root or lock name> (since <start> from host <host>); waiting up to <seconds> seconds` on stderr and waits, up to that long for each of its locks, and prints `[e2e] lock taken after waiting <n>s` once it has them. When the wait runs out, it fails as busy, as above. Which waiting run goes next is up to the worker, not the order they came in. Ctrl-C or SIGTERM ends the wait with `error: interrupted by SIGINT` (or `SIGTERM`). An agent that runs `e2e` under a command timeout should keep the wait below that timeout, or run `e2e` in the background.
+To wait for a held screen instead of failing, set `E2E_LOCK_WAIT` to the seconds a run or hold may wait. One that finds the screen held then prints `[e2e] worker busy: screen held by <holder>; waiting up to <seconds> seconds` on stderr and waits up to that long, and prints `[e2e] lock taken after waiting <n>s` once it has the lock. `e2e ui start` does not wait: it fails as busy at once. When the wait runs out, it fails as busy, as above. Which waiting run goes next is up to the worker, not the order they came in. Ctrl-C or SIGTERM ends the wait with `error: interrupted by SIGINT` (or `SIGTERM`). An agent that runs `e2e` under a command timeout should keep the wait below that timeout, or run `e2e` in the background.
 
 An interrupted run, one that gets SIGINT (Ctrl-C) or SIGTERM, starts no further phase and skips pull. During execute it first ends the project command on the worker and frees the lock only then: execute records its run ID and process group in the worker's `/tmp/e2e-lock-<uid>/` directory, and a second ssh connection sends that process group SIGTERM, then SIGKILL if it still runs 10 seconds later. The run prints `[e2e] SIGINT received, ending the project command on the worker...` and `[e2e] project command ended`, then `error: interrupted by SIGINT`, and exits `130` (`143` for SIGTERM). Further signals meanwhile are ignored. When the project command has not ended 5 seconds after SIGKILL, for example because the worker became unreachable, the run prints `[e2e] project command did not end and may still run on the worker` and frees the lock anyway. A host process that cannot react, because it was killed with SIGKILL or the host went down, leaves a project command already running on the worker; it may still write worker out while the next run starts, and the next run neither waits for it nor ends it.
 
@@ -198,12 +198,12 @@ Status lines go to stderr:
 
 The execute line reads `completed` whatever the command's exit code. A failed preflight, sync, clear or pull prints `failed after` and stops with `error: preflight failed (exit 255)`.
 
-`--dry-run` prints one line per command, ready to paste into a shell. Pasted, the `[lock]` line takes the worker lock and holds it until its stdin closes (Ctrl-D) or stays silent for 30 seconds (press Return to keep it), so later runs fail as busy meanwhile:
+`--dry-run` prints one line per command, ready to paste into a shell. Pasted, the `[lock]` line takes the screen lock and holds it until its stdin closes (Ctrl-D) or stays silent for 30 seconds (press Return to keep it), so later runs fail as busy meanwhile:
 
 ```
 [e2e] dry run: nothing executed. These commands would run, in order:
 [preflight] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local 'echo ok'
-[lock] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local 'umask 077; d=/tmp/e2e-lock-$(id -u); mkdir -p "$d" || exit 1; f="$d/2ab71d1e1f381b99"; /usr/bin/lockf -s -t 0 "$f.lock" /bin/bash -c '\''printf "%s\n" "$1" > "$0.holder"; echo locked; while IFS= read -r -t 30 _; do :; done'\'' "$f" '\''since 2026-11-27T16:25:00.123Z from host mymac'\''; s=$?; if [ $s -eq 75 ]; then cat "$f.holder" 2>/dev/null; fi; exit $s'
+[lock] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local 'umask 077; d=/tmp/e2e-lock-$(id -u); mkdir -p "$d" || exit 1; f="$d/screen"; /usr/bin/lockf -k -s -t 0 "$f.lock" /bin/bash -c '\''printf "%s\n" "$1" > "$0.holder"; echo locked; while IFS= read -r -t 30 _; do :; done'\'' "$f" '\''run on /Users/runner/work/project since 2026-11-27T16:25:00.123Z from host mymac'\''; s=$?; if [ $s -eq 75 ]; then cat "$f.holder" 2>/dev/null; fi; exit $s'
 [sync] rsync -az --delete --mkpath --exclude /e2e-history/ --exclude /e2e-out/ -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' /Users/me/project/ runner@vm.local:/Users/runner/work/project/
 [clear] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local "rm -rf '/Users/runner/work/project/e2e-out' && mkdir -p '/Users/runner/work/project/e2e-out'"
 [execute] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local 'cd '\''/Users/runner/work/project'\'' && { echo '\''487edce1'\'' $$ > "/tmp/e2e-lock-$(id -u)/2ab71d1e1f381b99.execute" || :; } 2>/dev/null && '\''make'\'' '\''smoke'\''\'
@@ -233,7 +233,7 @@ Put `--json` before `--` to get one newline-terminated JSON object on stdout aft
 | `history` | An independent outcome with a `status` of `notAttempted`, `saved`, or `failed`. Failure includes a `message` that names host out if pull succeeded. |
 | `error` | `null` on success. An error includes a stable `code`, a `message`, and the relevant `phase`, subprocess `exitCode`, or numeric `signal` when available. A host interruption takes precedence over other errors. Otherwise, the first e2e failure is primary. Later phase and history failures remain visible in their own outcomes. |
 
-A `workerBusy` error includes `kind: "temporary"`, `held` for the worker root or named lock, and `holder` when known. Retry after the holder finishes. After `transportLost` with an unknown project status, the project command could still be running or could already have finished. Verify its state before repeating the command. Do the same after `executeUnconfirmed`, which means SSH exited successfully without supplying a valid completion record.
+A `workerBusy` error includes `kind: "temporary"`, `held` as `"screen"`, and `holder` when known. Retry after the holder finishes. After `transportLost` with an unknown project status, the project command could still be running or could already have finished. Verify its state before repeating the command. Do the same after `executeUnconfirmed`, which means SSH exited successfully without supplying a valid completion record.
 
 ### `e2e provision`
 
@@ -306,6 +306,21 @@ For a repeatable TextEdit smoke run, execute `scripts/ui-smoke` from a configure
 
 Abort asks the session's test runner to stop, then ends its process group if needed. It collects the session archive, including logs, numbered requests (`request-N`) and the receipts (`receipt-N`) available when the test runner exits. After the caller chooses abort under the conditions above, a test runner outside the session's process group or one started by an earlier driver may remain alive. Identify and end that session's test runner on the worker, then retry abort to collect evidence.
 
+### `e2e lock`
+
+```
+e2e lock status [options]
+e2e lock hold [options] [--reason TEXT] [-- CMD...]
+```
+
+`status` prints `screen: free`, or `screen: held by <holder>`, for the worker's [screen lock](#e2e-exec), and exits `0`.
+
+`hold` takes the screen lock from this host, so runs and `ui` sessions wait or fail as busy meanwhile, for work that drives the worker's screen outside e2e: recording it, using it by hand, or running a script over plain ssh. With `CMD`, it runs `CMD` on this host and holds the screen until `CMD` exits, then exits with `CMD`'s code; SIGINT and SIGTERM reach `CMD`. Without one, it holds the screen until Ctrl-C or SIGTERM and exits `0`. `--reason` names the hold for `status` and busy messages, for example `hold for demo video since … from host mymac`. A held screen exits `75`, or waits up to `E2E_LOCK_WAIT` seconds. When the worker drops the lock while held, because the connection broke for more than 30 seconds, `hold` prints `error: lost the screen lock; others may use the screen now` and exits `1`, or `CMD`'s code when that is not `0`.
+
+```
+e2e lock hold --reason "demo video" -- screencapture -v -V 90 take.mov
+```
+
 ### `e2e version`
 
 ```
@@ -322,11 +337,11 @@ Prints the version of `e2e`, for example `0.8.0`, on stdout and exits `0`.
 | `0`      | success                                                                                          |
 | `1`      | config error (missing key, invalid value) or internal error                                      |
 | `2`      | usage / argument error, or `E2E_HOST_ROOT` does not exist                                        |
-| `75`     | `exec` and `provision`: another run holds the worker root, when stderr has `error: worker busy:` |
+| `75`     | `exec`, `provision`, `ui start` and `lock hold`: the screen is held, when stderr has `worker busy:` |
 | `128+N`  | interrupted by signal `N` (`130` SIGINT, `143` SIGTERM), when stderr has `error: interrupted by` |
 | any else | from `exec` and `provision`: see below                                                           |
 
-Ordinary `exec` and `provision` forward the project command's exit code. Retry on `75` only when stderr has an `error: worker busy:` line, because a project command can exit `75` itself. A busy worker root frees itself when the holding run ends, or about 30 seconds after its host vanished. See [`e2e exec`](#e2e-exec) to see or end the holder. When an earlier phase fails, these commands exit with that phase command's own code, for example `255` when ssh cannot connect during preflight. Other failures taking the worker lock print `error: could not lock the worker root (exit N)` and exit with the lock ssh's own code `N`. A failed pull decides the exit code only when the project command exited `0`. An interrupted run exits `128+N` whatever its phases returned. The `error: interrupted by` line identifies an interrupted run because a project command can also exit `130` or `143`.
+Ordinary `exec` and `provision` forward the project command's exit code. Retry on `75` only when stderr has an `error: worker busy:` line, because a project command can exit `75` itself. A held screen frees itself when its holder ends, or about 30 seconds after a run's or hold's host vanished. See [`e2e exec`](#e2e-exec) to see or end the holder. When an earlier phase fails, these commands exit with that phase command's own code, for example `255` when ssh cannot connect during preflight. Other failures taking the screen lock print `error: could not lock the screen (exit N)` and exit with the lock ssh's own code `N`. A failed pull decides the exit code only when the project command exited `0`. An interrupted run exits `128+N` whatever its phases returned. The `error: interrupted by` line identifies an interrupted run because a project command can also exit `130` or `143`.
 
 `e2e exec --json` uses its process exit code for the run and reports the confirmed project status in `projectExitCode`.
 
@@ -335,10 +350,10 @@ Ordinary `exec` and `provision` forward the project command's exit code. Retry o
 | `0` | `error` is `null`. The project status was confirmed and the rest of the run succeeded, even if the project status is nonzero. |
 | `1` | `configFailed`, `lockFailed`, `phaseFailed`, `transportLost`, `executeUnconfirmed`, or `historyFailed`. A missing host root in a parsed JSON run is `configFailed`. |
 | `2` | Argument error. Stdout has no JSON result. |
-| `75` | `workerBusy`. Another run holds the worker root or named lock. |
+| `75` | `workerBusy`. Another run, session or hold holds the screen. |
 | `128+N` | `interrupted`. The host received signal `N`, so the exit is `130` for SIGINT or `143` for SIGTERM. |
 
-`doctor` exits `1` when any check fails. For `config set`, exit code `2` indicates an unknown key and exit code `1` indicates an invalid value or a write failure. `e2e ui` exits `1` when the worker reports an error and forwards ssh's code (for example `255`) when the worker is unreachable. It passes SIGINT and SIGTERM on to its client and that client's ssh, and exits `128+N` when the client ends from signal `N`.
+`doctor` exits `1` when any check fails. For `config set`, exit code `2` indicates an unknown key and exit code `1` indicates an invalid value or a write failure. `e2e ui` exits `1` when the worker reports an error, `75` when `start` finds the screen held, and forwards ssh's code (for example `255`) when the worker is unreachable. It passes SIGINT and SIGTERM on to its client and that client's ssh, and exits `128+N` when the client ends from signal `N`.
 
 ## Configuration
 
@@ -373,7 +388,6 @@ The env file uses dotenv syntax: `KEY=value` lines, optional `export`, single or
 | `E2E_RSYNC_EXCLUDE_FILE` | `e2e/excludes.rsync` if present                        | path for `--exclude-from`                                                           |
 | `E2E_CLEAR_WORKER_OUT`   | `1`                                                    | clear worker out before exec (`0`/`1`)                                              |
 | `E2E_CONNECT_TIMEOUT`    | `5`                                                    | seconds ssh may take to connect                                                     |
-| `E2E_LOCK_NAME`          | —                                                      | runs with the same name take turns on the worker, whatever their worker root        |
 | `E2E_LOCK_WAIT`          | `0`                                                    | seconds a run waits for a held lock before it fails as busy                         |
 | `E2E_PRINT_COMMAND`      | `0`                                                    | print SSH commands being executed (`0`/`1`)                                         |
 | `E2E_HISTORY_DIR`        | `e2e-history` in the host root                         | history: run folders and session folders, kept across runs                          |

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Upgrading from 0.11: install this version on every host that drives a shared worker (`./scripts/install-local`). An older `e2e` takes no screen lock, so its runs and sessions do not take turns with newer ones.
+
+### Added
+
+- `e2e lock hold [--reason TEXT] [-- CMD...]` holds the worker's screen from the host until `CMD` exits, or until Ctrl-C without one, so screen recordings and work by hand or over plain ssh keep runs and `ui` sessions off the screen. It waits up to `E2E_LOCK_WAIT` seconds for a held screen, exits `75` when the screen stays held, and exits `1` with `error: lost the screen lock` when the worker dropped the lock during the hold.
+- `e2e lock status` prints `screen: free` or `screen: held by <holder>`, for example `ui session <id> since … from host …`.
+
+### Changed
+
+- Every run, `ui` session and hold takes one screen lock per worker login, `/tmp/e2e-lock-<uid>/screen.lock`, whatever its worker root. Runs on different worker roots now take turns without configuration, also runs that only build. A busy worker reports `error: worker busy: screen held by <holder>; retry when it ends`, where the holder says what holds it (`run on <worker root> since …`, `ui session <id> since …`, `hold for <reason> since …`). Scripts that matched `another run holds` need updating; the `error: worker busy:` prefix and exit code `75` are unchanged. In `exec --json`, a `workerBusy` error's `held` is `"screen"`.
+- `e2e ui start` fails with exit code `75` and `worker busy: screen held by <holder>` while a run or hold has the screen, and its session holds the screen until the test runner ends.
+- A failure to take the lock reads `could not lock the screen (exit N)` instead of `could not lock the worker root (exit N)`.
+
+### Removed
+
+- `E2E_LOCK_NAME` and the per-worker-root lock: the screen lock covers both. An env file that still sets `E2E_LOCK_NAME` has it ignored.
+
 ## [0.11.0] - 2026-12-10
 
 ### Added

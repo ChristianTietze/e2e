@@ -1,4 +1,4 @@
-/// How long a run waits for a held worker lock before it gives up; zero gives up at once.
+/// How long a run or hold waits for a held screen lock before it gives up; zero gives up at once.
 struct LockWait: BoundedInteger, Equatable {
     static let allowed = 0...Int.max
     let seconds: Int

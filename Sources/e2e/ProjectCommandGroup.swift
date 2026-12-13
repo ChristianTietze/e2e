@@ -1,7 +1,7 @@
 /// The process group of a run's project command on the worker, which execute records so an interrupted run can end it.
 ///
 /// Ending the local execute ssh does not end the project command: without a terminal, sshd sends it no SIGHUP.
-/// So execute writes the run ID and its shell's process group next to the worker lock, and a second ssh signals that group.
+/// So execute writes the run ID and its shell's process group in the lock directory, and a second ssh signals that group.
 enum ProjectCommandGroup {
     /// The worker shell words that record the run ID and the process group; they never fail, so they cannot keep
     /// the project command from running.

@@ -8,7 +8,7 @@ These hold across every command. Change them only on purpose.
 
 - `exec` runs its phases in a fixed order: preflight, sync, clear (optional), execute, pull. Config, preflight and sync failures stop the run before the project command.
 - Pull runs after every project command attempt that was not interrupted, so failed runs still bring back their artifacts. For ordinary `exec` and `provision`, the project command's exit code wins. A pull failure decides the exit code only when the project command exited `0`.
-- A worker root takes one run at a time: `WorkerLock` holds a `lockf` lock on the worker from after preflight until the run ends, through its own ssh connection. A refused run exits `75`.
+- A worker login's screen takes one holder at a time: a run holds the screen lock (`WorkerLock`) on the worker from after preflight until it ends, through its own ssh connection; a hold (`LockCommand`) does the same from the host; a `ui` session's supervisor holds it on the worker until the test runner ends. A refused run, hold or `ui start` exits `75`.
 - An interrupted run frees the lock only after its project command has ended: on SIGINT or SIGTERM (`Interruption`), `exec` and `provision` start no further phase, end the project command's process group on the worker over a second ssh connection (`ProjectCommandGroup`), and exit `128` plus the signal. Ending the local execute ssh is not enough: without a terminal, sshd sends the project command no SIGHUP. Phase commands run in process groups of their own, so a terminal's Ctrl-C reaches only `e2e`.
 - Host out is staging that each pull overwrites; nothing else writes there. What a run or session keeps goes to its folder in the history (`RunHistory`, `client.py`), which nothing overwrites. Both belong to the host: sync leaves out whichever lies inside the host root.
 - In ordinary mode, a failed phase exits with its command's exit code, such as `255` from ssh. With `exec --json`, ssh confirms the project status on a separate stream and the CLI writes one result to stdout. The result carries the project status, phase outcomes, and history outcome. The CLI exit code describes e2e's work. Usage errors exit `2`.
@@ -41,7 +41,8 @@ Source map:
 | `Sources/e2e/RetiredName.swift`                                          | renamed keys and flags, refused with their replacement                                                               |
 | `Sources/e2e/Version.swift`                                              | `Version.current`, the SemVer of this build                                                                          |
 | `Sources/e2e/RunHistory.swift`                                           | run folders in the history                                                                                           |
-| `Sources/e2e/WorkerLock.swift`                                           | the one-run-per-worker-root lock on the worker                                                                       |
+| `Sources/e2e/WorkerLock.swift`                                           | the screen lock on the worker that runs and holds take                                                               |
+| `Sources/e2e/LockCommand.swift`                                          | `e2e lock status` and `e2e lock hold`                                                                                |
 | `Sources/e2e/Interruption.swift`                                         | SIGINT and SIGTERM taken over for a run or `ui`; `Interrupted` with its exit code                                    |
 | `Sources/e2e/ProjectCommandGroup.swift`                                  | the project command's process group on the worker: recorded by execute, ended for an interrupted run                 |
 | `Sources/e2e/SSHRsync.swift`                                             | deterministic ssh/rsync argv rendering                                                                               |
@@ -90,7 +91,7 @@ To release X.Y.Z, add its `## [X.Y.Z] - date` heading to CHANGELOG.md, set `Vers
 Swift test layers:
 
 1. Unit tests: config parsing, defaults and precedence; command rendering and quoting; pipeline order and exit semantics; trace emission; CLI parsing; doctor checks.
-2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a worker (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`, `HistoryEndToEndTests`, `RetiredNameEndToEndTests`, `WorkerLockEndToEndTests`, `VersionEndToEndTests`, `InterruptEndToEndTests`). `EndToEndHarness.start` returns a running binary that a test can signal. In a debug build, `E2E_TEST_LOCK_TIMEOUT` sets the worker lock's heartbeat timeout in whole seconds, instead of 30, and the heartbeat interval to a third of it.
+2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a worker (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`, `HistoryEndToEndTests`, `RetiredNameEndToEndTests`, `WorkerLockEndToEndTests`, `VersionEndToEndTests`, `InterruptEndToEndTests`). `EndToEndHarness.start` returns a running binary that a test can signal. In a debug build, `E2E_TEST_LOCK_TIMEOUT` sets the screen lock's heartbeat timeout in whole seconds, instead of 30, and the heartbeat interval to a third of it.
 3. Golden trace tests: stable JSONL event sequences for success and failure flows, ignoring timestamps (`TraceGoldenTests`).
 
 ### Fixture scripts
@@ -100,7 +101,7 @@ Swift test layers:
 - log each invocation to `FAKE_CALLS_FILE` as JSONL with the fake's pid, including the request `e2e ui` sends to the worker,
 - infer the phase from the argv shape (see each script's docstring),
 - fail on demand with `FAKE_FAIL_PHASE` and `FAKE_FAIL_CODE`,
-- run the worker lock's script locally with the real `/usr/bin/lockf`, under `FAKE_LOCK_BASE` (the harness sandbox) instead of `/tmp`, and so the script that ends an interrupted run's project command,
+- run the screen lock's script locally with the real `/usr/bin/lockf`, under `FAKE_LOCK_BASE` (the harness sandbox) instead of `/tmp`, and so the script that ends an interrupted run's project command,
 - hold execute until the file `FAKE_EXEC_WAIT_FILE` names exists, and a `ui` request until `FAKE_UI_WAIT_FILE` does (at most 10 seconds each),
 - with `FAKE_EXEC_ON_HOST=1`, run the shell command execute sends to the worker on the host instead, in a session of its own, as sshd does, so it outlives a killed fake ssh; the worker root must then be a host directory,
 - report versions from `FAKE_WORKER_XCODE_VERSION`, `FAKE_HOST_XCODE_VERSION`, `FAKE_WORKER_RSYNC_VERSION`, `FAKE_WORKER_MISE_VERSION`,
