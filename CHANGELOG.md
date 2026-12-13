@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-13
+
 Upgrading from 0.11: install this version on every host that drives a shared worker (`./scripts/install-local`). An older `e2e` takes no screen lock, so its runs and sessions do not take turns with newer ones.
 
 ### Added
