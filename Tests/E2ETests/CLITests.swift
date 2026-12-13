@@ -19,6 +19,8 @@ struct CLISuite {
         (["config", "set", "--help"], "usage: e2e config [options] [<key>]"),
         (["provision", "-h"], "usage: e2e provision [options] --script <path>"),
         (["init", "--help"], "usage: e2e init"),
+        (["lock", "--help"], "usage: e2e lock status [options]"),
+        (["lock", "hold", "-h", "--", "sleep", "1"], "usage: e2e lock status [options]"),
     ])
     func `a help flag shows that subcommand's usage`(arguments: [String], firstLine: String) throws {
         let text = try #require(try cli.parse(arguments: ["e2e"] + arguments).helpText)
@@ -29,7 +31,7 @@ struct CLISuite {
         [], ["help"],
         ["init", "--help"], ["init", "-h"],
         ["doctor", "--help"], ["config", "--help"], ["config", "set", "--help"],
-        ["exec", "--help"], ["provision", "-h"],
+        ["exec", "--help"], ["provision", "-h"], ["lock", "--help"],
         ["ui", "--help"], ["ui", "-h"],
         ["ui", "check", "--help"], ["ui", "start", "--help"], ["ui", "status", "--help"],
         ["ui", "observe", "--help"], ["ui", "click", "--help"], ["ui", "read", "--help"],
@@ -39,6 +41,49 @@ struct CLISuite {
     func `every subcommand answers help with exit zero`(arguments: [String]) async {
         let exitCode = await cli.run(arguments: ["e2e"] + arguments)
         #expect(exitCode == 0)
+    }
+
+    @Test(arguments: [
+        (["status"], LockCommand.Action.status),
+        (["hold"], .hold(reason: nil, command: [])),
+        (["hold", "--reason", "demo video", "--", "screencapture", "-v", "--reason"],
+         .hold(reason: "demo video", command: ["screencapture", "-v", "--reason"])),
+    ])
+    func `lock parses status and hold with its reason and command`(arguments: [String], action: LockCommand.Action) throws {
+        guard case let .lock(invocation) = try cli.parse(arguments: ["e2e", "lock"] + arguments) else {
+            Issue.record("not a lock command")
+            return
+        }
+        #expect(invocation.action == action)
+    }
+
+    @Test(arguments: [
+        ([], "lock expects 'status' or 'hold'"),
+        (["release"], "lock expects 'status' or 'hold'"),
+        (["status", "--reason", "x"], "unknown lock status option '--reason'"),
+        (["status", "--", "true"], "lock status does not run a command"),
+        (["hold", "--"], "missing command after '--'"),
+        (["hold", "--reason"], "missing value for --reason"),
+        (["hold", "--reason", "two\nlines"], "--reason must be one nonempty line"),
+    ])
+    func `lock refuses malformed arguments`(arguments: [String], message: String) {
+        #expect(throws: CLI.UsageError.self) { try cli.parse(arguments: ["e2e", "lock"] + arguments) }
+        do {
+            _ = try cli.parse(arguments: ["e2e", "lock"] + arguments)
+        } catch let error as CLI.UsageError {
+            #expect(error.message == message)
+        } catch {
+            Issue.record("unexpected \(error)")
+        }
+    }
+
+    @Test(arguments: [
+        ("free\n", "screen: free"),
+        ("held\nhold for demo since 2026-12-13T10:00:00.000Z from host mac\n", "screen: held by hold for demo since 2026-12-13T10:00:00.000Z from host mac"),
+        ("held\n", "screen: held"),
+    ])
+    func `lock status names the screen's holder`(output: String, line: String) {
+        #expect(LockCommand.statusLine(output) == line)
     }
 
     @Test(arguments: [

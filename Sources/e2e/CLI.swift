@@ -20,6 +20,12 @@ struct CLI {
         case provision(ProvisionInvocation)
         case doctor(DoctorInvocation)
         case config(ConfigInvocation)
+        case lock(LockInvocation)
+    }
+
+    struct LockInvocation {
+        let options: DoctorOptions
+        let action: LockCommand.Action
     }
 
     struct ExecOptions: Equatable {
@@ -97,6 +103,7 @@ struct CLI {
           config set [KEY VALUE]           update the env file
           exec [options] -- <cmd...>       sync, execute, pull (optional --json result)
           provision --script <path>        run a setup script on the worker
+          lock status|hold                 show or hold the worker's screen lock
           version, --version               print the version of e2e
 
         options (common):
@@ -143,6 +150,22 @@ struct CLI {
 
         options:
           -e, --env-file <path>  env file, dotenv syntax (default: .e2e.env)
+        """
+
+    static let lockUsage = """
+        usage: e2e lock status [options]
+               e2e lock hold [options] [--reason <text>] [-- <cmd...>]
+
+        Every exec, provision and ui session holds the worker's screen while it runs,
+        so they take turns. 'status' shows who holds the screen. 'hold' takes it from
+        this host until <cmd> exits, or until Ctrl-C without one, so runs and sessions
+        wait meanwhile; <cmd> runs on this host. Set E2E_LOCK_WAIT to wait for a held
+        screen. A held screen exits 75.
+
+        options:
+          --reason <text>                  what the hold is for, shown by 'status'
+          -e, --env-file <path>            env file, dotenv syntax (default: .e2e.env)
+          -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
         """
 
     static let initUsage = """
@@ -237,6 +260,16 @@ struct CLI {
                     return 1
                 }
                 return await DoctorCommand.run(config: config)
+            case let .lock(invocation):
+                let config = try loadConfig(for: ExecOptions(
+                    envFile: invocation.options.envFile, connectTimeout: invocation.options.connectTimeout
+                ))
+                switch invocation.action {
+                case .status:
+                    return try await LockCommand.status(config: config)
+                case let .hold(reason, command):
+                    return try LockCommand.hold(config: config, reason: reason, command: command)
+                }
             case let .config(invocation):
                 switch invocation.subcommand {
                 case let .read(keyName):
@@ -359,6 +392,13 @@ struct CLI {
             }
             let invocation = try parseConfigInvocation(arguments: rest)
             return .config(invocation)
+        case "lock":
+            let rest = Array(userArguments.dropFirst())
+            let beforeSeparator = rest.firstIndex(of: "--").map { Array(rest[..<$0]) } ?? rest
+            if beforeSeparator.contains("--help") || beforeSeparator.contains("-h") {
+                return .subcommandHelp(Self.lockUsage)
+            }
+            return .lock(try parseLockInvocation(arguments: rest))
         default:
             throw UsageError(message: "unknown command '\(command)'")
         }
@@ -473,6 +513,51 @@ struct CLI {
             }
         }
         return DoctorInvocation(options: options)
+    }
+
+    private func parseLockInvocation(arguments: [String]) throws -> LockInvocation {
+        guard let subcommand = arguments.first, ["status", "hold"].contains(subcommand) else {
+            throw UsageError(message: "lock expects 'status' or 'hold'")
+        }
+        let separator = arguments.firstIndex(of: "--")
+        let options = Array(arguments[1..<(separator ?? arguments.count)])
+        let command = separator.map { Array(arguments[($0 + 1)...]) } ?? []
+        var parsed = DoctorOptions()
+        var reason: String?
+        var index = 0
+        while index < options.count {
+            switch options[index] {
+            case "--env-file", "-e":
+                guard index + 1 < options.count else {
+                    throw UsageError(message: "missing value for --env-file")
+                }
+                parsed.envFile = options[index + 1]
+            case "--connect-timeout", "-t":
+                parsed.connectTimeout = try connectTimeout(options, at: index + 1)
+            case "--reason" where subcommand == "hold":
+                guard index + 1 < options.count else {
+                    throw UsageError(message: "missing value for --reason")
+                }
+                let text = options[index + 1]
+                guard !text.isEmpty, !text.contains(where: \.isNewline) else {
+                    throw UsageError(message: "--reason must be one nonempty line")
+                }
+                reason = text
+            default:
+                throw UsageError(message: "unknown lock \(subcommand) option '\(options[index])'")
+            }
+            index += 2
+        }
+        if subcommand == "status" {
+            guard separator == nil else {
+                throw UsageError(message: "lock status does not run a command")
+            }
+            return LockInvocation(options: parsed, action: .status)
+        }
+        if separator != nil && command.isEmpty {
+            throw UsageError(message: "missing command after '--'")
+        }
+        return LockInvocation(options: parsed, action: .hold(reason: reason, command: command))
     }
 
     /// The `--connect-timeout` value at `index`.

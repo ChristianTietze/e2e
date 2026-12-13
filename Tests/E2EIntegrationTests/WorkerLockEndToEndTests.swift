@@ -180,6 +180,36 @@ struct WorkerLockEndToEndTests {
         #expect(firstResult.exitCode == 0)
     }
 
+    @Test
+    func `a hold keeps runs off the screen until its command exits, and status names it`() async throws {
+        let lockBase = FileManager.default.temporaryDirectory.appendingPathComponent("e2e-lock-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: lockBase, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: lockBase) }
+        let holding = try EndToEndHarness()
+        let other = try EndToEndHarness()
+        let release = lockBase.appendingPathComponent("release-hold")
+        let environment = ["FAKE_LOCK_BASE": lockBase.path]
+
+        let hold = try holding.start(
+            ["lock", "hold", "--reason", "demo video", "--", "sh", "-c", "while [ ! -e \"$0\" ]; do sleep 0.05; done; exit 3", release.path],
+            environment: environment
+        )
+        try await Self.waitForHolder(in: lockBase)
+        let status = try await other.run(["lock", "status"], environment: environment)
+        let refused = try await other.run(["exec", "--", "make"], environment: environment)
+        FileManager.default.createFile(atPath: release.path, contents: nil)
+        let held = try await hold.finish()
+        let freed = try await other.run(["lock", "status"], environment: environment)
+
+        #expect(status.exitCode == 0)
+        #expect(status.stdout.hasPrefix("screen: held by hold for demo video since 20"))
+        #expect(refused.exitCode == 75)
+        #expect(refused.stderr.contains("error: worker busy: screen held by hold for demo video since 20"))
+        #expect(held.exitCode == 3)
+        #expect(held.stderr.contains("[e2e] released the screen"))
+        #expect(freed.stdout == "screen: free\n")
+    }
+
     private static func waitForHolder(in base: URL) async throws {
         let deadline = Date().addingTimeInterval(10)
         while try !holderRecorded(in: base), Date() < deadline {

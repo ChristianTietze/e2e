@@ -76,6 +76,9 @@ enum WorkerLock {
             }
         }
 
+        /// Whether the worker still holds the lock: false once its ssh connection has ended.
+        var isHeld: Bool { process.isRunning }
+
         func release() {
             stopHeartbeats.signal()
             heartbeatsStopped.wait()
