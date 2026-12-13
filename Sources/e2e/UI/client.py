@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import socket
 import subprocess
 import sys
 import tempfile
@@ -43,6 +44,7 @@ if args[0] == "start":
                 files[str(path.relative_to(root))] = path.read_text()
     payload["files"] = files
     payload["supervisor"] = (root / "supervisor.py").read_text()
+    payload["host"] = socket.gethostname()
 
 
 def ssh(remote, hint=None, **kwargs):

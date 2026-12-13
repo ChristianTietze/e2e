@@ -167,6 +167,29 @@ def wait_for_start(session, proc=None):
                          f"to inspect it or e2e ui --session {session.name} abort to end it")
     raise ValueError(f"Startup incomplete for session {session.name}; run e2e ui status before retrying start")
 
+class Busy(Exception):
+    """Another holder has the screen; the worker exits 75 as `e2e exec` does."""
+
+def take_screen(session_name):
+    """The open screen lock, held exclusively and recorded for this session; whoever keeps it open holds the screen."""
+    directory = Path("/tmp/e2e-lock-%d" % os.getuid())
+    directory.mkdir(exist_ok=True)
+    screen = (directory / "screen.lock").open("a")
+    try:
+        fcntl.flock(screen, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        screen.close()
+        try:
+            holder = (directory / "screen.holder").read_text().strip()
+        except OSError:
+            holder = ""
+        raise Busy("worker busy: screen held" + (" by " + holder if holder else "") + "; retry when it ends")
+    now = time.time()
+    since = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + ".%03dZ" % (now % 1 * 1000)
+    host = payload.get("host") or "unknown"
+    (directory / "screen.holder").write_text("ui session %s since %s from host %s\n" % (session_name, since, host))
+    return screen
+
 def start(expected, lock_fd):
     request_id, launch = parse_start(args)
     if active.exists():
@@ -180,6 +203,7 @@ def start(expected, lock_fd):
                                      + session.name + " with the same --request-id")
                 return wait_for_start(session)
         raise ValueError("Existing session " + session.name + ": use status and coordinate with its owner")
+    screen = take_screen(expected)
     version = check()
     config = launch.copy()
     if "appPath" in config:
@@ -213,7 +237,7 @@ def start(expected, lock_fd):
              "xcodebuild", "test-without-building", *cmd, "-parallel-testing-enabled", "NO",
              "-resultBundlePath", str(session / "run.xcresult")],
             cwd=cache, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-            start_new_session=True, pass_fds=(lock_fd,),
+            start_new_session=True, pass_fds=(lock_fd, screen.fileno()),
         )
     return wait_for_start(session, proc)
 
@@ -386,5 +410,8 @@ with (root / "lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     try:
         print(json.dumps(run(lock.fileno())))
+    except Busy as exc:
+        print(exc, file=sys.stderr)
+        sys.exit(75)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         sys.exit(str(exc))

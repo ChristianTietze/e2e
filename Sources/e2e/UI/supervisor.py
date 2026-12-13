@@ -1,4 +1,4 @@
-"""Own and cancel one detached xcodebuild process group."""
+"""Own and cancel one detached xcodebuild process group; holding the screen lock it inherited until it exits."""
 import os
 from pathlib import Path
 import signal

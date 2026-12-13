@@ -131,6 +131,10 @@ def simulate_screenshot_wait(worker_root, scenario):
         yield
 
 
+def screen_lock_directory(worker_root):
+    return worker_root.with_name(worker_root.name + "-lock")
+
+
 def fake_ssh(worker_root, command):
     if command.startswith("tar "):
         failure = int(os.environ.get("FAKE_FETCH_EXIT", "0"))
@@ -152,6 +156,8 @@ def fake_ssh(worker_root, command):
     def isolated_path(path, *parts):
         if path == "/tmp/e2e-ui-%d" % os.getuid():
             return worker_root
+        if path == "/tmp/e2e-lock-%d" % os.getuid():
+            return screen_lock_directory(worker_root)
         return Path(path, *parts)
 
     worker = compile(source, "worker.py", "exec")
@@ -715,6 +721,46 @@ class SessionTests(unittest.TestCase):
             except BlockingIOError:
                 return True
         return False
+
+    def screen_is_held(self):
+        directory = screen_lock_directory(self.worker)
+        directory.mkdir(exist_ok=True)
+        with (directory / "screen.lock").open("a") as screen:
+            try:
+                fcntl.flock(screen, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+        return False
+
+    def test_start_refuses_a_held_screen_and_names_its_holder(self):
+        directory = screen_lock_directory(self.worker)
+        directory.mkdir(parents=True)
+        (directory / "screen.holder").write_text("run on /Users/runner/work/app since 2026-12-13T10:00:00.000Z from host mac\n")
+        with (directory / "screen.lock").open("a") as screen:
+            fcntl.flock(screen, fcntl.LOCK_EX)
+            refused = self.ui("start", "--bundle-id", "com.apple.TextEdit", env=self.start_environment())
+
+        self.assertEqual(refused.returncode, 75, refused.stderr)
+        self.assertEqual(refused.stdout, "")
+        self.assertIn("worker busy: screen held by run on /Users/runner/work/app since 2026-12-13T10:00:00.000Z "
+                      "from host mac; retry when it ends", refused.stderr)
+        self.assertFalse((self.root / "launches").exists())
+
+    def test_a_session_holds_the_screen_until_its_test_runner_ends(self):
+        readiness = self.root / "waiting-for-readiness"
+        env = dict(self.start_environment(), FAKE_READINESS_GATE=str(readiness))
+        with self.running_ui("start", "--bundle-id", "com.apple.TextEdit", env=env) as start:
+            wait_for(readiness.exists, "the test runner to reach the readiness gate")
+            session = (self.worker / "active").resolve().name
+            self.assertTrue(self.screen_is_held(), "the session does not hold the screen")
+            holder = (screen_lock_directory(self.worker) / "screen.holder").read_text()
+            self.assertRegex(holder, r"^ui session %s since 20\d\d-\d\d-\d\dT[0-9:.]+Z from host .+\n$" % session)
+            readiness.with_suffix(".resume").touch()
+            started = self.finish_ui(start)
+
+        self.assertEqual(started.returncode, 0, started.stderr)
+        wait_for(lambda: (self.worker / session / "ended").exists(), "the test runner to end")
+        wait_for(lambda: not self.screen_is_held(), "the screen to be freed")
 
     def assert_start_recovery(self, result, session):
         self.assertEqual(result.returncode, 1, result.stderr)
