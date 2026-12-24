@@ -10,6 +10,12 @@ enum ConfigLoaderError: Error, Equatable {
     /// The history equals host out or one lies inside the other, so a pull would overwrite the history.
     case historyOverlapsHostOut(history: HostPath, hostOut: HostPath)
 
+    /// Whether the config lacks a required key only because a key in `retired` still holds its value.
+    func isExplained(by retired: [RetiredKeyUse]) -> Bool {
+        guard case let .missingRequiredKey(key) = self else { return false }
+        return retired.contains { $0.key.replacement == key.rawValue }
+    }
+
     /// What to change so that the config loads, one entry per problem.
     var remedies: [String] {
         switch self {
@@ -56,31 +62,17 @@ enum ConfigLoader {
         return try load(from: env, envFile: envFileValues, envFilePath: envFilePath, workingDirectory: workingDirectory)
     }
 
-    /// Resolves the config even when retired keys are set, which `ConfigSources.retiredKeys` then lists.
-    /// Throws `retiredKeys` when they are set and nothing resolves without them.
-    static func loadWithSources(
-        envFilePath: String = ".e2e.env",
-        workingDirectory: String = FileManager.default.currentDirectoryPath
-    ) throws -> (E2EConfig, ConfigSources) {
-        try loadWithSources(
-            from: ProcessInfo.processInfo.environment,
-            envFilePath: envFilePath,
-            workingDirectory: workingDirectory
-        )
-    }
-
-    static func loadWithSources(
-        from env: [String: String],
+    /// Resolves the current keys even when retired ones are set; `ConfigSources.retiredKeys` lists those.
+    static func resolveWithSources(
         envFilePath: String,
+        from env: [String: String] = ProcessInfo.processInfo.environment,
         workingDirectory: String = FileManager.default.currentDirectoryPath
-    ) throws -> (E2EConfig, ConfigSources) {
+    ) -> (config: Result<E2EConfig, ConfigLoaderError>, sources: ConfigSources) {
         let envFileValues = loadEnvFile(at: envFilePath, workingDirectory: workingDirectory)
-        let sources = ConfigSources(envFile: envFileValues, environment: env, envFilePath: envFilePath)
-        do {
-            return (try resolve(from: env, envFile: envFileValues, workingDirectory: workingDirectory), sources)
-        } catch {
-            throw sources.retiredKeys.isEmpty ? error : ConfigLoaderError.retiredKeys(sources.retiredKeys)
+        let config = Result { () throws(ConfigLoaderError) in
+            try resolve(from: env, envFile: envFileValues, workingDirectory: workingDirectory)
         }
+        return (config, ConfigSources(envFile: envFileValues, environment: env, envFilePath: envFilePath))
     }
 
     static func load(
@@ -109,7 +101,7 @@ enum ConfigLoader {
         from env: [String: String],
         envFile: [String: String],
         workingDirectory: String
-    ) throws -> E2EConfig {
+    ) throws(ConfigLoaderError) -> E2EConfig {
         var merged = envFile
         for (key, value) in env {
             merged[key] = value

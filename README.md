@@ -105,7 +105,7 @@ Prints the resolved configuration after merging the env file, environment variab
 
 Each value is followed by its source: `(from environment)`, `(from <env file path>)`, `(default)`, or `(not set)` for a key with no value. An empty value in the env file or the environment counts as unset, except for `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS`, where it means no options.
 
-When a retired key is still set, `e2e config` prints what the current keys resolve to, names each retired key on stderr as `error: config: ...` and exits `1`.
+When a retired key is still set, `e2e config` prints what the current keys resolve to, if they do, names each retired key on stderr as `error: config: ...` and exits `1`.
 
 Output goes to stdout so it's pipeable:
 
@@ -344,7 +344,7 @@ Prints the version of `e2e`, for example `0.8.0`, on stdout and exits `0`.
 | `128+N`  | interrupted by signal `N` (`130` SIGINT, `143` SIGTERM), when stderr has `error: interrupted by` |
 | any else | from `exec` and `provision`: see below                                                           |
 
-Every command except `doctor` reports a config error as one line per problem on stderr that starts with `error: config:` and says what to change. `doctor` reports it as its failed `config loaded` check.
+`doctor` reports a config error as its failed `config loaded` check. The other commands print a line on stderr that starts with `error: config:` and says what to change. Two errors have their own `error:` line without `config:`: an `E2E_HOST_ROOT` that does not exist, and a value `config set` refuses.
 
 Ordinary `exec` and `provision` forward the project command's exit code. Retry on `75` only when stderr has an `error: worker busy:` line, because a project command can exit `75` itself. A held screen frees itself when its holder ends, or about 30 seconds after a run's or hold's host vanished. See [`e2e exec`](#e2e-exec) to see or end the holder. When an earlier phase fails, these commands exit with that phase command's own code, for example `255` when ssh cannot connect during preflight. Other failures taking the screen lock print `error: could not lock the screen (exit N)` and exit with the lock ssh's own code `N`. A failed pull decides the exit code only when the project command exited `0`. An interrupted run exits `128+N` whatever its phases returned. The `error: interrupted by` line identifies an interrupted run because a project command can also exit `130` or `143`.
 

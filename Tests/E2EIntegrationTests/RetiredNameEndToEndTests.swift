@@ -91,6 +91,36 @@ struct RetiredNameEndToEndTests {
     }
 
     @Test
+    func `config names a retired key and an unrelated error that keeps the config from resolving`() async throws {
+        try writeEnvFile("old.env", "E2E_TIMEOUT_SSH=3\n")
+
+        let result = try await e2e.run(["config", "-e", "old.env"], environment: ["E2E_SSH_PORT": "abc"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stdout == "")
+        #expect(result.stderr == """
+            error: config: E2E_TIMEOUT_SSH was renamed to E2E_CONNECT_TIMEOUT in 0.8; rename it in old.env
+            error: config: set E2E_SSH_PORT to a valid integer (current: 'abc')
+
+            """)
+    }
+
+    @Test(arguments: [
+        ("E2E_NOPE", "error: unknown config key 'E2E_NOPE'\n"),
+        ("E2E_GUEST_ROOT", "error: E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8\n"),
+    ])
+    func `config names a retired key that is set also when asked for a key it does not have`(key: String, usageError: String) async throws {
+        try writeEnvFile("both.env", "E2E_GUEST_ROOT=/old\nE2E_WORKER_ROOT=/new\n")
+
+        let result = try await e2e.run(["config", "-e", "both.env", key])
+
+        #expect(result.exitCode == 2)
+        #expect(result.stderr.hasPrefix(
+            "error: config: E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8; rename it in both.env\n" + usageError
+        ))
+    }
+
+    @Test
     func `config refuses to print a retired key`() async throws {
         let result = try await e2e.run(["config", "E2E_GUEST_OUT"])
 

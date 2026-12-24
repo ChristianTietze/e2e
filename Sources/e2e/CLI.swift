@@ -273,21 +273,21 @@ struct CLI {
             case let .config(invocation):
                 switch invocation.subcommand {
                 case let .read(keyName):
+                    let (resolved, sources) = ConfigLoader.resolveWithSources(envFilePath: invocation.options.envFile ?? ".e2e.env")
+                    let retiredKeys = sources.retiredKeys
                     let config: E2EConfig
-                    let sources: ConfigSources
-                    if let envFile = invocation.options.envFile {
-                        (config, sources) = try ConfigLoader.loadWithSources(
-                            from: ProcessInfo.processInfo.environment,
-                            envFilePath: envFile
-                        )
-                    } else {
-                        (config, sources) = try ConfigLoader.loadWithSources()
+                    switch resolved {
+                    case let .success(value):
+                        config = value
+                    case let .failure(error):
+                        let remedies = error.isExplained(by: retiredKeys) ? [] : error.remedies
+                        Self.reportConfigErrors(retiredKeys.map(\.hint) + remedies)
+                        return 1
                     }
-                    if let exitCode = ConfigCommand.run(config: config, keyName: keyName, sources: sources) {
-                        guard sources.retiredKeys.isEmpty else {
-                            throw ConfigLoaderError.retiredKeys(sources.retiredKeys)
-                        }
-                        return exitCode
+                    let exitCode = ConfigCommand.run(config: config, keyName: keyName, sources: sources)
+                    Self.reportConfigErrors(retiredKeys.map(\.hint))
+                    if let exitCode {
+                        return retiredKeys.isEmpty ? exitCode : 1
                     }
                     if let retired = RetiredName.key(keyName!) {
                         throw UsageError(message: retired.renamed)
@@ -696,9 +696,11 @@ struct CLI {
         writer("[pull] \(ShellWords(SSHRsync.pullArgs(config: config)).line)")
     }
 
+    /// Prints each remedy on one line, with the line breaks a config value may hold escaped.
     private static func reportConfigErrors(_ remedies: [String]) {
         for remedy in remedies {
-            fputs("error: config: \(remedy)\n", stderr)
+            let line = remedy.replacingOccurrences(of: "\r", with: "\\r").replacingOccurrences(of: "\n", with: "\\n")
+            fputs("error: config: \(line)\n", stderr)
         }
     }
 
