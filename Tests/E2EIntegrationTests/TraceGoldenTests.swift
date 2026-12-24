@@ -66,6 +66,22 @@ struct TraceGoldenTests {
     }
 
     @Test
+    func `lock failure trace says on the process exit that the lock failed`() async throws {
+        let result = try await e2e.run(
+            ["exec", "--", "echo", "ok"],
+            environment: ["FAKE_FAIL_PHASE": "lock", "FAKE_FAIL_CODE": "255"]
+        )
+
+        #expect(result.normalizedTrace == [
+            .init(kind: "phase_start", phase: "preflight", exitCode: nil, note: nil),
+            .init(kind: "command_start", phase: "preflight", exitCode: nil, note: nil),
+            .init(kind: "command_exit", phase: "preflight", exitCode: 0, note: nil),
+            .init(kind: "phase_end", phase: "preflight", exitCode: 0, note: nil),
+            .init(kind: "process_exit", phase: nil, exitCode: 255, note: "lock_failed")
+        ])
+    }
+
+    @Test
     func `exec failure trace sequence is stable and still pulls`() async throws {
         let result = try await e2e.run(
             ["exec", "--", "echo", "ok"],

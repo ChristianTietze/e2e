@@ -79,16 +79,19 @@ enum WorkerLock {
         /// Whether the worker still holds the lock: false once its ssh connection has ended.
         var isHeld: Bool { process.isRunning }
 
-        func release() {
+        /// Frees the lock. Calls `onForcedEnd` with a status line when its ssh connection did not close in time and had to be ended.
+        func release(onForcedEnd: (String) -> Void) {
             stopHeartbeats.signal()
             heartbeatsStopped.wait()
             try? stdin.fileHandleForWriting.close()
-            let deadline = Date().addingTimeInterval(5)
+            let grace = 5
+            let deadline = Date().addingTimeInterval(TimeInterval(grace))
             while process.isRunning && Date() < deadline {
                 Thread.sleep(forTimeInterval: 0.02)
             }
             if process.isRunning {
                 process.terminate()
+                onForcedEnd("[e2e] the lock connection did not close within \(grace)s; ended it")
             }
         }
     }

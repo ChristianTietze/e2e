@@ -71,7 +71,7 @@ enum LockCommand {
             do {
                 try child.run()
             } catch {
-                holder.release()
+                holder.release(onForcedEnd: ExecCommand.defaultStatusWriter)
                 throw error
             }
             let pid = child.processIdentifier
@@ -87,7 +87,7 @@ enum LockCommand {
             }
         }
         lost = lost || !holder.isHeld
-        holder.release()
+        holder.release(onForcedEnd: ExecCommand.defaultStatusWriter)
         var exitCode: Int32 = 0
         if let process {
             process.waitUntilExit()

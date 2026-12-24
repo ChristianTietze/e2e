@@ -25,12 +25,33 @@ struct WorkerLockEndToEndTests {
         #expect(secondResult.phases == ["preflight", "lock"])
         #expect(secondResult.stderr.contains("error: worker busy: screen held by run on /worker/work since 20"))
         #expect(secondResult.stderr.contains("from host "))
-        #expect(secondResult.normalizedTrace.last == .init(kind: "process_exit", phase: nil, exitCode: 75, note: nil))
+        #expect(secondResult.normalizedTrace.last == .init(kind: "process_exit", phase: nil, exitCode: 75, note: "worker_busy"))
         #expect(firstFinished.exitCode == 0)
         #expect(firstFinished.phases == ["preflight", "lock", "sync", "clear", "execute", "pull"])
 
         let third = try await second.run(["exec", "--", "make"], environment: ["FAKE_LOCK_BASE": lockBase.path])
         #expect(third.exitCode == 0)
+    }
+
+    @Test
+    func `a run says when it has the lock, also without waiting for it`() async throws {
+        let result = try await EndToEndHarness().run(["exec", "--", "make"])
+
+        let status = result.stderr.split(separator: "\n")
+        let preflight = try #require(status.firstIndex { $0.hasPrefix("[e2e] preflight completed") })
+        #expect(status[preflight + 1] == "[e2e] lock taken")
+        #expect(!result.stderr.contains("did not close"))
+    }
+
+    @Test
+    func `a lock connection that does not close is ended and reported, and the run keeps its exit code`() async throws {
+        let gate = FileManager.default.temporaryDirectory.appendingPathComponent("e2e-release-gate-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: gate) }
+
+        let result = try await EndToEndHarness().run(["exec", "--", "make"], environment: ["FAKE_LOCK_RELEASE_GATE": gate.path])
+
+        #expect(result.exitCode == 0)
+        #expect(result.stderr.hasSuffix("[e2e] the lock connection did not close within 5s; ended it\n"))
     }
 
     @Test

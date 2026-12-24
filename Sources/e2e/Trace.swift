@@ -10,7 +10,7 @@ struct TraceEvent: Codable, Equatable {
         case processExit = "process_exit"
     }
 
-    /// How a phase ended other than cleanly, or why its command errored.
+    /// How a phase or run ended other than cleanly, or why a command errored.
     enum Note: Equatable, Encodable {
         /// The command exited non-zero.
         case failed
@@ -18,6 +18,10 @@ struct TraceEvent: Codable, Equatable {
         case error
         /// The pull failed after the project command had, so the project command's exit code stands.
         case ignoredDueToProjectCommandFailure
+        /// The run ended because another holder has the screen.
+        case workerBusy
+        /// The run ended because taking the screen lock failed.
+        case lockFailed
         /// Why the command could not be started, on `command_error`.
         case errorText(String)
 
@@ -26,6 +30,8 @@ struct TraceEvent: Codable, Equatable {
             case .failed: "failed"
             case .error: "error"
             case .ignoredDueToProjectCommandFailure: "ignored_due_to_project_command_failure"
+            case .workerBusy: "worker_busy"
+            case .lockFailed: "lock_failed"
             case let .errorText(text): text
             }
         }
@@ -78,7 +84,7 @@ extension TraceEvent {
             if kind == .commandError {
                 return .errorText(text)
             }
-            guard let note = [Note.failed, .error, .ignoredDueToProjectCommandFailure].first(where: { $0.wireValue == text }) else {
+            guard let note = [Note.failed, .error, .ignoredDueToProjectCommandFailure, .workerBusy, .lockFailed].first(where: { $0.wireValue == text }) else {
                 throw DecodingError.dataCorruptedError(forKey: .note, in: container, debugDescription: "unknown note '\(text)'")
             }
             return note

@@ -844,6 +844,8 @@ struct CLI {
             }
             if let waitStartedAt {
                 fputs("[e2e] lock taken after waiting \(Int(Date().timeIntervalSince(waitStartedAt).rounded()))s\n", stderr)
+            } else {
+                fputs("[e2e] lock taken\n", stderr)
             }
             return holder
         }

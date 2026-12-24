@@ -137,7 +137,7 @@ enum ExecCommand {
                 result.lockError = error
                 throw error
             }
-            defer { lockHolder?.release() }
+            defer { lockHolder?.release(onForcedEnd: statusWriter) }
 
             try await requirePhase(.sync, SSHRsync.syncArgs(config: config))
             if clearWorkerOut {
@@ -196,7 +196,12 @@ enum ExecCommand {
         of result: RunResult, exitCode: Int32, traceSink: any TraceSink, statusWriter: StatusWriter
     ) {
         let elapsed = durationMs(since: result.startedAt)
-        emit(.processExit, exitCode: exitCode, durationMs: elapsed, traceSink: traceSink)
+        let note: TraceEvent.Note? = switch result.lockError {
+        case nil, is Interrupted: nil
+        case is WorkerLock.Busy: .workerBusy
+        default: .lockFailed
+        }
+        emit(.processExit, exitCode: exitCode, durationMs: elapsed, note: note, traceSink: traceSink)
         statusWriter("[e2e] total runtime \(formatDuration(ms: elapsed))")
     }
 

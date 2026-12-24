@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A run prints `[e2e] lock taken` when it gets the screen lock without waiting. When the lock's ssh connection does not close within 5 seconds at the end of a run or hold, `e2e` says that it ended the connection. (#23)
+- The trace's `process_exit` has the note `worker_busy` when another holder has the screen, and `lock_failed` when taking the screen lock failed. (#23)
+
 ### Changed
 
 - Outside `doctor`, a config error is one line per problem that starts with `error: config:`, for example `error: config: set E2E_SSH_HOST in env or --env-file`, instead of doctor's `[ ] config loaded` checklist. In `exec --json`, a `configFailed` error's `message` holds the same text without the prefix. Scripts that match `[ ] config loaded` from other commands need updating. (#25)
