@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- A run prints `[e2e] lock taken` when it gets the screen lock without waiting. When the lock's ssh connection does not close within 5 seconds at the end of a run or hold, `e2e` says that it ended the connection. (#23)
+- A run prints `[e2e] lock taken` when it gets the screen lock without waiting. When the lock's ssh connection does not close within 5 seconds at the end of a run or hold, `e2e` says that it terminates the connection. (#23)
 - The trace's `process_exit` has the note `worker_busy` when another holder has the screen, and `lock_failed` when taking the screen lock failed. (#23)
 
 ### Changed

@@ -119,7 +119,7 @@ One JSON object per line. Absent values are omitted, not written as `null`, and 
 - `exitCode`: int
 - `durationMs`: int, on `phase_end` and `process_exit`
 - `timestamp`: ISO-8601 string in UTC with milliseconds (`TraceEvent.timestampFormat`)
-- `note`: `failed` (non-zero exit), `error` (the command could not be started), `ignored_due_to_project_command_failure` (pull failed after the project command failed), or the error text on `command_error`. On `process_exit`: `worker_busy` (another holder has the screen) or `lock_failed` (taking the screen lock failed), absent otherwise
+- `note`: `failed` (non-zero exit), `error` (the command could not be started, or `exec --json` could not confirm the project command's exit code), `ignored_due_to_project_command_failure` (pull failed after the project command failed), or the error text on `command_error`. On `process_exit`: `worker_busy` (another holder has the screen) or `lock_failed` (taking the screen lock failed), absent otherwise
 
 Ordering:
 

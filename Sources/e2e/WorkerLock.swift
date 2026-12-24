@@ -52,7 +52,7 @@ enum WorkerLock {
         }
     }
 
-    /// A held lock that sends heartbeats until `release()` frees it.
+    /// A held lock that sends heartbeats until `release(onForcedEnd:)` frees it.
     final class Holder {
         private let process: Process
         private let stdin: Pipe
@@ -79,7 +79,7 @@ enum WorkerLock {
         /// Whether the worker still holds the lock: false once its ssh connection has ended.
         var isHeld: Bool { process.isRunning }
 
-        /// Frees the lock. Calls `onForcedEnd` with a status line when its ssh connection did not close in time and had to be ended.
+        /// Frees the lock. Calls `onForcedEnd` with a status line when its ssh connection did not close in time and gets SIGTERM.
         func release(onForcedEnd: (String) -> Void) {
             stopHeartbeats.signal()
             heartbeatsStopped.wait()
@@ -91,7 +91,7 @@ enum WorkerLock {
             }
             if process.isRunning {
                 process.terminate()
-                onForcedEnd("[e2e] the lock connection did not close within \(grace)s; ended it")
+                onForcedEnd("[e2e] the lock connection did not close within \(grace)s; terminating it")
             }
         }
     }

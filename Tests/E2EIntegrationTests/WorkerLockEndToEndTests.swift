@@ -51,7 +51,7 @@ struct WorkerLockEndToEndTests {
         let result = try await EndToEndHarness().run(["exec", "--", "make"], environment: ["FAKE_LOCK_RELEASE_GATE": gate.path])
 
         #expect(result.exitCode == 0)
-        #expect(result.stderr.hasSuffix("[e2e] the lock connection did not close within 5s; ended it\n"))
+        #expect(result.stderr.hasSuffix("[e2e] the lock connection did not close within 5s; terminating it\n"))
     }
 
     @Test

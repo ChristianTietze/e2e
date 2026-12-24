@@ -14,7 +14,7 @@ struct TraceEvent: Codable, Equatable {
     enum Note: Equatable, Encodable {
         /// The command exited non-zero.
         case failed
-        /// The command could not be started, so it has no exit code.
+        /// The command could not be started, or `exec --json` could not confirm the project command's exit code.
         case error
         /// The pull failed after the project command had, so the project command's exit code stands.
         case ignoredDueToProjectCommandFailure
@@ -22,7 +22,7 @@ struct TraceEvent: Codable, Equatable {
         case workerBusy
         /// The run ended because taking the screen lock failed.
         case lockFailed
-        /// Why the command could not be started, on `command_error`.
+        /// The error behind `error`, on `command_error`.
         case errorText(String)
 
         var wireValue: String {
