@@ -46,7 +46,7 @@ struct ShellWords: Equatable, ExpressibleByArrayLiteral {
         self.words = words
     }
 
-    /// One line that a POSIX shell or zsh splits back into `words`.
+    /// One line that a POSIX shell, or zsh with its default options, splits back into `words`.
     var line: String {
         words.map(Self.quoted).joined(separator: " ")
     }
