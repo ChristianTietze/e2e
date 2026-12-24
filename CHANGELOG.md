@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Outside `doctor`, a config error is one line per problem that starts with `error: config:`, for example `error: config: set E2E_SSH_HOST in env or --env-file`, instead of doctor's `[ ] config loaded` checklist. In `exec --json`, a `configFailed` error's `message` holds the same text without the prefix. Scripts that match `[ ] config loaded` from other commands need updating. (#25)
+- `e2e config` prints the resolved config also when a retired key is set, names the key on stderr and still exits `1`. (#25)
+
 ### Fixed
 
 - Lines printed by `exec --dry-run` and `--verbose` quote a word that starts with `=`, so pasting them into zsh runs the command e2e runs instead of expanding `=ls` to `/bin/ls`. (#14)

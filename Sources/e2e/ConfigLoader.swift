@@ -9,12 +9,34 @@ enum ConfigLoaderError: Error, Equatable {
     case retiredKeys([RetiredKeyUse])
     /// The history equals host out or one lies inside the other, so a pull would overwrite the history.
     case historyOverlapsHostOut(history: HostPath, hostOut: HostPath)
+
+    /// What to change so that the config loads, one entry per problem.
+    var remedies: [String] {
+        switch self {
+        case let .missingRequiredKey(key):
+            ["set \(key.rawValue) in env or --env-file"]
+        case let .invalidInteger(key, value):
+            ["set \(key.rawValue) to a valid integer (current: '\(value)')"]
+        case let .invalidBoolean(key, value):
+            ["set \(key.rawValue) to 1/0 or true/false (current: '\(value)')"]
+        case let .outOfRange(key, value, allowed):
+            ["set \(key.rawValue) to \(allowed.integerDescription) (current: '\(value)')"]
+        case let .retiredKeys(uses):
+            uses.map(\.hint)
+        case let .historyOverlapsHostOut(history, hostOut):
+            ["set E2E_HISTORY_DIR and E2E_HOST_OUT so that neither lies inside the other, since each pull overwrites host out (current: E2E_HISTORY_DIR '\(history.path)', E2E_HOST_OUT '\(hostOut.path)')"]
+        }
+    }
 }
 
 struct ConfigSources {
     let envFile: [String: String]
     let environment: [String: String]
     let envFilePath: String
+
+    var retiredKeys: [RetiredKeyUse] {
+        RetiredKeyUse.find(envFile: envFile, envFilePath: envFilePath, environment: environment)
+    }
 }
 
 enum ConfigLoader {
@@ -34,6 +56,8 @@ enum ConfigLoader {
         return try load(from: env, envFile: envFileValues, envFilePath: envFilePath, workingDirectory: workingDirectory)
     }
 
+    /// Resolves the config even when retired keys are set, which `ConfigSources.retiredKeys` then lists.
+    /// Throws `retiredKeys` when they are set and nothing resolves without them.
     static func loadWithSources(
         envFilePath: String = ".e2e.env",
         workingDirectory: String = FileManager.default.currentDirectoryPath
@@ -51,9 +75,12 @@ enum ConfigLoader {
         workingDirectory: String = FileManager.default.currentDirectoryPath
     ) throws -> (E2EConfig, ConfigSources) {
         let envFileValues = loadEnvFile(at: envFilePath, workingDirectory: workingDirectory)
-        let config = try load(from: env, envFile: envFileValues, envFilePath: envFilePath, workingDirectory: workingDirectory)
         let sources = ConfigSources(envFile: envFileValues, environment: env, envFilePath: envFilePath)
-        return (config, sources)
+        do {
+            return (try resolve(from: env, envFile: envFileValues, workingDirectory: workingDirectory), sources)
+        } catch {
+            throw sources.retiredKeys.isEmpty ? error : ConfigLoaderError.retiredKeys(sources.retiredKeys)
+        }
     }
 
     static func load(
@@ -75,6 +102,14 @@ enum ConfigLoader {
         guard retired.isEmpty else {
             throw ConfigLoaderError.retiredKeys(retired)
         }
+        return try resolve(from: env, envFile: envFile, workingDirectory: workingDirectory)
+    }
+
+    private static func resolve(
+        from env: [String: String],
+        envFile: [String: String],
+        workingDirectory: String
+    ) throws -> E2EConfig {
         var merged = envFile
         for (key, value) in env {
             merged[key] = value

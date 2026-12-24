@@ -275,20 +275,18 @@ struct CLI {
                 case let .read(keyName):
                     let config: E2EConfig
                     let sources: ConfigSources
-                    do {
-                        if let envFile = invocation.options.envFile {
-                            (config, sources) = try ConfigLoader.loadWithSources(
-                                from: ProcessInfo.processInfo.environment,
-                                envFilePath: envFile
-                            )
-                        } else {
-                            (config, sources) = try ConfigLoader.loadWithSources()
-                        }
-                    } catch {
-                        DoctorCommand.reportConfigLoadFailure(error)
-                        return 1
+                    if let envFile = invocation.options.envFile {
+                        (config, sources) = try ConfigLoader.loadWithSources(
+                            from: ProcessInfo.processInfo.environment,
+                            envFilePath: envFile
+                        )
+                    } else {
+                        (config, sources) = try ConfigLoader.loadWithSources()
                     }
                     if let exitCode = ConfigCommand.run(config: config, keyName: keyName, sources: sources) {
+                        guard sources.retiredKeys.isEmpty else {
+                            throw ConfigLoaderError.retiredKeys(sources.retiredKeys)
+                        }
                         return exitCode
                     }
                     if let retired = RetiredName.key(keyName!) {
@@ -312,7 +310,7 @@ struct CLI {
             }
             return error.exitCode
         } catch let error as ConfigLoaderError {
-            DoctorCommand.reportConfigLoadFailure(error)
+            Self.reportConfigErrors(error.remedies)
             return 1
         } catch let error as ExecCommand.PhaseFailure {
             fputs("error: \(error)\n", stderr)
@@ -698,25 +696,23 @@ struct CLI {
         writer("[pull] \(ShellWords(SSHRsync.pullArgs(config: config)).line)")
     }
 
+    private static func reportConfigErrors(_ remedies: [String]) {
+        for remedy in remedies {
+            fputs("error: config: \(remedy)\n", stderr)
+        }
+    }
+
     private func runJSONExec(_ invocation: ExecInvocation) async throws -> Int32 {
         try await Self.runInterruptibly { interruption in
             let config: E2EConfig
             do {
                 config = try loadConfig(for: invocation.options)
             } catch {
-                let message: String
-                if let usage = error as? UsageError {
-                    message = usage.message
-                } else {
-                    var diagnostics: [String] = []
-                    DoctorCommand.reportConfigLoadFailure(error) { line in
-                        fputs("\(line)\n", stderr)
-                        diagnostics.append(line)
-                    }
-                    message = diagnostics.joined(separator: "\n")
-                }
+                let remedies = (error as? ConfigLoaderError)?.remedies ?? []
+                Self.reportConfigErrors(remedies)
+                let message = remedies.isEmpty ? error.localizedDescription : remedies.joined(separator: "\n")
                 let summary = ExecJSONResult(configFailure: message, signal: interruption.signal)
-                if let failure = summary.error, error is UsageError || failure.code == .interrupted {
+                if let failure = summary.error, remedies.isEmpty || failure.code == .interrupted {
                     fputs("error: \(failure.message)\n", stderr)
                 }
                 return try summary.write()

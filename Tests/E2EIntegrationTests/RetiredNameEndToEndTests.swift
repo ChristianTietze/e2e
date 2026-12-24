@@ -20,11 +20,7 @@ struct RetiredNameEndToEndTests {
         let result = try await e2e.run(["exec", "-e", "worker.env", "--", "echo", "ok"])
 
         #expect(result.exitCode == 1)
-        #expect(result.stderr == """
-            [ ] config loaded
-                hint: E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8; rename it in worker.env
-
-            """)
+        #expect(result.stderr == "error: config: E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8; rename it in worker.env\n")
         #expect(result.phases == [])
     }
 
@@ -68,6 +64,33 @@ struct RetiredNameEndToEndTests {
     }
 
     @Test
+    func `config prints what it resolves next to a retired key, names the key on stderr and fails`() async throws {
+        try writeEnvFile("both.env", "E2E_GUEST_ROOT=/old\nE2E_WORKER_ROOT=/new\n")
+
+        let result = try await e2e.run(["config", "-e", "both.env", "E2E_SSH_USER"])
+        let all = try await e2e.run(["config", "-e", "both.env"])
+
+        let diagnostic = "error: config: E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8; rename it in both.env\n"
+        #expect(result.exitCode == 1)
+        #expect(result.stdout == "runner (from environment)\n")
+        #expect(result.stderr == diagnostic)
+        #expect(all.exitCode == 1)
+        #expect(all.stdout.contains("E2E_WORKER_ROOT="))
+        #expect(all.stderr == diagnostic)
+    }
+
+    @Test
+    func `config names only the retired key when nothing resolves without it`() async throws {
+        try writeEnvFile("old.env", "E2E_GUEST_ROOT=/old\n")
+
+        let result = try await e2e.run(["config", "-e", "old.env"], environment: ["E2E_WORKER_ROOT": ""])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stdout == "")
+        #expect(result.stderr == "error: config: E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8; rename it in old.env\n")
+    }
+
+    @Test
     func `config refuses to print a retired key`() async throws {
         let result = try await e2e.run(["config", "E2E_GUEST_OUT"])
 
@@ -80,7 +103,7 @@ struct RetiredNameEndToEndTests {
         let result = try await e2e.run(["exec", "--", "echo", "ok"], environment: ["E2E_TIMEOUT_SSH": ""])
 
         #expect(result.exitCode == 1)
-        #expect(result.stderr.contains("    hint: E2E_TIMEOUT_SSH was renamed to E2E_CONNECT_TIMEOUT in 0.8; unset it, and rename it where it is exported (shell profile, CI)\n"))
+        #expect(result.stderr.contains("error: config: E2E_TIMEOUT_SSH was renamed to E2E_CONNECT_TIMEOUT in 0.8; unset it, and rename it where it is exported (shell profile, CI)\n"))
         #expect(result.phases == [])
     }
 

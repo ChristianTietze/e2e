@@ -62,9 +62,8 @@ struct HistoryEndToEndTests {
         defer { free(workingDirectory) }
         let hostRoot = String(cString: workingDirectory)
         #expect(result.stderr == """
-        [ ] config loaded
-            hint: set E2E_HISTORY_DIR and E2E_HOST_OUT so that neither lies inside the other, since each pull overwrites host out \
-        (current: E2E_HISTORY_DIR '\(hostRoot)/out/history', E2E_HOST_OUT '\(hostRoot)/out') and rerun `e2e doctor`
+        error: config: set E2E_HISTORY_DIR and E2E_HOST_OUT so that neither lies inside the other, since each pull overwrites host out \
+        (current: E2E_HISTORY_DIR '\(hostRoot)/out/history', E2E_HOST_OUT '\(hostRoot)/out')
 
         """)
         #expect(result.fakeCalls == [])

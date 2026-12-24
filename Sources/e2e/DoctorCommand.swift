@@ -157,21 +157,10 @@ enum DoctorCommand {
 
     private static func configHints(for error: Error) -> [String] {
         switch error {
+        case let ConfigLoaderError.retiredKeys(uses):
+            return uses.map(\.hint)
         case let configError as ConfigLoaderError:
-            switch configError {
-            case let .missingRequiredKey(key):
-                return ["set \(key.rawValue) in env or --env-file and rerun `e2e doctor`"]
-            case let .invalidInteger(key, value):
-                return ["set \(key.rawValue) to a valid integer (current: '\(value)') and rerun `e2e doctor`"]
-            case let .invalidBoolean(key, value):
-                return ["set \(key.rawValue) to 1/0 or true/false (current: '\(value)') and rerun `e2e doctor`"]
-            case let .outOfRange(key, value, allowed):
-                return ["set \(key.rawValue) to \(allowed.integerDescription) (current: '\(value)') and rerun `e2e doctor`"]
-            case let .retiredKeys(uses):
-                return uses.map(\.hint)
-            case let .historyOverlapsHostOut(history, hostOut):
-                return ["set E2E_HISTORY_DIR and E2E_HOST_OUT so that neither lies inside the other, since each pull overwrites host out (current: E2E_HISTORY_DIR '\(history.path)', E2E_HOST_OUT '\(hostOut.path)') and rerun `e2e doctor`"]
-            }
+            return configError.remedies.map { "\($0) and rerun `e2e doctor`" }
         case let usageError as CLI.UsageError:
             if usageError.message.hasPrefix("E2E_HOST_ROOT does not exist") {
                 return ["set E2E_HOST_ROOT to an existing local directory and rerun `e2e doctor`"]

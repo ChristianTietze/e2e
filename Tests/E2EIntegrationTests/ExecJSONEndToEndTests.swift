@@ -56,15 +56,18 @@ struct ExecJSONEndToEndTests {
             : ["E2E_HOST_ROOT": fixture.harness.hostRoot.appendingPathComponent("missing").path]
         let result = try await fixture.run(["--", "true"], extra: extra)
         let summary = try Self.summary(result)
-        let key = problem == "invalid port" ? "E2E_SSH_PORT" : "E2E_HOST_ROOT"
+        let missingRoot = fixture.harness.hostRoot.appendingPathComponent("missing").path
+        let message = problem == "invalid port"
+            ? "set E2E_SSH_PORT to a valid integer (current: 'word')"
+            : "E2E_HOST_ROOT does not exist: \(missingRoot)"
         #expect(result.exitCode == 1)
         #expect(summary.error?.code == "configFailed")
-        #expect(summary.error?.message.contains(key) == true)
+        #expect(summary.error?.message == message)
         #expect(summary.projectExitCode == nil)
         #expect(summary.runFolder == nil)
         #expect(summary.phases == [])
         #expect(summary.history == .init(status: "notAttempted", message: nil))
-        #expect(result.stderr.contains(key))
+        #expect(result.stderr == (problem == "invalid port" ? "error: config: \(message)\n" : "error: \(message)\n"))
     }
 
     @Test(arguments: ["preflight", "lock", "sync", "clear"])
