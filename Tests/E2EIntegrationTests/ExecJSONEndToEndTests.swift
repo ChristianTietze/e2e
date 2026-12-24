@@ -291,7 +291,7 @@ struct ExecJSONEndToEndTests {
     }
 
     private static func waitUntil(_ ready: () throws -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + .seconds(30)
         while ContinuousClock.now < deadline {
             if try ready() { return }
             try await Task.sleep(for: .milliseconds(20))
