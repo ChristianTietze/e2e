@@ -8,6 +8,7 @@ depends = ["build"]
 run = [
   "swift test --package-path .",
   "python3 -m unittest discover -s Tests/UI",
+  "python3 -m unittest discover -s Tests/scripts",
   "scripts/check-wording",
   "scripts/test-ui-abort",
 ]

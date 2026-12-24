@@ -84,6 +84,7 @@ To release X.Y.Z, add its `## [X.Y.Z] - date` heading to CHANGELOG.md, set `Vers
 |--------------------------------------------|---------------------------------------------------------------------------------------|---------------------------------------------------------|
 | `swift test --package-path .`              | unit tests (`Tests/E2ETests`) and compiled-binary tests (`Tests/E2EIntegrationTests`) | nothing                                                 |
 | `python3 -m unittest discover -s Tests/UI` | UI client and worker session logic, archives                                          | nothing                                                 |
+| `python3 -m unittest discover -s Tests/scripts` | what `scripts/check-wording` flags                                               | nothing                                                 |
 | `scripts/check-wording`                    | words GLOSSARY.md says to avoid and names 0.8 retired, in docs, skills, help texts, scripts, the UI's Python, and Swift strings and comments | a debug build                                           |
 | `scripts/test-ui-abort`                    | worker abort against real subprocesses                                                | nothing (no SSH or Xcode)                               |
 | `scripts/ui-smoke [--env-file PATH]`       | TextEdit round trip: type, observe, stop, archive                                     | a configured project and a worker with a signed-in user |

@@ -27,18 +27,40 @@ ALLOWED = {
     "vm": [r"vm\.local", r"usually a VM on your host", r"VM creation"],
 }
 
-# Names 0.8 retired, each with the replacement that a line must also give to mention it.
-RETIRED = {
-    r"guest": r"worker",
-    r"--timeout-ssh\b": r"--connect-timeout\b",
-    r"--label\b": r"--text\b",
+# The file that defines the retired config keys and flags.
+RETIRED_TABLE = "Sources/e2e/RetiredName.swift"
+
+# Files that must spell the words out: the table and this check.
+EXEMPT = {RETIRED_TABLE, "scripts/check-wording", "Tests/scripts/test_check_wording.py"}
+
+# Other names 0.8 retired, as patterns, each with the pattern of what a line must also say to mention it.
+RETIRED_ELSEWHERE = {
+    r"guest-ui": r"worker-ui",
     r"""["'`]step["'`]""": r"""["'`]request["'`]""",
     r"""["'`](last|observed)["'`]""": r"""["'`]answered["'`]""",
     r"\bresult-(N\b|%d|\d|\{)": r"\breceipt-|\be2e 0\.7\b",
 }
 
-# The file that defines the retired names.
-RETIRED_TABLE = "Sources/e2e/RetiredName.swift"
+# A string whose interpolations may hold strings of their own.
+INNER_STRING = r'"(?:\\.|[^"\\\n])*"'
+STRING = rf'"(?:\\\((?:[^()"\n]|{INNER_STRING}|\((?:[^()"\n]|{INNER_STRING})*\))*\)|\\.|[^"\\\n])*"'
+SWIFT_PROSE = re.compile(rf'/\*.*?\*/|//[^\n]*|(?P<raw>#+)"(?:.*?)"(?P=raw)|""".*?"""|{STRING}', re.S)
+
+
+def retired_names():
+    """Each retired name's pattern with the pattern of its replacement."""
+    config_keys = dict(re.findall(r'case (\w+) = "(E2E_\w+)"', (root / "Sources/e2e/ConfigKey.swift").read_text()))
+    table = (root / RETIRED_TABLE).read_text()
+    names = {}
+    for name, key, text in re.findall(r'RetiredName\(name: "([^"]+)", replacement: (?:ConfigKey\.(\w+)\.rawValue|"([^"]+)")', table):
+        names[whole(name)] = whole(config_keys[key] if key else text)
+    if len(names) != table.count('RetiredName(name: "'):
+        sys.exit(f"cannot read every retired name in {RETIRED_TABLE}")
+    return {**names, **RETIRED_ELSEWHERE}
+
+
+def whole(name):
+    return rf"(?<![\w-]){re.escape(name)}(?![\w-])"
 
 
 def avoided_terms():
@@ -59,42 +81,46 @@ def help_texts(binary):
 
 
 def swift_prose(text):
-    """`text` with the code outside string literals and comments blanked, line by line."""
-    in_multiline_string = False
-    for line in text.splitlines():
-        if in_multiline_string or line.count('"""') == 1:
-            in_multiline_string ^= line.count('"""') == 1
-            yield line
-        else:
-            yield " ".join(re.findall(r'"(?:\\.|[^"\\])*"|//.*', line))
+    """`text` with everything but string literals and comments blanked, on the same line numbers."""
+    prose, end = [], 0
+    for match in SWIFT_PROSE.finditer(text):
+        prose += ["\n" * text.count("\n", end, match.start()), " ", match.group()]
+        end = match.end()
+    return "".join(prose)
 
 
 def documents():
-    patterns = ["README.md", "CONTRIBUTING.md", "skills/*/SKILL.md", ".agents/skills/*/SKILL.md", ".codex/skills/**/*.*",
-                "Sources/**/*.swift", "Sources/e2e/UI/*.py", "scripts/*"]
-    for path in sorted(path for pattern in patterns for path in root.glob(pattern) if path.is_file() and path.suffix != ".pyc"):
-        name = str(path.relative_to(root))
-        text = path.read_text()
-        if name != "scripts/check-wording":
-            yield name, "\n".join(swift_prose(text)) if path.suffix == ".swift" else text
+    patterns = ["README.md", "CONTRIBUTING.md", "skills/*/SKILL.md", ".agents/skills/*/SKILL.md", ".codex/skills",
+                "Sources/*.swift", "Sources/e2e/UI/*.py", "scripts"]
+    listed = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *patterns],
+                            cwd=root, capture_output=True, text=True, check=True)
+    for name in sorted(set(listed.stdout.split("\0")) - EXEMPT - {""}):
+        path = root / name
+        if path.is_file():
+            text = path.read_text()
+            yield name, swift_prose(text) if path.suffix == ".swift" else text
     yield from help_texts(os.environ.get("E2E_BIN", str(root / ".build/debug/e2e")))
 
 
-hits = []
-terms = avoided_terms()
-for name, text in documents():
+def hits_in(name, text):
+    terms, retired_replacements = avoided_terms(), retired_names()
     for number, line in enumerate(text.splitlines(), 1):
+        shown = line.strip()[:160]
         for term in terms:
-            for match in re.finditer(r"(?<![\w-])" + re.escape(term) + r"(?![\w-])", line, re.I):
+            for match in re.finditer(whole(term), line, re.I):
                 context = line[max(0, match.start() - 30):match.end() + 30]
-                if any(re.search(allowed, context) for allowed in ALLOWED.get(term, [])):
-                    continue
-                hits.append(f"{name}:{number}: '{term}' in: {line.strip()[:160]}")
-        if name == RETIRED_TABLE:
-            continue
-        for retired, replacement in RETIRED.items():
+                if not any(re.search(allowed, context) for allowed in ALLOWED.get(term, [])):
+                    yield f"{name}:{number}: '{term}' in: {shown}"
+        for retired, replacement in retired_replacements.items():
             if (match := re.search(retired, line, re.I)) and not re.search(replacement, line, re.I):
-                hits.append(f"{name}:{number}: retired '{match.group()}' in: {line.strip()[:160]}")
+                yield f"{name}:{number}: retired '{match.group()}' in: {shown}"
 
-print("\n".join(hits) if hits else "No avoided terms found.")
-sys.exit(1 if hits else 0)
+
+def main():
+    hits = [hit for name, text in documents() for hit in hits_in(name, text)]
+    print("\n".join(hits) if hits else "No avoided terms found.")
+    return 1 if hits else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
