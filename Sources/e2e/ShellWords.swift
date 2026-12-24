@@ -46,14 +46,15 @@ struct ShellWords: Equatable, ExpressibleByArrayLiteral {
         self.words = words
     }
 
-    /// One line that a POSIX shell splits back into `words`.
+    /// One line that a POSIX shell or zsh splits back into `words`.
     var line: String {
         words.map(Self.quoted).joined(separator: " ")
     }
 
     private static func quoted(_ word: String) -> String {
         let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./_-")
-        if !word.isEmpty, word.unicodeScalars.allSatisfy(plain.contains) {
+        // zsh replaces a word that starts with `=` by the path of the command it names.
+        if !word.isEmpty, !word.hasPrefix("="), word.unicodeScalars.allSatisfy(plain.contains) {
             return word
         }
         if word.contains("'"), !word.contains(where: { "\"$`\\!".contains($0) }) {

@@ -246,9 +246,25 @@ struct CommandRenderSuite {
         ["ssh", "u@h", "cd '/Users/builder/project'\''s' && 'echo' 'ok'"],
         ["echo", "it's \"$HOME\" `x` !"],
         ["echo", ""],
-    ])
-    func `rendered command reads back as the same argv in sh`(argv: [String]) throws {
-        #expect(try shellWords(ShellWords(argv).line) == argv)
+        ["echo", "=ls", "a=b", "--opt==ls", "="],
+        ["echo", "~", "#x", "^a", "{a,b}", "*", "[x]", "a;b", "a&b", "%1"],
+    ], [["/bin/sh"], ["/bin/bash", "--norc"], ["/bin/zsh", "-f"]])
+    func `rendered command reads back as the same argv in every shell it may be pasted into`(argv: [String], shell: [String]) throws {
+        #expect(try shellWords(ShellWords(argv).line, shell: shell) == argv)
+    }
+
+    @Test(arguments: [["/bin/sh"], ["/bin/bash", "--norc"], ["/bin/zsh", "-f"]])
+    func `the worker's shell enters the worker root and passes the project command's words unchanged`(shell: [String]) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("it's a root; \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let words = ["it's", "a b", "=ls", "$HOME", "`x`", "semi;colon", "*", ""]
+        let config = try Self.config(["E2E_WORKER_ROOT": root.path])
+        let command = try #require(SSHRsync.executeArgs(
+            config: config, projectCommand: ["sh", "-c", #"printf '%s\0' "$(basename "$PWD")" "$@""#, "sh"] + words, runID: "487edce1"
+        ).last).replacingOccurrences(of: WorkerLock.directory, with: "/nonexistent")
+
+        #expect(try output(of: shell + ["-c", command]) == [root.lastPathComponent] + words)
     }
 
     /// macOS's openrsync and the rsync first on `PATH`, when installed.
@@ -287,17 +303,22 @@ struct CommandRenderSuite {
         return recorded.split(separator: "\0", omittingEmptySubsequences: false).dropLast().map(String.init)
     }
 
-    /// The words `/bin/sh` splits `line` into, quotes and escapes resolved.
-    private func shellWords(_ line: String) throws -> [String] {
+    /// The words `shell` splits `line` into, quotes and escapes resolved.
+    private func shellWords(_ line: String, shell: [String]) throws -> [String] {
+        try output(of: shell + ["-c", "printf '%s\\0' " + line])
+    }
+
+    /// The NUL-terminated words `command` prints when run from `/`.
+    private func output(of command: [String]) throws -> [String] {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.executableURL = URL(fileURLWithPath: command[0])
         process.currentDirectoryURL = URL(fileURLWithPath: "/")
-        process.arguments = ["-c", "printf '%s\\n' " + line]
+        process.arguments = Array(command.dropFirst())
         let pipe = Pipe()
         process.standardOutput = pipe
         try process.run()
-        process.waitUntilExit()
         let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        return Array(output.components(separatedBy: "\n").dropLast())
+        process.waitUntilExit()
+        return Array(output.components(separatedBy: "\0").dropLast())
     }
 }
