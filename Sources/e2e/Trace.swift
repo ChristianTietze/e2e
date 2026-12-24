@@ -14,11 +14,11 @@ struct TraceEvent: Codable, Equatable {
     enum Note: Equatable, Encodable {
         /// The command exited non-zero.
         case failed
-        /// The runner threw instead of returning an exit code.
+        /// The command could not be started, so it has no exit code.
         case error
         /// The pull failed after the project command had, so the project command's exit code stands.
         case ignoredDueToProjectCommandFailure
-        /// What the runner threw, on `command_error`.
+        /// Why the command could not be started, on `command_error`.
         case errorText(String)
 
         var wireValue: String {
