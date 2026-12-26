@@ -17,7 +17,7 @@ struct E2EConfig {
     let clearWorkerOut: Bool
     let printCommand: Bool
     let traceFile: HostPath?
-    /// The release the project's usages of e2e were last checked against, as written.
+    /// The release the project's usages of e2e were last checked against.
     let version: Version?
 }
 

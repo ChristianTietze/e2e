@@ -404,7 +404,7 @@ Ordinary `exec` and `provision` forward the project command's exit code. Retry o
 5. The worker file: `~/.config/e2e/worker.env`
 6. The key's default
 
-Each file has one owner, and none has to exist:
+Each file has one owner. None has to exist, except one named with `--env-file`, and one that exists but cannot be read as UTF-8 is a config error:
 
 | File | Owner | Holds |
 |---|---|---|

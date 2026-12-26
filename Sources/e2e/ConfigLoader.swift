@@ -14,6 +14,7 @@ enum ConfigLoaderError: Error, Equatable {
     case connectionKeysInProjectFile([ConfigKey], projectFile: String, workerFile: String)
     /// The project file's `E2E_VERSION` is not a release's version.
     case invalidVersion(value: String, projectFile: String)
+    case unreadableFile(path: String, reason: String)
     /// The history equals host out or one lies inside the other, so a pull would overwrite the history.
     case historyOverlapsHostOut(history: HostPath, hostOut: HostPath)
     /// `source`, a key or a file, holds the rsync rule '!', which clears every pattern given before it.
@@ -41,6 +42,8 @@ enum ConfigLoaderError: Error, Equatable {
             keys.map { "\($0.rawValue) belongs in \(workerFile), not in the committed \(projectFile); move it there" }
         case let .invalidVersion(value, projectFile):
             ["set \(ConfigKey.version.rawValue) in \(projectFile) to a release such as \(Version.current) (current: '\(value)')"]
+        case let .unreadableFile(path, reason):
+            ["could not read \(path): \(reason)"]
         case let .historyOverlapsHostOut(history, hostOut):
             ["set E2E_HISTORY_DIR and E2E_HOST_OUT so that neither lies inside the other, since each pull overwrites host out (current: E2E_HISTORY_DIR '\(history.path)', E2E_HOST_OUT '\(hostOut.path)')"]
         case let .clearingExcludePattern(source):
@@ -61,6 +64,11 @@ enum ConfigLoader {
 
     /// Resolves the current keys even when retired ones are set; `ConfigSources.retiredKeys` lists those.
     static func resolve(_ sources: ConfigSources) throws(ConfigLoaderError) -> E2EConfig {
+        for file in sources.files {
+            if let reason = file.readFailure {
+                throw .unreadableFile(path: file.path, reason: reason)
+            }
+        }
         let misplaced = sources.connectionKeysInProjectFile
         if let projectFile = sources.projectFile, !misplaced.isEmpty {
             throw .connectionKeysInProjectFile(

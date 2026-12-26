@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An env file, worker file or project file that exists but cannot be read as UTF-8 is a config error that names it, and so is a file named with `--env-file` that does not exist. Both were ignored, so a run could go to another worker root than the file sets. A script that passes `--env-file` for a file that may be missing has to leave the option out then. (#45)
 - `config set` accepts a value that starts with a dash, for example `e2e config set E2E_SSH_OPTS "-o BatchMode=yes"`. It took such a value for an unknown option. (#45)
 - `config set` exits `1` and names the file when it exists but cannot be read as UTF-8, instead of replacing its content. (#45)
 - `config set` updates the file that a symlinked env file or worker file leads to, instead of replacing the link with a file of its own. (#45)

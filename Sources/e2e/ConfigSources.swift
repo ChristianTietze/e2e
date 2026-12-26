@@ -4,15 +4,27 @@ import Foundation
 struct ConfigFile {
     let path: String
     let values: [String: String]
+    /// Why the file could not be read, in which case `values` is empty; loading the config reports it.
+    let readFailure: String?
 
-    init(path: String, values: [String: String]) {
+    init(path: String, values: [String: String], readFailure: String? = nil) {
         self.path = path
         self.values = values
+        self.readFailure = readFailure
     }
 
-    /// Reads the file at `path`; one that does not exist or is not UTF-8 sets nothing.
-    init(path: String, relativeTo workingDirectory: String) {
-        self.init(path: path, values: Self.values(at: path, workingDirectory: workingDirectory))
+    /// Reads the file at `path`; one that does not exist sets nothing, and is a read failure only when `isRequired`.
+    init(path: String, relativeTo workingDirectory: String, isRequired: Bool = false) {
+        let file = URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: workingDirectory, isDirectory: true)).path
+        do {
+            let content = try String.configFileContents(file)
+            self.init(
+                path: path, values: content.map(Self.values(in:)) ?? [:],
+                readFailure: content == nil && isRequired ? "there is no such file" : nil
+            )
+        } catch {
+            self.init(path: path, values: [:], readFailure: error.localizedDescription)
+        }
     }
 
     /// The project's `e2e/project.env`, when there is one.
@@ -22,6 +34,9 @@ struct ConfigFile {
 
     /// The release this file, a project file, says the project's usages were last checked against.
     func usagesVersion() throws(ConfigLoaderError) -> Version? {
+        if let readFailure {
+            throw .unreadableFile(path: path, reason: readFailure)
+        }
         guard let value = values[ConfigKey.version.rawValue], !value.isEmpty else { return nil }
         guard let version = Version(value) else {
             throw .invalidVersion(value: value, projectFile: path)
@@ -29,14 +44,7 @@ struct ConfigFile {
         return version
     }
 
-    private static func values(at path: String, workingDirectory: String) -> [String: String] {
-        let path = URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: workingDirectory, isDirectory: true)).path
-        guard FileManager.default.fileExists(atPath: path),
-              let content = try? String(contentsOfFile: path, encoding: .utf8)
-        else {
-            return [:]
-        }
-
+    private static func values(in content: String) -> [String: String] {
         var result: [String: String] = [:]
         for rawLine in content.split(whereSeparator: \.isNewline) {
             let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
@@ -162,14 +170,16 @@ struct ConfigSources {
     var files: [ConfigFile] = []
     let environment: [String: String]
 
-    /// `envFilePath` is relative to `workingDirectory`, also inside a project.
-    static func read(environment: [String: String], envFilePath: String, workingDirectory: String) -> ConfigSources {
+    /// `envFilePath` is relative to `workingDirectory`, also inside a project; the file may be missing unless `requiresEnvFile`.
+    static func read(
+        environment: [String: String], envFilePath: String, requiresEnvFile: Bool = false, workingDirectory: String
+    ) -> ConfigSources {
         let workerFilePath = environment["HOME"].flatMap { home in
             home.isEmpty ? nil : (home as NSString).appendingPathComponent(".config/e2e/worker.env")
         }
         let project = ProjectDirectory(containing: workingDirectory)
         let projectFile = ConfigFile.projectFile(of: project)
-        let envFile = ConfigFile(path: envFilePath, relativeTo: workingDirectory)
+        let envFile = ConfigFile(path: envFilePath, relativeTo: workingDirectory, isRequired: requiresEnvFile)
         let sharedFiles = [workerFilePath.map { ConfigFile(path: $0, relativeTo: workingDirectory) }, projectFile]
             .compactMap { $0 }
             .filter { HostPath($0.path, relativeTo: workingDirectory) != HostPath(envFilePath, relativeTo: workingDirectory) }

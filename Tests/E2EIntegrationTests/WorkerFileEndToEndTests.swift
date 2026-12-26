@@ -225,4 +225,30 @@ struct WorkerFileEndToEndTests {
         #expect(result.exitCode == 1)
         #expect(result.stderr.hasPrefix("error: could not "))
     }
+
+    @Test(arguments: [["exec", "--", "make"], ["ui", "status"], ["doctor"], ["config"]])
+    func `an env file named on the command line has to exist`(arguments: [String]) async throws {
+        try writeWorkerFile(Self.login)
+
+        let result = try await e2e.run([arguments[0], "-e", "tpyo.env"] + arguments.dropFirst())
+
+        #expect(result.exitCode == 1)
+        #expect((result.stdout + result.stderr).contains("could not read tpyo.env: there is no such file"))
+        #expect(result.fakeCalls == [])
+    }
+
+    @Test(arguments: ["~/.config/e2e/worker.env", "e2e/project.env", "e2e/local.env"])
+    func `a config file that is not UTF-8 is an error that names it`(file: String) async throws {
+        try writeWorkerFile(Self.login)
+        try e2e.write("", to: file)
+        let path = file.hasPrefix("~/") ? e2e.home.appendingPathComponent(String(file.dropFirst(2))) : e2e.hostRoot.appendingPathComponent(file)
+        try Data([0x45, 0x3D, 0xFC, 0x0A]).write(to: path)
+
+        let result = try await e2e.run(["exec", "--", "make"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr.contains("error: config: could not read "))
+        #expect(result.stderr.contains("\(file.replacingOccurrences(of: "~/", with: "")): "))
+        #expect(result.fakeCalls == [])
+    }
 }

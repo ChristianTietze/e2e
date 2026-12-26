@@ -13,6 +13,15 @@ func configFileDestination(_ path: String) -> String {
 }
 
 extension String {
+    /// The text of the file at `path`, or nil when there is no file; throws when there is one that cannot be read as UTF-8.
+    static func configFileContents(_ path: String) throws -> String? {
+        do {
+            return try String(contentsOfFile: path, encoding: .utf8)
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        }
+    }
+
     /// Replaces the file at `path` atomically. A symlink there stays, and the file it leads to is replaced, or created with its folder when missing.
     func writeConfigFile(_ path: String) throws {
         let file = configFileDestination(path)

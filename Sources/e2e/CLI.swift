@@ -735,9 +735,10 @@ struct CLI {
         let sources = ConfigSources.read(
             environment: ProcessInfo.processInfo.environment,
             envFilePath: self.envFile(envFile),
+            requiresEnvFile: envFile != nil,
             workingDirectory: FileManager.default.currentDirectoryPath
         )
-        // An invalid version gets no notice, because loading reports it as an error.
+        // An invalid version or unreadable project file gets no notice, because loading reports it as an error.
         if let projectFile = sources.projectFile, case let .success(usages) = Result(catching: projectFile.usagesVersion),
            let notice = ChangelogCommand.notice(forUsagesAt: usages) {
             fputs("[e2e] \(notice)\n", stderr)

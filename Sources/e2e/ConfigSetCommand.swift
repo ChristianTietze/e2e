@@ -12,7 +12,7 @@ enum ConfigSetCommand {
             return "'\(key)' requires a boolean value (0, 1, true, false)"
         case let .outOfRange(_, _, allowed)?:
             return "'\(key)' requires \(allowed.integerDescription)"
-        case .missingRequiredKey?, .hiddenRequiredKey?, .retiredKeys?, .connectionKeysInProjectFile?, .historyOverlapsHostOut?, .clearingExcludePattern?, .invalidVersion?, nil:
+        case .missingRequiredKey?, .hiddenRequiredKey?, .retiredKeys?, .connectionKeysInProjectFile?, .historyOverlapsHostOut?, .clearingExcludePattern?, .invalidVersion?, .unreadableFile?, nil:
             return nil
         }
     }
@@ -94,7 +94,7 @@ enum ConfigSetCommand {
         envFile: String,
         promptReader: () -> String? = { readLine() },
         promptWriter: (String) -> Void = { fputs($0, stderr) },
-        fileReader: (String) throws -> String? = contentsIfPresent,
+        fileReader: (String) throws -> String? = String.configFileContents,
         fileWriter: (String, String) throws -> Void = { path, content in try content.writeConfigFile(path) }
     ) -> Int32 {
         if let key {
@@ -186,15 +186,6 @@ enum ConfigSetCommand {
             return try reader(envFile) ?? ""
         } catch {
             writer("error: could not read \(envFile): \(error.localizedDescription)\n")
-            return nil
-        }
-    }
-
-    /// The file's text, or nil when there is no file; throws when there is one that cannot be read as UTF-8.
-    private static func contentsIfPresent(_ path: String) throws -> String? {
-        do {
-            return try String(contentsOfFile: path, encoding: .utf8)
-        } catch CocoaError.fileReadNoSuchFile {
             return nil
         }
     }
