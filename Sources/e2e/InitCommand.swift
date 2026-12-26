@@ -28,7 +28,7 @@ struct InitCommand {
         writer("[e2e] next: \(nextStep(environment: environment))")
     }
 
-    private static func projectFileTemplate(version: String?) -> String {
+    private static func projectFileTemplate(version: Version?) -> String {
         let versionLines = version.map { """
             # The e2e release that this project's scripts and agent instructions were last checked against.
             E2E_VERSION=\($0)

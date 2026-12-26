@@ -17,6 +17,16 @@ struct VersionTests {
             .compactMap { $0.firstMatch(of: /^## \[(\d+\.\d+\.\d+)\]/)?.output.1 }
             .first
 
-        #expect(newestRelease.map(String.init) == Version.current)
+        #expect(newestRelease.map(String.init) == Version.current.description)
+    }
+
+    @Test(arguments: [("0.9.0", "0.10.0"), ("0.10.0", "0.10.1"), ("0.99.99", "1.0.0")])
+    func `versions compare as numbers`(older: String, newer: String) throws {
+        #expect(try #require(Version(older)) < #require(Version(newer)))
+    }
+
+    @Test(arguments: ["", "1", "0.13", "0.13.0.1", "v0.13.0", "0.13.x", "0.013.0", "+0.13.0", "0.-1.0", "0..13.0", " 0.13.0", "0.13.0-beta"])
+    func `anything but three numbers is not a version`(text: String) {
+        #expect(Version(text) == nil)
     }
 }
