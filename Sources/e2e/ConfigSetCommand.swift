@@ -192,7 +192,7 @@ enum ConfigSetCommand {
 
     /// Why `key` is not written to `envFile`, or nil when that file is a place for it.
     private static func refusal(of key: ConfigKey, in envFile: String) -> String? {
-        let isProjectFile = [envFile, configFileDestination(envFile)].contains { directoryOfProjectFile($0) != nil }
+        let isProjectFile = !directoriesOfProjectFile(envFile).isEmpty
         return switch key.place {
         case .projectFileOnly:
             "'\(key.rawValue)' records a check of the project's usages; run `e2e changelog --done` after one"
@@ -205,19 +205,22 @@ enum ConfigSetCommand {
 
     /// Why a missing `envFile` is not created, when it would be a project file below the directory of an existing project; else nil.
     private static func secondProjectRefusal(creating envFile: String) -> String? {
-        guard let directory = directoryOfProjectFile(envFile) else { return nil }
-        let project = ProjectDirectory(containing: directory)
-        guard project.hasProjectFile, project.path != directory else { return nil }
-        return "\(directory) belongs to the project of \(project.named(ProjectDirectory.projectFile)); run this in \(project.path), "
-            + "or first run `e2e init` in \(directory) to make it a project of its own"
+        for directory in directoriesOfProjectFile(envFile) {
+            let project = ProjectDirectory(containing: directory)
+            guard project.hasProjectFile, project.path != directory else { continue }
+            return "\(directory) belongs to the project of \(project.named(ProjectDirectory.projectFile)); run this in \(project.path), "
+                + "or first run `e2e init` in \(directory) to make it a project of its own"
+        }
+        return nil
     }
 
-    /// The directory whose `e2e/project.env` the path `envFile` names, or nil when it names another file.
-    private static func directoryOfProjectFile(_ envFile: String) -> String? {
-        let path = HostPath(envFile, relativeTo: FileManager.default.currentDirectoryPath).path
+    /// The directories whose `e2e/project.env` is `envFile`, as written or where symlinks lead; empty when it is another file.
+    private static func directoriesOfProjectFile(_ envFile: String) -> [String] {
+        let workingDirectory = FileManager.default.currentDirectoryPath
+        let written = HostPath(envFile, relativeTo: workingDirectory)
+        let destination = HostPath(configFileDestination(envFile), relativeTo: workingDirectory).resolved
         let suffix = "/\(ProjectDirectory.projectFile)"
-        guard path.hasSuffix(suffix) else { return nil }
-        return path == suffix ? "/" : String(path.dropLast(suffix.count))
+        return [written.path, destination.path].filter { $0.hasSuffix(suffix) }.map { $0 == suffix ? "/" : String($0.dropLast(suffix.count)) }
     }
 
     /// The retired key that `key` replaces, when `existing` sets it.

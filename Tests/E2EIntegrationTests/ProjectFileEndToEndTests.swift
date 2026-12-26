@@ -539,4 +539,21 @@ struct OldEnvFileEndToEndTests {
         #expect(result.stderr.contains("'E2E_SSH_USER' belongs in ~/.config/e2e/worker.env, not in the committed project file"))
         #expect(try String(contentsOf: e2e.hostRoot.appendingPathComponent("e2e/project.env"), encoding: .utf8) == "E2E_LOCK_WAIT=1\n")
     }
+
+    @Test
+    func `config set checks where symlinks lead before it writes a project file`() async throws {
+        try e2e.write("E2E_LOCK_WAIT=1\n", to: "e2e/project.env")
+        try e2e.write("", to: "sub/file")
+        let root = e2e.hostRoot.path
+        try FileManager.default.createSymbolicLink(atPath: "\(root)/cfg", withDestinationPath: "e2e")
+        try FileManager.default.createSymbolicLink(atPath: "\(root)/link.env", withDestinationPath: "sub/e2e/project.env")
+
+        let key = try await e2e.run(["config", "set", "-e", "cfg/project.env", "E2E_SSH_USER", "runner"])
+        let secondProject = try await e2e.run(["config", "set", "-e", "link.env", "E2E_WORKER_ROOT", "/w"])
+
+        #expect(key.exitCode == 1)
+        #expect(try String(contentsOfFile: "\(root)/e2e/project.env", encoding: .utf8) == "E2E_LOCK_WAIT=1\n")
+        #expect(secondProject.exitCode == 1)
+        #expect(!FileManager.default.fileExists(atPath: "\(root)/sub/e2e"))
+    }
 }

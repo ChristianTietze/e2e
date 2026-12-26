@@ -695,8 +695,8 @@ struct CLI {
                 options.envFile = arguments[index + 1]
                 index += 2
             default:
-                // A value may start with a dash, as ssh and rsync options do.
-                if arg.hasPrefix("-"), key == nil || value != nil {
+                let takesOptions = key.flatMap(ConfigKey.init(rawValue:))?.valueKind == .words && value == nil
+                if arg.hasPrefix("-"), !takesOptions {
                     throw UsageError(message: "unknown config set option '\(arg)'")
                 }
                 if key == nil {

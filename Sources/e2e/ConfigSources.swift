@@ -20,7 +20,7 @@ struct ConfigFile {
             let content = try String.configFileContents(file)
             self.init(
                 path: path, values: content.map(Self.values(in:)) ?? [:],
-                readFailure: content == nil && isRequired ? "there is no such file" : nil
+                readFailure: content == nil && isRequired ? "No such file or directory" : nil
             )
         } catch {
             self.init(path: path, values: [:], readFailure: error.localizedDescription)

@@ -233,7 +233,7 @@ struct WorkerFileEndToEndTests {
         let result = try await e2e.run([arguments[0], "-e", "tpyo.env"] + arguments.dropFirst())
 
         #expect(result.exitCode == 1)
-        #expect((result.stdout + result.stderr).contains("could not read tpyo.env: there is no such file"))
+        #expect((result.stdout + result.stderr).contains("check tpyo.env, which cannot be read (No such file or directory)"))
         #expect(result.fakeCalls == [])
     }
 
@@ -247,8 +247,53 @@ struct WorkerFileEndToEndTests {
         let result = try await e2e.run(["exec", "--", "make"])
 
         #expect(result.exitCode == 1)
-        #expect(result.stderr.contains("error: config: could not read "))
-        #expect(result.stderr.contains("\(file.replacingOccurrences(of: "~/", with: "")): "))
+        #expect(result.stderr.contains("error: config: check "))
+        #expect(result.stderr.contains("\(file.replacingOccurrences(of: "~/", with: "")), which cannot be read (not UTF-8 text)\n"))
         #expect(result.fakeCalls == [])
+    }
+
+    @Test
+    func `a regular file named e2e leaves the project without config files`() async throws {
+        try writeWorkerFile(Self.login)
+        try e2e.write("#!/bin/sh\n", to: "e2e")
+
+        let result = try await e2e.run(["exec", "--", "make"])
+
+        #expect(result.exitCode == 0)
+    }
+
+    @Test
+    func `the env file may be an empty device or a pipe`() async throws {
+        try writeWorkerFile(Self.login)
+        let pipe = e2e.home.appendingPathComponent("pipe").path
+        #expect(mkfifo(pipe, 0o600) == 0)
+        let writer = Process()
+        writer.executableURL = URL(fileURLWithPath: "/bin/sh")
+        writer.arguments = ["-c", "echo E2E_SSH_PORT=2222 > \"$0\"", pipe]
+        try writer.run()
+        defer { writer.terminate() }
+
+        let fromPipe = try await e2e.run(["config", "-e", pipe, "E2E_SSH_PORT"])
+        let empty = try await e2e.run(["config", "-e", "/dev/null", "E2E_SSH_PORT"])
+
+        #expect(fromPipe.stdout.hasPrefix("2222 (from "))
+        #expect(empty.stdout == "22 (default)\n")
+        #expect(empty.exitCode == 0)
+    }
+
+    @Test
+    func `config set follows a relative symlink from the real folder it lies in`() async throws {
+        try e2e.write("", to: "~/dotfiles/e2e/other")
+        try FileManager.default.createDirectory(at: e2e.home.appendingPathComponent(".config"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: e2e.home.appendingPathComponent(".config/e2e").path, withDestinationPath: "../dotfiles/e2e")
+        try FileManager.default.createSymbolicLink(
+            atPath: e2e.home.appendingPathComponent("dotfiles/e2e/worker.env").path, withDestinationPath: "../private/worker.env"
+        )
+
+        let result = try await e2e.run(["config", "set", "-e", workerFile.path, "E2E_SSH_USER", "runner"])
+
+        #expect(result.exitCode == 0)
+        #expect(try String(contentsOf: e2e.home.appendingPathComponent("dotfiles/private/worker.env"), encoding: .utf8) == "E2E_SSH_USER=runner\n")
+        #expect(!FileManager.default.fileExists(atPath: e2e.home.appendingPathComponent(".config/private").path))
     }
 }

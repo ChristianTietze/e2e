@@ -43,7 +43,7 @@ enum ConfigLoaderError: Error, Equatable {
         case let .invalidVersion(value, projectFile):
             ["set \(ConfigKey.version.rawValue) in \(projectFile) to a release such as \(Version.current) (current: '\(value)')"]
         case let .unreadableFile(path, reason):
-            ["could not read \(path): \(reason)"]
+            ["check \(path), which cannot be read (\(reason))"]
         case let .historyOverlapsHostOut(history, hostOut):
             ["set E2E_HISTORY_DIR and E2E_HOST_OUT so that neither lies inside the other, since each pull overwrites host out (current: E2E_HISTORY_DIR '\(history.path)', E2E_HOST_OUT '\(hostOut.path)')"]
         case let .clearingExcludePattern(source):
