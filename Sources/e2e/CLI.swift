@@ -764,6 +764,7 @@ struct CLI {
             sshOpts: baseConfig.sshOpts,
             hostRoot: baseConfig.hostRoot,
             workerRoot: baseConfig.workerRoot,
+            emptyValueHidingWorkerRoot: baseConfig.emptyValueHidingWorkerRoot,
             workerOut: baseConfig.workerOut,
             lockWait: baseConfig.lockWait,
             hostOut: baseConfig.hostOut,

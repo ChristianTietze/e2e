@@ -144,6 +144,12 @@ struct ConfigFile {
     }
 }
 
+/// An empty value in `source` that overrides the one in `hiddenSource`.
+struct HidingEmptyValue: Equatable {
+    let source: String
+    let hiddenSource: String
+}
+
 /// Everything a config is resolved from.
 struct ConfigSources {
     /// What relative paths in the values resolve against, and where the project's config files are.
@@ -178,17 +184,33 @@ struct ConfigSources {
 
     /// The value the highest source that sets `key` gives it, and that source's name; nil when no source sets it, or when that value is empty and not a word list.
     func setting(_ key: ConfigKey) -> (value: String, source: String)? {
-        let isProjectOnly = key.place == .projectFileOnly
-        let files = isProjectOnly ? [projectFile].compactMap { $0 } : files
-        let fromEnvironment = isProjectOnly ? nil : environment[key.rawValue].map { (value: $0, source: "environment") }
-        let fromFile = files.reversed().lazy.compactMap { file in
-            file.values[key.rawValue].map { (value: $0, source: file.path) }
-        }.first
-        guard let setting = fromEnvironment ?? fromFile, !setting.value.isEmpty || key.valueKind == .words else {
+        guard let setting = settings(key).first, !setting.value.isEmpty || key.valueKind == .words else {
             return nil
         }
         return setting
     }
+
+    /// The empty value that keeps `key` unset although a lower source gives it a value, if there is one.
+    func hidingEmptyValue(_ key: ConfigKey) -> HidingEmptyValue? {
+        let settings = settings(key)
+        guard let highest = settings.first, highest.value.isEmpty, let hidden = settings.first(where: { !$0.value.isEmpty }) else {
+            return nil
+        }
+        return HidingEmptyValue(source: highest.source, hiddenSource: hidden.source)
+    }
+
+    /// What each source that sets `key` gives it, empty values included, highest precedence first.
+    private func settings(_ key: ConfigKey) -> [(value: String, source: String)] {
+        let isProjectOnly = key.place == .projectFileOnly
+        let files = isProjectOnly ? [projectFile].compactMap { $0 } : files
+        let fromEnvironment = isProjectOnly ? nil : environment[key.rawValue].map { (value: $0, source: Self.environmentName) }
+        return [fromEnvironment].compactMap { $0 } + files.reversed().compactMap { file in
+            file.values[key.rawValue].map { (value: $0, source: file.path) }
+        }
+    }
+
+    /// What `setting` calls the environment as a source.
+    static let environmentName = "environment"
 
     /// The connection keys that the project file sets, which is no place for them.
     var connectionKeysInProjectFile: [ConfigKey] {

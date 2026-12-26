@@ -104,6 +104,41 @@ struct WorkerFileEndToEndTests {
         #expect(result.stderr == "error: config: set \(key) in \(workerFile.path), the environment or --env-file\n")
     }
 
+    @Test(arguments: [
+        ("E2E_SSH_HOST=\n", [:], "e2e/local.env"),
+        ("E2E_SSH_HOST=file.local\n", ["E2E_SSH_HOST": ""], "the environment"),
+    ])
+    func `an empty value that hides a set ssh key is named instead of the worker file`(
+        localFile: String, environment: [String: String], source: String
+    ) async throws {
+        try writeWorkerFile(Self.login)
+        try e2e.write(localFile, to: "e2e/local.env")
+        let hidden = environment.isEmpty ? workerFile.path : "e2e/local.env"
+        let remedy = "set E2E_SSH_HOST in \(source), where it is empty and hides the value in \(hidden), or remove it there"
+
+        let exec = try await e2e.run(["exec", "--", "make"], environment: environment)
+        let doctor = try await e2e.run(["doctor"], environment: environment)
+
+        #expect(exec.exitCode == 1)
+        #expect(exec.stderr == "error: config: \(remedy)\n")
+        #expect(doctor.exitCode == 1)
+        #expect(doctor.stderr == "[ ] config loaded\n    hint: \(remedy) and rerun `e2e doctor`\n")
+    }
+
+    @Test
+    func `an empty value that hides a set worker root is named instead of the project file`() async throws {
+        try writeWorkerFile(Self.login)
+        try e2e.write(EndToEndHarness.currentUsages + "E2E_WORKER_ROOT=/w\n", to: "e2e/project.env")
+        try e2e.write("E2E_WORKER_ROOT=\n", to: "e2e/local.env")
+
+        let result = try await e2e.run(["exec", "--", "make"], unset: ["E2E_WORKER_ROOT"])
+
+        let project = try e2e.workingDirectory()
+        #expect(result.exitCode == 1)
+        #expect(result.stderr == "error: config: set E2E_WORKER_ROOT in \(project)/e2e/local.env, "
+            + "where it is empty and hides the value in \(project)/e2e/project.env, or remove it there\n")
+    }
+
     @Test
     func `doctor names the worker file for a missing ssh key`() async throws {
         let result = try await e2e.run(["doctor"])

@@ -4,6 +4,8 @@ struct E2EConfig {
     let sshOpts: ShellWords
     let hostRoot: HostPath
     let workerRoot: WorkerPath?
+    /// Why `workerRoot` is nil although a config source sets it.
+    let emptyValueHidingWorkerRoot: HidingEmptyValue?
     let workerOut: WorkerPath?
     let lockWait: LockWait
     let hostOut: HostPath
@@ -28,6 +30,9 @@ struct RunConfig {
 
     init(_ base: E2EConfig) throws(ConfigLoaderError) {
         guard let workerRoot = base.workerRoot, let workerOut = base.workerOut else {
+            if let empty = base.emptyValueHidingWorkerRoot {
+                throw .hiddenRequiredKey(.workerRoot, by: empty)
+            }
             throw .missingRequiredKey(
                 .workerRoot, file: base.project.hasProjectFile ? base.project.named(ProjectDirectory.projectFile) : nil
             )

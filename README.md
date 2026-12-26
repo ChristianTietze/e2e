@@ -106,7 +106,7 @@ Prints the resolved configuration after merging the worker file, the project fil
 - With no arguments, prints all `KEY=value` pairs (one per line).
 - With a key name, prints the value for that key.
 
-Each value is followed by its source: `(from environment)`, `(from <file path>)` with the env file, the project file or the worker file, `(default)`, or `(not set)` for a key with no value. An empty value in one of the files or the environment counts as unset, also over a value from a lower source, except for `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS`, where it means no options.
+Each value is followed by its source: `(from environment)`, `(from <file path>)` with the env file, the project file or the worker file, `(default)`, or `(not set)` for a key with no value. An empty value in one of the files or the environment counts as unset, also over a value from a lower source, except for `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS`, where it means no options. When it hides a value that a command needs, the error names where the empty value is set.
 
 When a retired key is still set, `e2e config` prints what the current keys resolve to, if they do, names each retired key on stderr as `error: config: ...` and exits `1`.
 

@@ -3,6 +3,8 @@ import Foundation
 enum ConfigLoaderError: Error, Equatable {
     /// `file` is the config file to offer for setting the key.
     case missingRequiredKey(ConfigKey, file: String? = nil)
+    /// The key has a value in one source, but an empty one in a source above it.
+    case hiddenRequiredKey(ConfigKey, by: HidingEmptyValue)
     case invalidInteger(key: ConfigKey, value: String)
     case invalidBoolean(key: ConfigKey, value: String)
     case outOfRange(key: ConfigKey, value: String, allowed: ClosedRange<Int>)
@@ -24,6 +26,9 @@ enum ConfigLoaderError: Error, Equatable {
             ["set \(key.rawValue) in \(file), the environment or --env-file"]
         case let .missingRequiredKey(key, nil):
             ["set \(key.rawValue) in env or --env-file"]
+        case let .hiddenRequiredKey(key, empty):
+            ["set \(key.rawValue) in \(empty.source == ConfigSources.environmentName ? "the environment" : empty.source), "
+                + "where it is empty and hides the value in \(empty.hiddenSource), or remove it there"]
         case let .invalidInteger(key, value):
             ["set \(key.rawValue) to a valid integer (current: '\(value)')"]
         case let .invalidBoolean(key, value):
@@ -97,6 +102,7 @@ enum ConfigLoader {
             sshOpts: ShellWords(parsing: try values.string(.sshOpts)),
             hostRoot: HostPath(hostRoot, relativeTo: projectDirectory),
             workerRoot: workerRoot,
+            emptyValueHidingWorkerRoot: sources.hidingEmptyValue(.workerRoot),
             workerOut: values.workerPath(.workerOut, workerRoot: workerRoot),
             lockWait: try values.integer(.lockWait),
             hostOut: hostOutPath,
@@ -127,6 +133,9 @@ enum ConfigLoader {
                 return value
             }
             guard case let .value(defaultValue) = key.defaultValue else {
+                if let empty = sources.hidingEmptyValue(key) {
+                    throw .hiddenRequiredKey(key, by: empty)
+                }
                 // Only the worker's login is required, and the worker file is its place.
                 throw .missingRequiredKey(key, file: sources.workerFilePath)
             }
