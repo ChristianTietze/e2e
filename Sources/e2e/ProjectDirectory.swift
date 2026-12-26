@@ -12,35 +12,47 @@ struct ProjectDirectory {
 
     let path: String
     let hasProjectFile: Bool
+    /// The nearest directory from the working directory up to, but not including, `path` that has a `.e2e.env`, which is not read.
+    private let directoryWithUnreadEnvFile: String?
 
     /// The nearest of `workingDirectory` and its parents that holds `e2e/project.env`, else `workingDirectory` itself.
     init(containing workingDirectory: String) {
         var candidate = workingDirectory
-        while !Self.hasProjectFile(candidate) {
+        var withOldEnvFile: String?
+        while !Self.exists(Self.projectFile, in: candidate) {
             let parent = (candidate as NSString).deletingLastPathComponent
             guard !parent.isEmpty, parent != candidate else {
                 path = workingDirectory
                 hasProjectFile = false
+                directoryWithUnreadEnvFile = nil
                 return
+            }
+            if withOldEnvFile == nil, Self.exists(Self.oldEnvFile, in: candidate) {
+                withOldEnvFile = candidate
             }
             candidate = parent
         }
         path = candidate
         hasProjectFile = true
+        directoryWithUnreadEnvFile = withOldEnvFile
     }
 
-    /// The env file to use when `--env-file` names none, and what to tell the user while the project still has `.e2e.env`.
-    func defaultEnvFile() -> (path: String, notice: String?) {
+    /// The env file to use when `--env-file` names none, and what to tell the user about each `.e2e.env` found.
+    func defaultEnvFile() -> (path: String, notices: [String]) {
+        let unread = directoryWithUnreadEnvFile.map {
+            ["\(HostPath(Self.oldEnvFile, relativeTo: $0).path) is not read, because \($0) belongs to the project in \(path); "
+                + "to keep it a project of its own, run `e2e init` in \($0)"]
+        } ?? []
         let local = named(Self.localFile)
         let old = named(Self.oldEnvFile)
-        guard exists(Self.oldEnvFile) else {
-            return (local, nil)
+        guard Self.exists(Self.oldEnvFile, in: path) else {
+            return (local, unread)
         }
-        if exists(Self.localFile) {
-            return (local, "\(old) is not read, because \(local) exists; move what you still need and delete \(old)")
+        if Self.exists(Self.localFile, in: path) {
+            return (local, unread + ["\(old) is not read, because \(local) exists; move what you still need and delete \(old)"])
         }
-        return (old, "\(old) is still read, but its places are new: move the project's keys to \(named(Self.projectFile)), "
-            + "this clone's overrides to \(local) and the ssh keys to ~/.config/e2e/worker.env")
+        return (old, unread + ["\(old) is still read, but its places are new: move the project's keys to \(named(Self.projectFile)), "
+            + "this clone's overrides to \(local) and the ssh keys to ~/.config/e2e/worker.env"])
     }
 
     /// `file`'s path as messages name it: absolute in a project, where it is used from any subdirectory, else as given.
@@ -48,11 +60,7 @@ struct ProjectDirectory {
         hasProjectFile ? HostPath(file, relativeTo: path).path : file
     }
 
-    private func exists(_ file: String) -> Bool {
-        FileManager.default.fileExists(atPath: HostPath(file, relativeTo: path).path)
-    }
-
-    private static func hasProjectFile(_ directory: String) -> Bool {
-        FileManager.default.fileExists(atPath: HostPath(projectFile, relativeTo: directory).path)
+    private static func exists(_ file: String, in directory: String) -> Bool {
+        FileManager.default.fileExists(atPath: HostPath(file, relativeTo: directory).path)
     }
 }

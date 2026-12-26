@@ -400,6 +400,37 @@ struct OldEnvFileEndToEndTests {
         #expect(result.stderr.hasPrefix("[e2e] \(directory)/.e2e.env is still read"))
     }
 
+    @Test(arguments: ["ios", "ios/sub"])
+    func `a .e2e.env between the current directory and the project directory is named as not read`(directory: String) async throws {
+        try e2e.write("E2E_WORKER_ROOT=/w/repo\n", to: "e2e/project.env")
+        try e2e.write("E2E_SSH_HOST=file.local\nE2E_SSH_USER=filer\n", to: "e2e/local.env")
+        try FileManager.default.removeItem(at: e2e.hostRoot.appendingPathComponent(".e2e.env"))
+        try e2e.write("E2E_SSH_HOST=file.local\nE2E_SSH_USER=filer\nE2E_WORKER_ROOT=/w/ios\n", to: "ios/.e2e.env")
+        try e2e.write("", to: "ios/sub/file")
+
+        let result = try await e2e.run(
+            ["config", "E2E_WORKER_ROOT"], unset: EndToEndHarness.defaultKeys, in: e2e.hostRoot.appendingPathComponent(directory)
+        )
+
+        let project = try e2e.workingDirectory()
+        #expect(result.stdout == "/w/repo (from \(project)/e2e/project.env)\n")
+        #expect(result.stderr == "[e2e] \(project)/ios/.e2e.env is not read, because \(project)/ios belongs to the project in \(project); "
+            + "to keep it a project of its own, run `e2e init` in \(project)/ios\n")
+    }
+
+    @Test
+    func `e2e init in a folder with its own .e2e.env keeps it a project of its own`() async throws {
+        try e2e.write("", to: "e2e/project.env")
+        try e2e.write("E2E_SSH_HOST=file.local\nE2E_SSH_USER=filer\nE2E_WORKER_ROOT=/w/ios\n", to: "ios/.e2e.env")
+        let ios = e2e.hostRoot.appendingPathComponent("ios")
+
+        let initialized = try await e2e.run(["init"], in: ios)
+        let result = try await e2e.run(["config", "E2E_WORKER_ROOT"], unset: EndToEndHarness.defaultKeys, in: ios)
+
+        #expect(initialized.exitCode == 0)
+        #expect(result.stdout == "/w/ios (from \(try e2e.workingDirectory())/ios/.e2e.env)\n")
+    }
+
     @Test
     func `config set updates .e2e.env while that is the file read`() async throws {
         let result = try await e2e.run(["config", "set", "E2E_SSH_HOST", "new.local"])

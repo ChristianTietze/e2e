@@ -638,13 +638,13 @@ struct CLI {
         return ConfigInvocation(options: options, subcommand: .setInteractive)
     }
 
-    /// `path`, else the env file the project uses, printing the notice about `.e2e.env` if there is one.
+    /// `path`, else the env file the project uses, printing the notices about `.e2e.env`.
     private func envFile(_ path: String?) -> String {
         if let path {
             return path
         }
-        let (path, notice) = ProjectDirectory(containing: FileManager.default.currentDirectoryPath).defaultEnvFile()
-        if let notice {
+        let (path, notices) = ProjectDirectory(containing: FileManager.default.currentDirectoryPath).defaultEnvFile()
+        for notice in notices {
             fputs("[e2e] \(notice)\n", stderr)
         }
         return path

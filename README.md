@@ -388,7 +388,7 @@ The project directory is the nearest directory, from the current one upward, tha
 
 The project file is committed, so an ssh key in it is a config error that names the worker file as its place. `E2E_VERSION` is the release that the project's scripts and agent instructions were last checked against. It is read from the project file only.
 
-`.e2e.env` is what `e2e/local.env` replaces. It is still read where there is no `e2e/local.env`, and one line on stderr then names the new files. To move a project, run `e2e init`, move its keys to their files and delete `.e2e.env`. With a project file, new runs and sessions go to `e2e/history/`; an existing `e2e-history/` stays where it is.
+`.e2e.env` is what `e2e/local.env` replaces. It is still read where there is no `e2e/local.env`, and one line on stderr then names the new files. A `.e2e.env` in a subdirectory of a project is not read; from there, `e2e` says so and names `e2e init` as the way to keep that subdirectory a project of its own. To move a project, run `e2e init`, move its keys to their files and delete `.e2e.env`. With a project file, new runs and sessions go to `e2e/history/`; an existing `e2e-history/` stays where it is.
 
 Every project on the host reads the worker file, so the ssh keys (`E2E_SSH_HOST`, `E2E_SSH_USER`, `E2E_SSH_PORT`, `E2E_SSH_OPTS`) need to be set only there. It is found through `HOME`. Write it with `config set`:
 
