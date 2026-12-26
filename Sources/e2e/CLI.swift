@@ -21,6 +21,7 @@ struct CLI {
         case doctor(DoctorInvocation)
         case config(ConfigInvocation)
         case lock(LockInvocation)
+        case changelog(ChangelogCommand.Action)
     }
 
     struct LockInvocation {
@@ -104,6 +105,7 @@ struct CLI {
           exec [options] -- <cmd...>       sync, execute, pull (optional --json result)
           provision --script <path>        run a setup script on the worker
           lock status|hold                 show or hold the worker's screen lock
+          changelog [options]              print what changed since the project's E2E_VERSION
           version, --version               print the version of e2e
 
         options (common):
@@ -178,6 +180,16 @@ struct CLI {
         e2e/excludes.rsync, and an e2e/.gitignore that covers e2e/local.env and
         e2e/history/. Existing files are kept; an existing e2e/.gitignore gets the
         lines it lacks.
+        """
+
+    static let changelogUsage = """
+        usage: e2e changelog [--since <X.Y.Z>]
+
+        Print the releases of e2e after the project's E2E_VERSION, oldest first, with
+        what each one asks a project to change. Without an E2E_VERSION, print them all.
+
+        options:
+          --since <X.Y.Z>  print the releases after this one instead
         """
 
     static let provisionUsage = """
@@ -275,6 +287,10 @@ struct CLI {
                 case let .hold(reason, command):
                     return try LockCommand.hold(config: config, reason: reason, command: command)
                 }
+            case let .changelog(action):
+                let project = ProjectDirectory(containing: FileManager.default.currentDirectoryPath)
+                try ChangelogCommand(project: project).run(action)
+                return 0
             case let .config(invocation):
                 switch invocation.subcommand {
                 case let .read(keyName):
@@ -398,6 +414,12 @@ struct CLI {
                 return .subcommandHelp(Self.lockUsage)
             }
             return .lock(try parseLockInvocation(arguments: rest))
+        case "changelog":
+            let rest = Array(userArguments.dropFirst())
+            if rest.contains("--help") || rest.contains("-h") {
+                return .subcommandHelp(Self.changelogUsage)
+            }
+            return .changelog(try parseChangelogAction(arguments: rest))
         default:
             throw UsageError(message: "unknown command '\(command)'")
         }
@@ -557,6 +579,27 @@ struct CLI {
             throw UsageError(message: "missing command after '--'")
         }
         return LockInvocation(options: parsed, action: .hold(reason: reason, command: command))
+    }
+
+    private func parseChangelogAction(arguments: [String]) throws -> ChangelogCommand.Action {
+        var since: Version?
+        var index = 0
+        while index < arguments.count {
+            switch arguments[index] {
+            case "--since":
+                guard index + 1 < arguments.count else {
+                    throw UsageError(message: "missing value for --since")
+                }
+                guard let version = Version(arguments[index + 1]) else {
+                    throw UsageError(message: "invalid --since '\(arguments[index + 1])'; expected a release such as \(Version.current)")
+                }
+                since = version
+                index += 2
+            default:
+                throw UsageError(message: "unknown changelog option '\(arguments[index])'")
+            }
+        }
+        return .show(since: since)
     }
 
     /// The `--connect-timeout` value at `index`.

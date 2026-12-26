@@ -4,6 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 swift build -c release --product e2e
 products=$(swift build -c release --show-bin-path)
+"$products/e2e" changelog --since 0.0.0 >/dev/null # Fails if the build linked the changelog instead of copying it.
 
 bin="$HOME/.local/bin"
 releases="$HOME/.local/share/e2e-ui/releases"
