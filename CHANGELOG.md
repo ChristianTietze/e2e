@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-26
+
+Upgrading from 0.13: projects keep working with `.e2e.env`, with a line on stderr that names the new files. To move one, put the ssh keys into `~/.config/e2e/worker.env` once per host, run `e2e init` in the project, move `E2E_WORKER_ROOT` and what else differs from the defaults into `e2e/project.env`, and one clone's overrides into `e2e/local.env`. Update scripts, agent instructions and `.gitignore` that name `.e2e.env` or `e2e-history`, delete `.e2e.env`, run `e2e doctor`, then `e2e changelog --done`. `e2e usage` prints how to use this release.
+
 ### Added
 
 - `~/.config/e2e/worker.env`, if it exists, is read below the env file, so the ssh keys can be set once per host. `e2e config` names it as the source of the values it supplies. Projects need no change; to use it, set the ssh keys there and remove them from the env files, where they still win. A retired key in it is refused like one in an env file. (#45)
