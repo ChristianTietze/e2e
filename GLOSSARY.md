@@ -26,12 +26,16 @@ _Avoid_: Endpoint, destination, SSH target
 A file of config keys in dotenv syntax that configures `e2e`; `.e2e.env` in the current directory unless named otherwise. Its keys never reach the project command.
 _Avoid_: Dotenv file, config file, .env
 
+**Worker file**:
+The env file `~/.config/e2e/worker.env`, which says how the host reaches the worker and applies to every project on the host, below each project's env file.
+_Avoid_: Global config, user config
+
 **Config key**:
 One `E2E_*` name and its value.
 _Avoid_: Setting, variable, option
 
 **Config**:
-The values a command works with, each taken from a command-line flag, the environment, the env file or the default, in that order of precedence.
+The values a command works with, each taken from a command-line flag, the environment, the env file, the worker file or the default, in that order of precedence.
 _Avoid_: Settings, options
 
 **Check**:

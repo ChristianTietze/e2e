@@ -7,10 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `~/.config/e2e/worker.env`, if it exists, is read below the env file, so the ssh keys can be set once per host. `e2e config` names it as the source of the values it supplies. Projects need no change; to use it, set the ssh keys there and remove them from the env files, where they still win. A retired key in it is refused like one in an env file. (#45)
+
 ### Changed
 
 - `E2E_HOST_ROOT` defaults to `.` and `E2E_HOST_OUT` to `./e2e-out`, so an env file can leave both out. Projects that set them need no change. (#44)
 - `E2E_WORKER_OUT` defaults to `e2e-out` in the worker root. Only `exec` and `provision` need `E2E_WORKER_ROOT`: `ui`, `lock` and `config` work without it, and `config` shows it as `(not set)`. Without it, `doctor` checks the connection and skips the worker tool and Xcode parity checks. Projects that set both need no change. (#44)
+- The error for a missing `E2E_SSH_HOST` or `E2E_SSH_USER` names the worker file: `set E2E_SSH_HOST in <home>/.config/e2e/worker.env, the environment or --env-file`. Scripts that match `set E2E_SSH_HOST in env or --env-file` need updating. (#45)
+- `config set` creates the missing folder of the file it writes. (#45)
 
 ## [0.13.0] - 2026-12-26
 

@@ -34,8 +34,10 @@ CHANGELOG.md lists every renamed string.
 ## Quick start
 
 ```bash
+e2e config set --env-file ~/.config/e2e/worker.env E2E_SSH_HOST vm.local  # once per host
+e2e config set --env-file ~/.config/e2e/worker.env E2E_SSH_USER builder   # once per host
 e2e init                        # scaffold .e2e.env and e2e/excludes.rsync
-nano .e2e.env                   # fill in the worker's hostname, paths, etc.
+nano .e2e.env                   # set the paths, and remove the ssh lines so the worker file's apply
 e2e doctor                      # verify the host, the worker and the connection
 e2e config                      # inspect resolved configuration
 e2e exec -- make smoke          # sync, execute, pull
@@ -98,12 +100,12 @@ Exits `0` when all checks pass, `1` if any check fails.
 e2e config [-e|--env-file <path>] [<key>]
 ```
 
-Prints the resolved configuration after merging the env file, environment variables and defaults, with the source of each value.
+Prints the resolved configuration after merging the worker file, the env file, environment variables and defaults, with the source of each value.
 
 - With no arguments, prints all `KEY=value` pairs (one per line).
 - With a key name, prints the value for that key.
 
-Each value is followed by its source: `(from environment)`, `(from <env file path>)`, `(default)`, or `(not set)` for a key with no value. An empty value in the env file or the environment counts as unset, except for `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS`, where it means no options.
+Each value is followed by its source: `(from environment)`, `(from <env file path>)`, `(from <worker file path>)`, `(default)`, or `(not set)` for a key with no value. An empty value in the worker file, the env file or the environment counts as unset, also over a value from a lower source, except for `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS`, where it means no options.
 
 When a retired key is still set, `e2e config` prints what the current keys resolve to, if they do, names each retired key on stderr as `error: config: ...` and exits `1`.
 
@@ -122,7 +124,7 @@ e2e config --env-file .e2e.local        # use alternate env file
 e2e config set [-e|--env-file <path>] [KEY VALUE]
 ```
 
-Updates a config key in the env file.
+Updates a config key in the env file, or in the file named with `--env-file`, creating the file and its folder when missing.
 
 - With `KEY VALUE`, writes the specified value non-interactively.
 - With no arguments, walks through every configuration key in order, showing the current value as the default. Press Enter to keep it, or type a new value. Only keys whose values change are written back to the file.
@@ -367,9 +369,19 @@ Ordinary `exec` and `provision` forward the project command's exit code. Retry o
 1. Flags (`-t`/`--connect-timeout`, `--no-clear-out`, `-v`)
 2. Process environment
 3. The env file: `.e2e.env`, or the path given with `-e`/`--env-file`
-4. The key's default
+4. The worker file: `~/.config/e2e/worker.env`, if it exists
+5. The key's default
 
 The env file uses dotenv syntax: `KEY=value` lines, optional `export`, single or double quotes, `#` comments. `${VAR}` is not expanded, and its keys configure e2e only: they never reach the project command's environment.
+
+The worker file is an env file for this host that every project reads, so the ssh keys (`E2E_SSH_HOST`, `E2E_SSH_USER`, `E2E_SSH_PORT`, `E2E_SSH_OPTS`) need to be set only there. It is found through `HOME`. Write it with `config set`:
+
+```bash
+e2e config set --env-file ~/.config/e2e/worker.env E2E_SSH_HOST vm.local
+e2e config set --env-file ~/.config/e2e/worker.env E2E_SSH_USER builder
+```
+
+A project that uses the worker file leaves the ssh keys out of its env file, because a value there wins.
 
 **Required keys:**
 

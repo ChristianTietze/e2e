@@ -147,6 +147,7 @@ struct CLI {
 
         Print resolved configuration (all keys or a single key).
         With 'set', update the env file interactively or by key/value.
+        ~/.config/e2e/worker.env, if it exists, supplies what the env file leaves unset.
 
         options:
           -e, --env-file <path>  env file, dotenv syntax (default: .e2e.env)
