@@ -244,4 +244,22 @@ struct DefaultDirectoriesEndToEndTests {
         #expect(result.stderr.contains("[ ] ssh reaches the worker"))
         #expect(result.stderr.contains("[-] worker tool reachable: rsync (skipped: no SSH connection)"))
     }
+
+    @Test
+    func `sync does not copy the folders in the host root that host out and the history lead to`() async throws {
+        let root = e2e.home.appendingPathComponent("worker").path
+        for (link, folder) in [("pulled", "results"), ("kept", "archive")] {
+            try e2e.write("", to: "\(folder)/file")
+            try FileManager.default.createSymbolicLink(atPath: e2e.hostRoot.appendingPathComponent(link).path, withDestinationPath: folder)
+        }
+        try e2e.write("", to: "source")
+
+        let result = try await e2e.run(
+            ["exec", "--", "true"],
+            environment: ["FAKE_SYNC_ON_HOST": "1", "E2E_WORKER_ROOT": root, "E2E_HOST_OUT": "pulled", "E2E_HISTORY_DIR": "kept"]
+        )
+
+        #expect(result.exitCode == 0)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root) == ["source"])
+    }
 }
