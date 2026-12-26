@@ -64,7 +64,9 @@ struct UsageEndToEndTests {
 
     @Test
     func `every command and flag in the guidance is accepted`() async throws {
-        let commands = Self.commands(in: try await usage().stdout)
+        let guidance = try await usage().stdout
+        let commands = Self.commands(in: guidance)
+        var knownFlags: Set<String> = []
         try e2e.write("", to: "e2e/setup.sh")
 
         #expect(commands.count > 30)
@@ -82,8 +84,17 @@ struct UsageEndToEndTests {
             for helpArguments in Self.helpCommands(for: arguments) {
                 help += try await e2e.run(helpArguments).stderr
             }
+            let helpFlags = Self.longAndShortFlags(in: help)
+            knownFlags.formUnion(helpFlags)
             for flag in flags {
-                #expect(help.contains(flag), "\(command): \(flag) is in no help text")
+                #expect(helpFlags.contains(flag), "\(command): \(flag) is in no help text")
+            }
+        }
+
+        // Spans such as `click --text` name a flag without a command line to run.
+        for span in Self.code(in: guidance).spans where !span.hasPrefix("e2e ") {
+            for flag in Self.longAndShortFlags(in: span) where flag.hasPrefix("--") {
+                #expect(knownFlags.contains(flag), "`\(span)`: \(flag) is in no help text")
             }
         }
     }
@@ -134,22 +145,33 @@ struct UsageEndToEndTests {
         )
     }
 
-    /// The `e2e` command lines in code spans and code blocks.
-    private static func commands(in guidance: String) -> [String] {
-        var commands: [String] = []
+    private static func code(in guidance: String) -> (spans: [String], blockLines: [Substring]) {
+        var spans: [String] = []
+        var blockLines: [Substring] = []
         var isInBlock = false
         for line in guidance.split(separator: "\n") {
             if line.hasPrefix("```") {
                 isInBlock.toggle()
             } else if isInBlock {
-                if let match = line.firstMatch(of: /^(?:\s*exec )?(?<command>e2e [^#]*)/) {
-                    commands.append(String(match.command))
-                }
+                blockLines.append(line)
             } else {
-                commands += line.matches(of: /`(e2e [^`]*)`/).map { String($0.1) }
+                spans += line.matches(of: /`([^`]*)`/).map { String($0.1) }
             }
         }
-        return commands
+        return (spans, blockLines)
+    }
+
+    /// The `e2e` command lines in code spans and code blocks.
+    private static func commands(in guidance: String) -> [String] {
+        let code = code(in: guidance)
+        return code.spans.filter { $0.hasPrefix("e2e ") }
+            + code.blockLines.compactMap { line in
+                line.firstMatch(of: /^(?:\s*exec )?(?<command>e2e [^#]*)/).map { String($0.command) }
+            }
+    }
+
+    private static func longAndShortFlags(in text: String) -> Set<String> {
+        Set(text.matches(of: /(?:^|[\s\[(|,\/])(?<flag>--?[A-Za-z][A-Za-z0-9-]*)/).map { String($0.flag) })
     }
 
     private static func helpCommands(for arguments: [String]) -> [[String]] {
