@@ -97,7 +97,7 @@ struct CLI {
 
         commands:
           ui <action>                      drive a macOS app on the worker
-          init                             scaffold .e2e.env and e2e/excludes.rsync
+          init                             create the project's config files in e2e/
           doctor [options]                 verify the host, the worker and the connection
           config [<key>]                   print resolved configuration
           config set [KEY VALUE]           update the env file
@@ -174,8 +174,10 @@ struct CLI {
     static let initUsage = """
         usage: e2e init
 
-        Create .e2e.env and e2e/excludes.rsync in the current directory.
-        Existing files are kept.
+        Create the project's config in the current directory: e2e/project.env,
+        e2e/excludes.rsync, and an e2e/.gitignore that covers e2e/local.env and
+        e2e/history/. Existing files are kept; an existing e2e/.gitignore gets the
+        lines it lacks.
         """
 
     static let provisionUsage = """
@@ -238,7 +240,7 @@ struct CLI {
                 }
                 return try await runOrdinaryExec(invocation.projectCommand, config: config, clearWorkerOut: config.clearWorkerOut)
             case .initCommand:
-                try runInit()
+                try InitCommand(directory: FileManager.default.currentDirectoryPath).run()
                 return 0
             case let .provision(invocation):
                 let config = try RunConfig(loadConfig(for: ExecOptions(
@@ -893,60 +895,6 @@ struct CLI {
             status = stat(path, &trace)
         }
         return status == 0 && trace.st_dev == output.st_dev && trace.st_ino == output.st_ino
-    }
-
-    func runInit(baseDirectory: String = FileManager.default.currentDirectoryPath) throws {
-        let fileManager = FileManager.default
-        let rootURL = URL(fileURLWithPath: baseDirectory, isDirectory: true)
-        let envPath = rootURL.appendingPathComponent(".e2e.env").path
-        let excludesDir = rootURL.appendingPathComponent("e2e", isDirectory: true).path
-        let excludesPath = rootURL.appendingPathComponent("e2e/excludes.rsync").path
-
-        if !fileManager.fileExists(atPath: envPath) {
-            let envTemplate = """
-            # e2e CLI configuration
-            E2E_SSH_HOST=vm.local
-            E2E_SSH_USER=runner
-            E2E_HOST_ROOT=.
-            E2E_WORKER_ROOT=/Users/runner/work/project
-            E2E_WORKER_OUT=/Users/runner/work/project/e2e-out
-            E2E_HOST_OUT=./e2e-out
-
-            # Optional
-            # E2E_SSH_PORT=22
-            # E2E_CONNECT_TIMEOUT=5
-            # E2E_LOCK_WAIT=0
-            # E2E_RSYNC_EXCLUDE_FILE=e2e/excludes.rsync
-            # E2E_HISTORY_DIR=e2e-history
-            # E2E_PRINT_COMMAND=0
-            # E2E_TRACE_FILE=.e2e-trace.jsonl
-            """
-            try envTemplate.write(toFile: envPath, atomically: true, encoding: .utf8)
-            print("[e2e] created .e2e.env")
-        } else {
-            print("[e2e] kept existing .e2e.env")
-        }
-
-        if !fileManager.fileExists(atPath: excludesDir) {
-            try fileManager.createDirectory(atPath: excludesDir, withIntermediateDirectories: true)
-        }
-
-        if !fileManager.fileExists(atPath: excludesPath) {
-            let excludesTemplate = """
-            .git/
-            .build/
-            .e2e.env
-            .e2e-trace.jsonl
-            .e2e-logs/
-            e2e-out/
-            """
-            try excludesTemplate.write(toFile: excludesPath, atomically: true, encoding: .utf8)
-            print("[e2e] created e2e/excludes.rsync")
-        } else {
-            print("[e2e] kept existing e2e/excludes.rsync")
-        }
-
-        print("[e2e] next: edit .e2e.env, add e2e-history/ to .gitignore, then run `e2e exec -- echo ok`")
     }
 
     func provisionProjectCommand(

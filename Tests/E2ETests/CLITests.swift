@@ -208,29 +208,6 @@ struct CLISuite {
         ])
     }
 
-    @Test
-    func `init scaffolds a loadable config that excludes itself from sync, and keeps existing files`() throws {
-        try withTemporaryDirectory { directory in
-            let envFile = directory.appendingPathComponent(".e2e.env")
-            let excludesFile = directory.appendingPathComponent("e2e/excludes.rsync")
-
-            try cli.runInit(baseDirectory: directory.path)
-
-            let config = try ConfigLoader.load(from: [:], envFilePath: envFile.path, workingDirectory: directory.path)
-            #expect(config.ssh.hostname == "vm.local")
-            #expect(config.workerOut?.path == "/Users/runner/work/project/e2e-out")
-            let excludes = try String(contentsOf: excludesFile, encoding: .utf8).split(separator: "\n")
-            #expect(excludes.contains(".e2e.env"))
-
-            try "custom=env\n".write(to: envFile, atomically: true, encoding: .utf8)
-            try "custom-excludes\n".write(to: excludesFile, atomically: true, encoding: .utf8)
-            try cli.runInit(baseDirectory: directory.path)
-
-            #expect(try String(contentsOf: envFile, encoding: .utf8) == "custom=env\n")
-            #expect(try String(contentsOf: excludesFile, encoding: .utf8) == "custom-excludes\n")
-        }
-    }
-
     @Test(arguments: ["repo/e2e/setup-worker.sh", "repo/./e2e/../e2e/setup-worker.sh"])
     func `provision runs a script inside the host root by its relative path`(scriptPath: String) throws {
         try withTemporaryDirectory { directory in
