@@ -98,7 +98,7 @@ enum ConfigSetCommand {
         fileWriter: (String, String) throws -> Void = { path, content in
             let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try content.write(toFile: path, atomically: true, encoding: .utf8)
+            try content.writeConfigFile(path)
         }
     ) -> Int32 {
         if let key {

@@ -50,7 +50,7 @@ struct ChangelogCommand {
         let content = try String(contentsOfFile: path, encoding: .utf8)
         let updated = Self.setting(Version.current, in: content)
         if updated != content {
-            try updated.write(toFile: path, atomically: true, encoding: .utf8)
+            try updated.writeConfigFile(path)
         }
         print("[e2e] \(ConfigKey.version.rawValue) is \(Version.current) in \(path)")
     }

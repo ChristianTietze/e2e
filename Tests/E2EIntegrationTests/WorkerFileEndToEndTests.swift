@@ -186,4 +186,20 @@ struct WorkerFileEndToEndTests {
         #expect(updated.exitCode == 0)
         #expect(try String(contentsOf: workerFile, encoding: .utf8) == "E2E_SSH_HOST=vm.local\n")
     }
+
+    @Test(arguments: [Self.login, nil])
+    func `config set writes the file that a symlinked worker file leads to, also when it is missing`(content: String?) async throws {
+        try e2e.write("", to: "~/dotfiles/README")
+        if let content { try e2e.write(content, to: "~/dotfiles/worker.env") }
+        let folder = workerFile.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: workerFile.path, withDestinationPath: "../../dotfiles/worker.env")
+
+        let result = try await e2e.run(["config", "set", "-e", workerFile.path, "E2E_SSH_HOST", "new.local"])
+
+        #expect(result.exitCode == 0)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: workerFile.path) == "../../dotfiles/worker.env")
+        let written = try String(contentsOf: e2e.home.appendingPathComponent("dotfiles/worker.env"), encoding: .utf8)
+        #expect(written == (content == nil ? "E2E_SSH_HOST=new.local\n" : "E2E_SSH_HOST=new.local\nE2E_SSH_USER=runner\n"))
+    }
 }

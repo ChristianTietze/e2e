@@ -131,6 +131,20 @@ struct ChangelogEndToEndTests {
     }
 
     @Test
+    func `--done writes the file that a symlinked project file leads to`() async throws {
+        try e2e.write("E2E_VERSION=0.10.0\n", to: "shared/project.env")
+        try e2e.write("", to: "e2e/excludes.rsync")
+        let projectFile = e2e.hostRoot.appendingPathComponent("e2e/project.env").path
+        try FileManager.default.createSymbolicLink(atPath: projectFile, withDestinationPath: "../shared/project.env")
+
+        let result = try await run(["changelog", "--done"])
+
+        #expect(result.exitCode == 0)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: projectFile) == "../shared/project.env")
+        #expect(try String(contentsOf: e2e.hostRoot.appendingPathComponent("shared/project.env"), encoding: .utf8) == EndToEndHarness.currentUsages)
+    }
+
+    @Test
     func `--done without a project file names e2e init and creates nothing`() async throws {
         let result = try await run(["changelog", "--done"])
 
