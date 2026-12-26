@@ -135,7 +135,7 @@ struct ChangelogEndToEndTests {
         let result = try await run(["changelog", "--done"])
 
         #expect(result.exitCode == 1)
-        #expect(result.stderr == "error: no e2e/project.env here or in a parent directory to record the release in; run `e2e init`\n")
+        #expect(result.stderr == "error: no e2e/project.env here or in a parent directory of this checkout to record the release in; run `e2e init`\n")
         #expect(!FileManager.default.fileExists(atPath: e2e.hostRoot.appendingPathComponent("e2e").path))
     }
 

@@ -81,6 +81,39 @@ struct ProjectFileEndToEndTests {
     }
 
     @Test
+    func `a Git worktree without a project file does not belong to the project of the checkout around it`() async throws {
+        try e2e.git(["init", "-q"])
+        try e2e.git(["commit", "-q", "--allow-empty", "-m", "Start"])
+        try e2e.git(["worktree", "add", "-q", ".claude/worktrees/w"])
+        try e2e.write(EndToEndHarness.currentUsages + "E2E_WORKER_ROOT=/worker/outer\n", to: "e2e/project.env")
+
+        for directory in [".claude/worktrees/w", ".claude/worktrees/w/sub"] {
+            let exec = try await run(["exec", "--", "true"], in: directory)
+            let hostRoot = try await run(["config", "E2E_HOST_ROOT"], in: directory)
+
+            #expect(exec.exitCode == 1)
+            #expect(exec.stderr == "error: config: set E2E_WORKER_ROOT in env or --env-file\n")
+            #expect(exec.fakeCalls == [])
+            #expect(hostRoot.stdout == "\(try e2e.workingDirectory())/\(directory) (default)\n")
+        }
+    }
+
+    @Test
+    func `a subdirectory of a checkout, and a worktree with a project file, find the project of their checkout`() async throws {
+        try e2e.git(["init", "-q"])
+        try e2e.write("", to: "e2e/project.env")
+        try e2e.git(["add", "."])
+        try e2e.git(["commit", "-q", "-m", "Start"])
+        try e2e.git(["worktree", "add", "-q", ".claude/worktrees/w"])
+
+        for (directory, project) in [("sub/folder", ""), (".claude/worktrees/w/sub", "/.claude/worktrees/w")] {
+            let result = try await run(["config", "E2E_HOST_ROOT"], in: directory)
+
+            #expect(result.stdout == "\(try e2e.workingDirectory())\(project) (default)\n")
+        }
+    }
+
+    @Test
     func `a file named with -e outside the project leaves the project directory as it is`() async throws {
         try e2e.write("", to: "e2e/project.env")
         try e2e.write("E2E_HOST_OUT=out\n", to: "~/other/shared.env")

@@ -183,6 +183,23 @@ final class EndToEndHarness {
         try content.write(to: file, atomically: true, encoding: .utf8)
     }
 
+    /// Git's stdout for `arguments` in the host root, without the developer's Git config; throws when Git fails.
+    @discardableResult
+    func git(_ arguments: [String]) throws -> String {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["-c", "user.name=Test", "-c", "user.email=test@example.com"] + arguments
+        process.currentDirectoryURL = hostRoot
+        process.environment = ["HOME": home.path, "GIT_CONFIG_NOSYSTEM": "1"]
+        process.standardOutput = output
+        try process.run()
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw HarnessError.gitFailed(arguments, process.terminationStatus) }
+        return text
+    }
+
     /// The host root as the binary sees it as its working directory, with symlinks resolved.
     func workingDirectory() throws -> String {
         guard let resolved = realpath(hostRoot.path, nil) else { throw CocoaError(.fileNoSuchFile) }
@@ -262,6 +279,7 @@ final class EndToEndHarness {
 
     enum HarnessError: Error {
         case binaryNotFound(String)
+        case gitFailed([String], Int32)
         case binaryNotExecutable(String)
     }
 }

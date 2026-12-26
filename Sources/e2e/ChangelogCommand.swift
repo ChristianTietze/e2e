@@ -11,7 +11,7 @@ struct ChangelogCommand {
 
     struct NoProjectFile: Error, LocalizedError {
         var errorDescription: String? {
-            "no \(ProjectDirectory.projectFile) here or in a parent directory to record the release in; run `e2e init`"
+            "no \(ProjectDirectory.projectFile) here or in a parent directory of this checkout to record the release in; run `e2e init`"
         }
     }
 

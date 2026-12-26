@@ -65,7 +65,7 @@ _Avoid_: Ignore file, rsync filter
 ## Directories
 
 **Project directory**:
-The directory on the host that holds the project file, and that relative paths in the config resolve against; without a project file, the current directory.
+The directory on the host that holds the project file, and that relative paths in the config resolve against; without a project file in the current directory or above it in the same Git checkout, the current directory.
 _Avoid_: Project dir, project root
 
 **Host root**:

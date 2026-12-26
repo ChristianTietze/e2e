@@ -24,20 +24,6 @@ struct InitEndToEndTests {
         })
     }
 
-    private func git(_ arguments: [String]) throws -> String {
-        let process = Process()
-        let output = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = arguments
-        process.currentDirectoryURL = e2e.hostRoot
-        process.environment = ["HOME": e2e.home.path, "GIT_CONFIG_NOSYSTEM": "1"]
-        process.standardOutput = output
-        try process.run()
-        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
-        return text
-    }
-
     @Test
     func `init in an empty folder creates the project's files and keeps the local ones out of Git`() async throws {
         let result = try await run(["init"])
@@ -64,8 +50,8 @@ struct InitEndToEndTests {
 
         try e2e.write("E2E_LOCK_WAIT=1\n", to: "e2e/local.env")
         try e2e.write("", to: "e2e/history/runs/r1/report")
-        _ = try git(["init", "-q"])
-        #expect(try git(["status", "--porcelain", "--untracked-files=all"]) == """
+        _ = try e2e.git(["init", "-q"])
+        #expect(try e2e.git(["status", "--porcelain", "--untracked-files=all"]) == """
             ?? e2e/.gitignore
             ?? e2e/excludes.rsync
             ?? e2e/project.env

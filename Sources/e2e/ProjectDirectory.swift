@@ -16,12 +16,13 @@ struct ProjectDirectory {
     private let directoryWithUnreadEnvFile: String?
 
     /// The nearest of `workingDirectory` and its parents that holds `e2e/project.env`, else `workingDirectory` itself.
+    /// The search ends at the root of a Git checkout, so a worktree or repository inside another checkout is not part of that one's project.
     init(containing workingDirectory: String) {
         var candidate = workingDirectory
         var withOldEnvFile: String?
         while !Self.exists(Self.projectFile, in: candidate) {
             let parent = (candidate as NSString).deletingLastPathComponent
-            guard !parent.isEmpty, parent != candidate else {
+            guard !parent.isEmpty, parent != candidate, !Self.exists(".git", in: candidate) else {
                 path = workingDirectory
                 hasProjectFile = false
                 directoryWithUnreadEnvFile = nil
