@@ -117,4 +117,14 @@ struct WorkerFileEndToEndTests {
 
             """)
     }
+
+    @Test
+    func `config set creates the worker file and its folder, then updates it`() async throws {
+        let created = try await e2e.run(["config", "set", "--env-file", workerFile.path, "E2E_SSH_HOST", "old.local"])
+        let updated = try await e2e.run(["config", "set", "--env-file", workerFile.path, "E2E_SSH_HOST", "vm.local"])
+
+        #expect(created.exitCode == 0)
+        #expect(updated.exitCode == 0)
+        #expect(try String(contentsOf: workerFile, encoding: .utf8) == "E2E_SSH_HOST=vm.local\n")
+    }
 }

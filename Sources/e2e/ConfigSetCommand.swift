@@ -96,6 +96,8 @@ enum ConfigSetCommand {
         promptWriter: (String) -> Void = { fputs($0, stderr) },
         fileReader: (String) -> String? = { try? String(contentsOfFile: $0, encoding: .utf8) },
         fileWriter: (String, String) throws -> Void = { path, content in
+            let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try content.write(toFile: path, atomically: true, encoding: .utf8)
         }
     ) -> Int32 {
