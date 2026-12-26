@@ -2,7 +2,7 @@
 
 `e2e` runs a project's commands on a worker, a second Mac, and drives the worker's apps, so the host's desktop stays free. Run it in the project directory or below. `e2e --help` lists the commands, and `e2e exec -h`, `e2e ui -h` and so on give their options.
 
-`e2e doctor` checks the setup, and `e2e config` shows every value with the file, flag or default it came from. A new project needs `e2e init`, then `e2e config set -e e2e/project.env E2E_WORKER_ROOT PATH` with the directory on the worker that mirrors it, then `e2e doctor`. Run that `config set` in the project directory itself, because the path after `-e` is relative to the current directory. The ssh keys belong in `~/.config/e2e/worker.env` on the host, not in the project.
+`e2e doctor` checks the setup, and `e2e config` shows every value and names the file, the environment or the default it came from. A new project needs `e2e init`, then `e2e config set -e e2e/project.env E2E_WORKER_ROOT PATH` with the directory on the worker that mirrors it, then `e2e doctor`. Run that `config set` in the project directory itself, because the path after `-e` is relative to the current directory. The ssh keys belong in `~/.config/e2e/worker.env` on the host, not in the project.
 
 Ask once whether to start or use the worker when the desktop choice is open. A short manual test on the host is appropriate with the user's agreement. Follow an existing choice of worker directly. If SSH fails, verify the worker's current address and saved host identity. Ask about starting the worker when needed.
 
