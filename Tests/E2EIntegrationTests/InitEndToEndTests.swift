@@ -60,10 +60,10 @@ struct InitEndToEndTests {
     }
 
     @Test
-    func `init's exclude file keeps the host-only files of nested projects off the worker`() async throws {
+    func `init's exclude file keeps .env files and the host-only files of nested projects off the worker`() async throws {
         _ = try await run(["init"])
         for project in ["", "apps/ios/"] {
-            for file in ["e2e/run.sh", "e2e/local.env", "e2e/history/runs/r1/report", ".e2e.env", "local.env", "history/notes"] {
+            for file in ["e2e/run.sh", "e2e/local.env", "e2e/history/runs/r1/report", ".e2e.env", ".env", "local.env", "history/notes"] {
                 try e2e.write("", to: project + file)
             }
         }

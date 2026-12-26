@@ -54,7 +54,7 @@ e2e init
 Creates the project's config files in the current directory, without overwriting existing ones:
 
 - `e2e/project.env`: the [project file](#configuration), to commit. It holds `E2E_VERSION`, set to the installed release, and an empty `E2E_WORKER_ROOT` to fill in. In a project that already has `.e2e.env` or `e2e/excludes.rsync`, `E2E_VERSION` is left out, because its scripts and agent instructions have not been checked against this release.
-- `e2e/excludes.rsync`: default rsync exclude patterns (`.git/`, `.build/`, `e2e-out/`, etc.). They also cover `e2e/local.env`, `e2e/history/` and `.e2e.env` of projects nested in this one, which sync otherwise copies. An existing file is left as it is, so add those patterns to it yourself if the host root holds other projects.
+- `e2e/excludes.rsync`: default rsync exclude patterns (`.git/`, `.build/`, `.env`, `e2e-out/`, etc.). Add other files with secrets; delete the `.env` line if the project needs that file on the worker. They also cover `e2e/local.env`, `e2e/history/` and `.e2e.env` of projects nested in this one, which sync otherwise copies. An existing file is left as it is, so add those patterns to it yourself if the host root holds other projects.
 - `e2e/.gitignore`: covers `e2e/local.env` and `e2e/history/`. An existing one keeps its lines and gets those it lacks.
 
 The last line names the next command to run. A second `init` changes nothing. Host out, `e2e-out/`, is not covered: add it to the project's own `.gitignore`.

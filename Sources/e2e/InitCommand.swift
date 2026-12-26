@@ -17,6 +17,7 @@ struct InitCommand {
         try create(Self.excludeFile, """
             .git/
             .build/
+            .env
             .e2e.env
             e2e/local.env
             e2e/history/
