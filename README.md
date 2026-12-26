@@ -14,7 +14,7 @@
 
 ## Install or update locally
 
-From this checkout, run `./scripts/install-local`. It builds the current source in release mode and installs the executable, its XCTest driver and its changelog together. Put `$HOME/.local/bin` first on your `PATH`. From any directory, `command -v e2e` should print `$HOME/.local/bin/e2e`, and `e2e --version` should print the newest release in CHANGELOG.md. Rerun the same installer after updating the checkout, then follow [`e2e changelog`](#e2e-changelog) in each project that `e2e` says is behind.
+From this checkout, run `./scripts/install-local`. It builds the current source in release mode and installs the executable, its XCTest driver, its changelog and the guidance of `e2e usage` together. Put `$HOME/.local/bin` first on your `PATH`. From any directory, `command -v e2e` should print `$HOME/.local/bin/e2e`, and `e2e --version` should print the newest release in CHANGELOG.md. Rerun the same installer after updating the checkout, then follow [`e2e changelog`](#e2e-changelog) in each project that `e2e` says is behind.
 
 ## Upgrading from 0.7
 
@@ -290,7 +290,7 @@ While the request stays unresolved, use `inspect_app` to check the worker deskto
 
 From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com.apple.TextEdit`. Save the session ID returned by start. With that ID in `SID`, run `e2e ui --session "$SID" key cmd+n`, `e2e ui --session "$SID" type "e2e smoke text"`, then `e2e ui --session "$SID" observe` to retrieve the tree and screenshot. Run `e2e ui --session "$SID" stop` to collect the session archive. Use `observe --tree-only` to return the accessibility tree without capturing or transferring a PNG. `click` and `read` select one element: `--id IDENTIFIER` by its accessibility identifier, `--text TEXT` by a title or label equal to the text, ignoring surrounding whitespace (observe prints both as `title:` and `label:`). A selector that matches several elements sends no input and lists up to five matches, each by identifier, title and label. When any match lies in a window, it lists only matches in windows, each with its window title, and counts the rest, such as menu bar items, in a last `(N more not shown)` line; matches outside windows are listed only when none lies in a window. `read` returns the first non-empty of the element's value, title and label. `click --secondary` sends a secondary click (right-click) to the element or point; choose an item of the context menu it opens with `click --text`. An item the menu bar also has, such as Cut or Copy, matches twice; pick the context menu's one by the identifier the error lists for it in a window, with `click --id`. Run `e2e ui click --help` for selector syntax or `e2e ui --help` for all actions. Set a session timeout with `start --idle SECONDS` (default 1800). Use `e2e ui --env-file PATH ACTION` when the project config lives elsewhere.
 
-The worker, an Apple Silicon Mac with a signed-in user, needs Xcode with working UI testing and Python 3. The first start builds the bundled XCTest project on the worker. A later start reuses it. For local development invoke `swift run --package-path /path/to/e2e e2e ui --help`. Install the optional agent skill by linking `skills/worker-ui` into your agent skills directory.
+The worker, an Apple Silicon Mac with a signed-in user, needs Xcode with working UI testing and Python 3. The first start builds the bundled XCTest project on the worker. A later start reuses it. For local development invoke `swift run --package-path /path/to/e2e e2e ui --help`. Install the optional agent skill by linking `skills/worker-ui` into your agent skills directory; it only tells the agent to run [`e2e usage`](#e2e-usage).
 
 `start --app PATH -- ARG...` targets the app bundle at the given path on the worker, including when multiple builds share a bundle identifier. One active session per worker login is supported. Update every host that uses the worker login. Older clients send their own worker script and can issue commands without a session ID. Another test runner started outside e2e can still race the one `start` verifies is absent.
 
@@ -346,6 +346,16 @@ In a project whose `E2E_VERSION` is older than the installed `e2e`, or missing, 
 ```
 
 If `E2E_VERSION` is newer than the installed `e2e`, the line says to update `e2e`. Stdout and exit codes stay the same. Only `e2e changelog --done` changes `E2E_VERSION`, so the line stays until someone has checked the project.
+
+### `e2e usage`
+
+```
+e2e usage
+```
+
+Prints how to use the installed `e2e`, for agents and people: running tests, driving the UI, where results are kept, sharing the screen and upgrading. It includes the recommended recipe for building tests on the host and running them on the worker, which exits nonzero when a test fails, when the app crashes and when no test passed. Copy it from there into the project instead of from another project.
+
+The first two lines name the installed release and, in a project, its `e2e/project.env`. It does not load the config or connect to the worker, so it works without a project and exits `0`.
 
 ### `e2e version`
 

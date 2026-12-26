@@ -45,6 +45,7 @@ Source map:
 | `Sources/e2e/Version.swift`                                              | `Version`, a release's `X.Y.Z`, and `Version.current`, that of this build                                            |
 | `Sources/e2e/Changelog.swift`                                            | the releases in the bundled CHANGELOG.md                                                                             |
 | `Sources/e2e/ChangelogCommand.swift`                                     | `e2e changelog`, and the notice when a project's usages are at another release                                       |
+| `Sources/e2e/UsageCommand.swift`, `Usage.md`                             | `e2e usage`, and the guidance it prints                                                                              |
 | `Sources/e2e/RunHistory.swift`                                           | run folders in the history                                                                                           |
 | `Sources/e2e/WorkerLock.swift`                                           | the screen lock on the worker that runs and holds take                                                               |
 | `Sources/e2e/LockCommand.swift`                                          | `e2e lock status` and `e2e lock hold`                                                                                |
@@ -70,7 +71,9 @@ Domain types:
 | `Sources/e2e/ShellWords.swift`       | `ShellWords`: splitting option strings and rendering argv as a POSIX shell line                                               |
 | `Sources/e2e/RsyncWords.swift`       | `RsyncWords`: rendering words as rsync's `-e` command string                                                                  |
 
-The `UI` directory ships as a package resource. `scripts/install-local` installs the executable together with its resource bundle; a bare copy of the binary cannot run `e2e ui` or `e2e changelog`.
+The `UI` directory ships as a package resource. `scripts/install-local` installs the executable together with its resource bundle; a bare copy of the binary cannot run `e2e ui`, `e2e changelog` or `e2e usage`.
+
+`Usage.md` is what agents learn `e2e` from; `skills/worker-ui` only says to run `e2e usage`, so change guidance there. `UsageEndToEndTests` runs every `e2e` command in it and its recipe against stand-in tools. After a change to the recipe, also run it with real `xcodebuild` against a failing test, a crash and a run with no tests.
 
 CHANGELOG.md ships in the same bundle. `Sources/e2e/CHANGELOG.md` is a symlink to it, since a package resource must lie in its target's folder, and the build copies the file it points to. SwiftPM's deprecated `--build-system native` copies the symlink itself, which `ChangelogEndToEndTests` and `scripts/install-local` catch.
 
@@ -99,7 +102,7 @@ To release X.Y.Z, add its `## [X.Y.Z] - date` heading to CHANGELOG.md, set `Vers
 Swift test layers:
 
 1. Unit tests: config parsing, defaults and precedence; command rendering and quoting; pipeline order and exit semantics; trace emission; CLI parsing; doctor checks.
-2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a worker (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`, `HistoryEndToEndTests`, `RetiredNameEndToEndTests`, `WorkerLockEndToEndTests`, `VersionEndToEndTests`, `InterruptEndToEndTests`, `DefaultDirectoriesEndToEndTests`, `WorkerFileEndToEndTests`, `ProjectFileEndToEndTests`, `OldEnvFileEndToEndTests`, `InitEndToEndTests`, `ChangelogEndToEndTests`, `UsagesNoticeEndToEndTests`). The harness gives the binary a `HOME` inside its sandbox, so no test reads the developer's worker file. `EndToEndHarness.start` returns a running binary that a test can signal. In a debug build, `E2E_TEST_LOCK_TIMEOUT` sets the screen lock's heartbeat timeout in whole seconds, instead of 30, and the heartbeat interval to a third of it.
+2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a worker (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`, `HistoryEndToEndTests`, `RetiredNameEndToEndTests`, `WorkerLockEndToEndTests`, `VersionEndToEndTests`, `InterruptEndToEndTests`, `DefaultDirectoriesEndToEndTests`, `WorkerFileEndToEndTests`, `ProjectFileEndToEndTests`, `OldEnvFileEndToEndTests`, `InitEndToEndTests`, `ChangelogEndToEndTests`, `UsagesNoticeEndToEndTests`, `UsageEndToEndTests`). The harness gives the binary a `HOME` inside its sandbox, so no test reads the developer's worker file. `EndToEndHarness.start` returns a running binary that a test can signal. In a debug build, `E2E_TEST_LOCK_TIMEOUT` sets the screen lock's heartbeat timeout in whole seconds, instead of 30, and the heartbeat interval to a third of it.
 3. Golden trace tests: stable JSONL event sequences for success and failure flows, ignoring timestamps (`TraceGoldenTests`).
 
 ### Fixture scripts
