@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import e2e
 
 @Suite("Project file End-to-End")
 struct ProjectFileEndToEndTests {
@@ -129,6 +130,19 @@ struct ProjectFileEndToEndTests {
 
         #expect(withoutProject.stdout == " (not set)\n")
         #expect(withProject.stdout == "0.12.0 (from \(try e2e.workingDirectory())/e2e/project.env)\n")
+    }
+
+    @Test(arguments: [["exec", "--", "true"], ["config"], ["ui", "status"], ["lock", "status"]])
+    func `an E2E_VERSION that is not a version is a config error`(arguments: [String]) async throws {
+        try e2e.write("E2E_VERSION=0.13\nE2E_WORKER_ROOT=/worker/work\n", to: "e2e/project.env")
+
+        let result = try await run(arguments)
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr == "error: config: set E2E_VERSION in \(try e2e.workingDirectory())/e2e/project.env "
+            + "to a release such as \(Version.current) (current: '0.13')\n")
+        #expect(result.stdout == "")
+        #expect(result.fakeCalls == [])
     }
 
     @Test

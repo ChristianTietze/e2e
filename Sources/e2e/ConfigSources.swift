@@ -15,6 +15,20 @@ struct ConfigFile {
         self.init(path: path, values: Self.values(at: path, workingDirectory: workingDirectory))
     }
 
+    /// The project's `e2e/project.env`, when there is one.
+    static func projectFile(of project: ProjectDirectory) -> ConfigFile? {
+        project.hasProjectFile ? ConfigFile(path: project.named(ProjectDirectory.projectFile), relativeTo: project.path) : nil
+    }
+
+    /// The release this file, a project file, says the project's usages were last checked against.
+    func usagesVersion() throws(ConfigLoaderError) -> Version? {
+        guard let value = values[ConfigKey.version.rawValue], !value.isEmpty else { return nil }
+        guard let version = Version(value) else {
+            throw .invalidVersion(value: value, projectFile: path)
+        }
+        return version
+    }
+
     private static func values(at path: String, workingDirectory: String) -> [String: String] {
         let path = URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: workingDirectory, isDirectory: true)).path
         guard FileManager.default.fileExists(atPath: path),
@@ -148,8 +162,7 @@ struct ConfigSources {
             home.isEmpty ? nil : (home as NSString).appendingPathComponent(".config/e2e/worker.env")
         }
         let project = ProjectDirectory(containing: workingDirectory)
-        let projectFile = project.hasProjectFile
-            ? ConfigFile(path: project.named(ProjectDirectory.projectFile), relativeTo: project.path) : nil
+        let projectFile = ConfigFile.projectFile(of: project)
         let envFile = ConfigFile(path: envFilePath, relativeTo: workingDirectory)
         let sharedFiles = [workerFilePath.map { ConfigFile(path: $0, relativeTo: workingDirectory) }, projectFile]
             .compactMap { $0 }

@@ -16,7 +16,7 @@ struct E2EConfig {
     let printCommand: Bool
     let traceFile: HostPath?
     /// The release the project's usages of e2e were last checked against, as written.
-    let version: String?
+    let version: Version?
 }
 
 /// A config whose worker root is set, as a run needs; reads every other value from `base`.

@@ -10,6 +10,8 @@ enum ConfigLoaderError: Error, Equatable {
     case retiredKeys([RetiredKeyUse])
     /// The committed project file sets these keys, never empty, which belong in the worker file.
     case connectionKeysInProjectFile([ConfigKey], projectFile: String, workerFile: String)
+    /// The project file's `E2E_VERSION` is not a release's version.
+    case invalidVersion(value: String, projectFile: String)
     /// The history equals host out or one lies inside the other, so a pull would overwrite the history.
     case historyOverlapsHostOut(history: HostPath, hostOut: HostPath)
     /// `source`, a key or a file, holds the rsync rule '!', which clears every pattern given before it.
@@ -32,6 +34,8 @@ enum ConfigLoaderError: Error, Equatable {
             uses.map(\.hint)
         case let .connectionKeysInProjectFile(keys, projectFile, workerFile):
             keys.map { "\($0.rawValue) belongs in \(workerFile), not in the committed \(projectFile); move it there" }
+        case let .invalidVersion(value, projectFile):
+            ["set \(ConfigKey.version.rawValue) in \(projectFile) to a release such as \(Version.current) (current: '\(value)')"]
         case let .historyOverlapsHostOut(history, hostOut):
             ["set E2E_HISTORY_DIR and E2E_HOST_OUT so that neither lies inside the other, since each pull overwrites host out (current: E2E_HISTORY_DIR '\(history.path)', E2E_HOST_OUT '\(hostOut.path)')"]
         case let .clearingExcludePattern(source):
@@ -59,6 +63,7 @@ enum ConfigLoader {
             )
         }
 
+        let version = try sources.projectFile?.usagesVersion()
         let projectDirectory = sources.project.path
         let values = ConfiguredValues(sources: sources)
 
@@ -102,7 +107,7 @@ enum ConfigLoader {
             clearWorkerOut: try values.boolean(.clearWorkerOut),
             printCommand: try values.boolean(.printCommand),
             traceFile: values.hostPath(.traceFile),
-            version: values.configured(.version)
+            version: version
         )
     }
 
