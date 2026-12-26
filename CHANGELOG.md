@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-26
+
 ### Added
 
 - A run prints `[e2e] lock taken` when it gets the screen lock without waiting. When the lock's ssh connection does not close within 5 seconds at the end of a run or hold, `e2e` says that it terminates the connection. (#23)
