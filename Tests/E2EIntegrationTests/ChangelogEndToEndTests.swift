@@ -106,6 +106,51 @@ struct ChangelogEndToEndTests {
         #expect(result.stdout == "")
     }
 
+    @Test(arguments: [
+        ("# Mine\nE2E_LOCK_WAIT=1\nE2E_VERSION=0.10.0\n\n# Root\nE2E_WORKER_ROOT=/w\n",
+         "# Mine\nE2E_LOCK_WAIT=1\nE2E_VERSION=NEW\n\n# Root\nE2E_WORKER_ROOT=/w\n"),
+        ("  export E2E_VERSION = \"0.10.0\"  # checked by hand\nE2E_LOCK_WAIT=1", "  export E2E_VERSION =NEW  # checked by hand\nE2E_LOCK_WAIT=1"),
+        ("E2E_VERSION= # none yet\r\nE2E_LOCK_WAIT=1\r\n", "E2E_VERSION=NEW # none yet\r\nE2E_LOCK_WAIT=1\r\n"),
+        ("E2E_VERSION=not a version\n", "E2E_VERSION=NEW\n"),
+        ("# E2E_VERSION=0.1.0\nE2E_WORKER_ROOT=/w\n", "# E2E_VERSION=0.1.0\nE2E_WORKER_ROOT=/w\nE2E_VERSION=NEW\n"),
+        ("E2E_WORKER_ROOT=/w", "E2E_WORKER_ROOT=/w\nE2E_VERSION=NEW\n"),
+        ("", "E2E_VERSION=NEW\n"),
+    ])
+    func `--done sets E2E_VERSION to the installed release and changes nothing else`(before: String, after: String) async throws {
+        try e2e.write(before, to: "e2e/project.env")
+        try e2e.write("", to: "sub/file")
+
+        let result = try await run(["changelog", "--done"], in: e2e.hostRoot.appendingPathComponent("sub"))
+        let next = try await run(["changelog"])
+
+        let file = e2e.hostRoot.appendingPathComponent("e2e/project.env")
+        #expect(result.exitCode == 0)
+        #expect(result.stdout == "[e2e] E2E_VERSION is \(Version.current) in \(try e2e.workingDirectory())/e2e/project.env\n")
+        #expect(try String(contentsOf: file, encoding: .utf8) == after.replacingOccurrences(of: "NEW", with: "\(Version.current)"))
+        #expect(next.stderr == "[e2e] project usages are current at \(Version.current)\n")
+    }
+
+    @Test
+    func `--done without a project file names e2e init and creates nothing`() async throws {
+        let result = try await run(["changelog", "--done"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr == "error: no e2e/project.env here or in a parent directory to record the release in; run `e2e init`\n")
+        #expect(!FileManager.default.fileExists(atPath: e2e.hostRoot.appendingPathComponent("e2e").path))
+    }
+
+    @Test(arguments: [
+        (["--done", "--since", "0.1.0"], "--since and --done cannot be combined"),
+        (["--since"], "missing value for --since"),
+        (["0.1.0"], "unknown changelog option '0.1.0'"),
+    ])
+    func `other arguments are usage errors`(arguments: [String], message: String) async throws {
+        let result = try await run(["changelog"] + arguments)
+
+        #expect(result.exitCode == 2)
+        #expect(result.stderr.hasPrefix("error: \(message)\n"))
+    }
+
     @Test
     func `the changelog is a file next to the executable, not a link into the checkout`() throws {
         let products = Bundle(for: EndToEndHarness.self).bundleURL.deletingLastPathComponent()

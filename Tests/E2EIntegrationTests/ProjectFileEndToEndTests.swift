@@ -198,8 +198,8 @@ struct ProjectFileEndToEndTests {
 
     @Test(arguments: [
         ("e2e/project.env", "E2E_SSH_HOST", "'E2E_SSH_HOST' belongs in ~/.config/e2e/worker.env, not in the committed project file"),
-        ("e2e/project.env", "E2E_VERSION", "'E2E_VERSION' records a check of the project's usages; edit it in e2e/project.env after one"),
-        ("other.env", "E2E_VERSION", "'E2E_VERSION' records a check of the project's usages; edit it in e2e/project.env after one"),
+        ("e2e/project.env", "E2E_VERSION", "'E2E_VERSION' records a check of the project's usages; run `e2e changelog --done` after one"),
+        ("other.env", "E2E_VERSION", "'E2E_VERSION' records a check of the project's usages; run `e2e changelog --done` after one"),
     ])
     func `config set refuses a key whose place is another file`(file: String, key: String, message: String) async throws {
         let result = try await run(["config", "set", "-e", file, key, "1.0.0"])

@@ -184,12 +184,15 @@ struct CLI {
 
     static let changelogUsage = """
         usage: e2e changelog [--since <X.Y.Z>]
+               e2e changelog --done
 
         Print the releases of e2e after the project's E2E_VERSION, oldest first, with
         what each one asks a project to change. Without an E2E_VERSION, print them all.
 
         options:
           --since <X.Y.Z>  print the releases after this one instead
+          --done           set E2E_VERSION in e2e/project.env to the installed release;
+                           run it once the project's scripts and agent instructions match
         """
 
     static let provisionUsage = """
@@ -583,6 +586,7 @@ struct CLI {
 
     private func parseChangelogAction(arguments: [String]) throws -> ChangelogCommand.Action {
         var since: Version?
+        var isDone = false
         var index = 0
         while index < arguments.count {
             switch arguments[index] {
@@ -595,11 +599,17 @@ struct CLI {
                 }
                 since = version
                 index += 2
+            case "--done":
+                isDone = true
+                index += 1
             default:
                 throw UsageError(message: "unknown changelog option '\(arguments[index])'")
             }
         }
-        return .show(since: since)
+        guard !isDone || since == nil else {
+            throw UsageError(message: "--since and --done cannot be combined")
+        }
+        return isDone ? .done : .show(since: since)
     }
 
     /// The `--connect-timeout` value at `index`.

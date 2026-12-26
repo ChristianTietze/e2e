@@ -30,10 +30,10 @@ struct InitCommand {
 
     private static func projectFileTemplate(version: Version?) -> String {
         let versionLines = version.map { """
-            # The e2e release that this project's scripts and agent instructions were last checked against.
+            # The e2e release that this project's scripts and agent instructions were last checked against; `e2e changelog --done` updates it.
             E2E_VERSION=\($0)
             """ } ?? """
-            # Set E2E_VERSION to the e2e release that this project's scripts and agent instructions were checked against.
+            # Once this project's scripts and agent instructions match the installed e2e, `e2e changelog --done` adds E2E_VERSION here.
             """
         return """
             # This project's e2e config, committed. The ssh keys belong in ~/.config/e2e/worker.env, overrides for one clone in e2e/local.env.

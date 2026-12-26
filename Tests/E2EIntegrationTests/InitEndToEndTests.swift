@@ -54,7 +54,7 @@ struct InitEndToEndTests {
         #expect(files["e2e/project.env"] == """
             # This project's e2e config, committed. The ssh keys belong in ~/.config/e2e/worker.env, overrides for one clone in e2e/local.env.
 
-            # The e2e release that this project's scripts and agent instructions were last checked against.
+            # The e2e release that this project's scripts and agent instructions were last checked against; `e2e changelog --done` updates it.
             E2E_VERSION=\(Version.current)
 
             # The directory on the worker that mirrors this project.

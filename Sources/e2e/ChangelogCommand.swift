@@ -5,15 +5,24 @@ struct ChangelogCommand {
     enum Action {
         /// Print the releases after `since`, or after the project's `E2E_VERSION` when nil.
         case show(since: Version?)
+        /// Set the project's `E2E_VERSION` to this build's version.
+        case done
+    }
+
+    struct NoProjectFile: Error, LocalizedError {
+        var errorDescription: String? {
+            "no \(ProjectDirectory.projectFile) here or in a parent directory to record the release in; run `e2e init`"
+        }
     }
 
     let project: ProjectDirectory
 
     func run(_ action: Action) throws {
-        let changelog = try Changelog.bundled()
         switch action {
+        case .done:
+            try recordCurrentVersion()
         case let .show(since?):
-            show(changelog.releases(after: since), otherwise: "no releases after \(since); e2e is \(Version.current)")
+            show(try Changelog.bundled().releases(after: since), otherwise: "no releases after \(since); e2e is \(Version.current)")
         case .show(nil):
             let usages = try ConfigFile.projectFile(of: project)?.usagesVersion()
             let message = if let usages, usages > Version.current {
@@ -21,8 +30,31 @@ struct ChangelogCommand {
             } else {
                 "project usages are current at \(Version.current)"
             }
-            show(changelog.releases(after: usages), otherwise: message)
+            show(try Changelog.bundled().releases(after: usages), otherwise: message)
         }
+    }
+
+    private func recordCurrentVersion() throws {
+        guard project.hasProjectFile else {
+            throw NoProjectFile()
+        }
+        let path = project.named(ProjectDirectory.projectFile)
+        let content = try String(contentsOfFile: path, encoding: .utf8)
+        let updated = Self.setting(Version.current, in: content)
+        if updated != content {
+            try updated.write(toFile: path, atomically: true, encoding: .utf8)
+        }
+        print("[e2e] \(ConfigKey.version.rawValue) is \(Version.current) in \(path)")
+    }
+
+    /// `projectFile` with `version` as the value of its `E2E_VERSION` lines, which keep their comments, or in a new last line.
+    private static func setting(_ version: Version, in projectFile: String) -> String {
+        let line = /^(?<key>[ \t]*(?:export )?[ \t]*E2E_VERSION[ \t]*=).*?(?<comment>[ \t]+#.*)?$/.anchorsMatchLineEndings()
+        guard projectFile.contains(line) else {
+            let separator = projectFile.isEmpty || projectFile.last?.isNewline == true ? "" : "\n"
+            return projectFile + separator + "\(ConfigKey.version.rawValue)=\(version)\n"
+        }
+        return projectFile.replacing(line) { "\($0.key)\(version)\($0.comment ?? "")" }
     }
 
     private func show(_ releases: [Changelog.Release], otherwise message: String) {
