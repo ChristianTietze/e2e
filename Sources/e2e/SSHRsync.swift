@@ -168,10 +168,18 @@ enum SSHRsync {
         if config.project.hasProjectFile {
             directories.append(HostPath(ProjectDirectory.oldHistory, relativeTo: config.hostRoot.path))
         }
-        let patterns = [localFile.relativePath(in: config.hostRoot)].compactMap { $0 }.map { "/\($0)" }
-            + directories.compactMap { $0.relativePath(in: config.hostRoot) }.map { "/\($0)/" }
+        let patterns = [localFile.relativePath(in: config.hostRoot)].compactMap { $0 }.map { "/\(rsyncLiteral($0))" }
+            + directories.compactMap { $0.relativePath(in: config.hostRoot) }.map { "/\(rsyncLiteral($0))/" }
         var seen = Set<String>()
         return patterns.filter { seen.insert($0).inserted }.flatMap { ["--exclude", $0] }
+    }
+
+    /// `path` as an rsync pattern that matches only itself. rsync reads a backslash as an escape only in a pattern with a wildcard.
+    private static func rsyncLiteral(_ path: String) -> String {
+        guard path.contains(where: { "*?[".contains($0) }) else {
+            return path
+        }
+        return path.replacing(/[*?\[\\]/) { "\\\($0.output)" }
     }
 
     static func shellQuote(_ value: String) -> String {

@@ -277,6 +277,16 @@ struct ProjectFileEndToEndTests {
         #expect(files == ["e2e/run.sh"])
     }
 
+    @Test(arguments: ["app[1]", "a*b?", #"back\slash"#, #"back\[1]"#, "\u{dc}bung", "U\u{308}bung"])
+    func `sync leaves out the host-only files of a project in a folder with a special name`(folder: String) async throws {
+        try e2e.write("E2E_HOST_ROOT=..\n", to: "\(folder)/e2e/project.env")
+        try e2e.write("", to: "\(folder)/e2e-out/a")
+
+        let files = try await syncedFiles(from: folder)
+
+        #expect(files == ["\(folder)/e2e/project.env", "\(folder)/e2e/run.sh"])
+    }
+
     @Test
     func `sync leaves out e2e/history also when the history is elsewhere, and finds the project through a symlink`() async throws {
         try e2e.write("E2E_WORKER_ROOT=/w\nE2E_HISTORY_DIR=kept\n", to: "e2e/project.env")

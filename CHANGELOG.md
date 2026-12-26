@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A lone `!` in the exclude file or in `E2E_RSYNC_EXCLUDES` is a config error, because it would clear those patterns. Delete it. If it was there to clear patterns from `E2E_RSYNC_OPTS`, remove them from that key. (#46)
 - `e2e init` writes `e2e/project.env` and an `e2e/.gitignore` for `local.env` and `history/`, instead of a `.e2e.env` with ssh values that look real, and names the next command to run. (#46, #4)
 
+### Fixed
+
+- Sync leaves out the history and host out also when their path in the host root contains `*`, `?` or `[`, or is spelled in the config with other upper and lower case or another Unicode form than on disk. (#46)
+
 ## [0.13.0] - 2026-12-26
 
 ### Added
