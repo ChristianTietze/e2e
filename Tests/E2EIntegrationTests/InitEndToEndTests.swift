@@ -60,6 +60,27 @@ struct InitEndToEndTests {
     }
 
     @Test
+    func `init's exclude file keeps the host-only files of nested projects off the worker`() async throws {
+        _ = try await run(["init"])
+        for project in ["", "apps/ios/"] {
+            for file in ["e2e/run.sh", "e2e/local.env", "e2e/history/runs/r1/report", ".e2e.env", "local.env", "history/notes"] {
+                try e2e.write("", to: project + file)
+            }
+        }
+        let worker = e2e.home.appendingPathComponent("worker")
+
+        let result = try await e2e.run(["exec", "--", "true"], environment: ["FAKE_SYNC_ON_HOST": "1", "E2E_WORKER_ROOT": worker.path])
+
+        #expect(result.exitCode == 0)
+        let files = try FileManager.default.subpathsOfDirectory(atPath: worker.path)
+            .filter { !worker.appendingPathComponent($0).hasDirectoryPath }.sorted()
+        #expect(files == [
+            "apps/ios/e2e/run.sh", "apps/ios/history/notes", "apps/ios/local.env",
+            "e2e/.gitignore", "e2e/excludes.rsync", "e2e/project.env", "e2e/run.sh", "history/notes", "local.env",
+        ])
+    }
+
+    @Test
     func `on a host with a worker file, init and a worker root are enough for doctor`() async throws {
         try e2e.write("E2E_SSH_HOST=vm.local\nE2E_SSH_USER=runner\n", to: "~/.config/e2e/worker.env")
 

@@ -18,6 +18,8 @@ struct InitCommand {
             .git/
             .build/
             .e2e.env
+            e2e/local.env
+            e2e/history/
             .e2e-trace.jsonl
             .e2e-logs/
             e2e-out/

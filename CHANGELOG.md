@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In a project with `e2e/project.env`, the history defaults to `e2e/history/`. An existing `e2e-history/` stays where it is and is still not synced; delete it, or move its contents, when you like. (#46)
 - Sync never copies `e2e/local.env`, `e2e/history/`, the history or host out, whatever the exclude file includes: their patterns now come first in the rsync command, and again after `E2E_RSYNC_OPTS`. An include in `E2E_RSYNC_OPTS` copies them only after a `!` there. Scripts that match the `[sync]` line of `exec --dry-run` need updating. (#46)
 - A lone `!` in the exclude file or in `E2E_RSYNC_EXCLUDES` is a config error, because it would clear those patterns. Delete it. If it was there to clear patterns from `E2E_RSYNC_OPTS`, remove them from that key. (#46)
-- `e2e init` writes `e2e/project.env` and an `e2e/.gitignore` for `local.env` and `history/`, instead of a `.e2e.env` with ssh values that look real, and names the next command to run. (#46, #4)
+- `e2e init` writes `e2e/project.env` and an `e2e/.gitignore` for `local.env` and `history/`, instead of a `.e2e.env` with ssh values that look real, and names the next command to run. Its `e2e/excludes.rsync` also leaves out `e2e/local.env` and `e2e/history/` of projects nested in the host root. A project with nested projects and an exclude file of its own should add both patterns, without a leading `/`. (#46, #4)
 
 ### Fixed
 
