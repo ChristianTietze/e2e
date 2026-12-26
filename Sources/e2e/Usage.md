@@ -1,0 +1,79 @@
+# Using e2e
+
+`e2e` runs a project's commands on a worker, a second Mac, and drives the worker's apps, so the host's desktop stays free. Run it in the project directory or below. `e2e --help` lists the commands, and `e2e exec -h`, `e2e ui -h` and so on give their options.
+
+`e2e doctor` checks the setup, and `e2e config` shows every value with the file, flag or default it came from. A new project needs `e2e init`, then `e2e config set -e e2e/project.env E2E_WORKER_ROOT PATH` with the directory on the worker that mirrors it, then `e2e doctor`. The ssh keys belong in `~/.config/e2e/worker.env` on the host, not in the project.
+
+Ask once whether to start or use the worker when the desktop choice is open. A short manual test on the host is appropriate with the user's agreement. Follow an existing choice of worker directly. If SSH fails, verify the worker's current address and saved host identity. Ask about starting the worker when needed.
+
+## Running tests
+
+`e2e exec -- CMD` syncs the host root to the worker root, runs CMD there, and pulls worker out (`e2e-out/` by default) back to host out, also when CMD fails. It exits with CMD's exit code. Leave in worker out whatever has to come back. Each argument after `--` is quoted on its own, so wrap shell syntax in `sh -c`. `e2e exec -n -- CMD` prints the commands of each phase without running them, `e2e exec --json -- CMD` prints one JSON result, and `e2e exec --no-clear-out -- CMD` keeps what worker out held. `e2e provision --script SCRIPT` runs a setup script from the host root on the worker.
+
+### Build on the host, test on the worker
+
+Save this as `e2e/test.sh`, set `scheme`, add `e2e-build/` to `.gitignore` and run `sh e2e/test.sh` on the host. It exits nonzero when a test fails, when the app crashes and when no test passed. It assumes the default host root and worker out. The host and the worker need the same Xcode, which `e2e doctor` checks. Do not pipe `xcodebuild` into a log filter: the pipeline would exit with the filter's code.
+
+```sh
+#!/bin/sh
+# Builds the tests on the host and runs them on the worker.
+set -eu
+cd "$(dirname "$0")/.."
+scheme=MyApp # add -project or -workspace to build-for-testing if xcodebuild needs it
+products=e2e-build/tests.xctestproducts
+
+if [ "${1-}" != --on-worker ]; then
+    rm -rf "$products"
+    xcodebuild build-for-testing -scheme "$scheme" -destination 'platform=macOS' -testProductsPath "$products"
+    exec e2e exec -- sh e2e/test.sh --on-worker
+fi
+
+report=e2e-out/tests.xcresult
+rm -rf "$report"
+xcodebuild test-without-building -testProductsPath "$products" -destination 'platform=macOS' -resultBundlePath "$report"
+# xcodebuild also exits 0 when it ran no test.
+passed=$(xcrun xcresulttool get test-results summary --path "$report" | plutil -extract passedTests raw -o - -)
+[ "$passed" -gt 0 ] || { echo "error: no test passed" >&2; exit 1; }
+```
+
+## Driving the UI
+
+`e2e ui` drives a native app on the worker's desktop through one session. Replies are JSON on stdout. Run `e2e ui --help` for the actions, `e2e ui click -h` for one action, and `e2e ui check` to verify that a session can start. To use another env file, put it before the action, as in `e2e ui --env-file PATH check`.
+
+### Start
+
+Run `e2e ui status` before starting to discover the active session ID. Recover your own session or coordinate with its owner. Start with `e2e ui start --bundle-id ID` or `e2e ui start --app WORKER_PATH`, an app bundle on the worker, and pass fixture arguments after `--`, as in `e2e ui start --bundle-id ID -- ARGS...`. XCTest launches the target, so choose disposable documents. `--idle SECONDS` sets the session's timeout (default 1800). Save the ID returned by start and give it to every session action.
+
+Choose a fresh, nonempty, case-sensitive key for each new session and pass it as in `e2e ui start --request-id KEY --bundle-id ID`. If the SSH reply is lost, repeat `start` with the same key, worker login, launch flag and literal value, effective idle timeout, and app arguments after `--` in order. Omitted `--idle` is equivalent to `--idle 1800`. A matching retry waits for startup readiness if needed and returns the original ID even if the test runner has since ended or abort is in progress. Use `session` from the JSON reply on stdout. The ID printed to stderr before connecting is a candidate. If startup fails to reach readiness after the worker has published a session, follow the scoped `status` and `abort` commands in the diagnostic. The key stays with the session through any failed archive fetch. Once `stop` or `abort` saves the archive and releases the session, the same key can start a new session. If an unkeyed start disconnects, compare the ID it printed to stderr before connecting with the active ID from bare `e2e ui status`.
+
+### Look and act
+
+`e2e ui --session ID observe --tree-only` finds identifiers, titles and labels without capturing a PNG. `e2e ui --session ID observe` also captures the window; its reply names the PNG on the host in `screenshot`.
+
+Select an element with `--id`, or with `--text`, which matches an element whose title or label is the text: `e2e ui --session ID click --id IDENTIFIER`, `e2e ui --session ID click --text TEXT`. `e2e ui --session ID read --id IDENTIFIER` retrieves one known value. `e2e ui --session ID click --secondary --text TEXT` opens a context menu; choose its item with `click --text`. An item the menu bar also has, such as Cut or Copy, matches twice; pick the context menu's one by the identifier the error lists for it in a window, with `click --id`. `e2e ui click --help` gives the selector syntax. Coordinate clicks, `e2e ui --session ID click --point X Y`, use points from the window's top-left corner, as does `e2e ui --session ID drag --from X Y --to X Y`.
+
+Type with `e2e ui --session ID type TEXT`, press keys with `e2e ui --session ID key CHORD`, such as cmd+n, and restart the app with `e2e ui --session ID relaunch`.
+
+Append `--screenshot` after the complete operands of `click`, `drag`, `type` or `key`, as in `e2e ui --session ID key CHORD --screenshot`, to capture the app's first window after input. `type --screenshot` delivers that literal text; `type --screenshot --screenshot` also requests a PNG. The successful reply carries `ok`, `session` and `request` plus the absolute `screenshot` path in the session folder when capture and transfer succeed. If an older driver refuses the option, follow its `stop` or `abort` guidance and start a fresh session. An exit `0` reply with `screenshotError` confirms input delivery. Use `observe` to inspect the current window without repeating input. If capture is still in progress, retry `observe` once capture finishes or use the existing `abort` recovery if it stays stuck. If SSH disconnects before the reply, check scoped `status` and follow its delivery outcome before issuing more input.
+
+### Errors and doubt
+
+A driver reply with an `error` key is an error receipt and confirms no input reached the app. Other worker refusals print plain text on stderr with empty stdout. With `e2e ui --json-refusals --session ID status`, that is `--json-refusals` before the action, a supported refusal exits 1 with a `refusal` key on stdout and a code of `runner_ended` or `missing_receipt`. It identifies the affected request and says whether this invocation `submitted` it. Run command entries as `argv` arrays from `cwd` with the original config environment.
+
+After a disconnect or a structured refusal, use a fresh `e2e ui --session ID status` for the same session and request. Its `outcome` is `answered` when the last request has a receipt, `unknown` when it has none, and absent before the first request. Discard stale cleanup guidance if status fails or reports a different session or request. A newer request number cannot settle an earlier request. A late successful receipt settles the request. A late error receipt restores the retry guarantee.
+
+For an unresolved request, first inspect the worker desktop or the app's saved state to verify its effect. Use destructive `abort` (`e2e ui --session ID abort`) only after inspection and an explicit caller choice, with fresh status showing the same request is still unknown and the test runner is alive. Use `stop` after the test runner ends and fresh status shows the same request, with inspection first if the request remains unresolved. That `stop` collects evidence and releases the session. Make a separate caller decision before replaying any request.
+
+Run `e2e ui --session ID stop` when you finish a live session with no unresolved requests. It ends the session and collects evidence. The reply's `evidence` names the session archive.
+
+## Where results are kept
+
+Host out, `e2e-out/` by default, is staging: each pull makes it a copy of worker out. Nothing is kept there. Every run that gets past pull copies it into its own run folder in the history, `E2E_HISTORY_DIR/runs/<UTC start>-<id>/`, and prints the path on stderr. A session's screenshots and session archive go to `E2E_HISTORY_DIR/sessions/<session ID>/`. The history is `e2e/history/` in a project, nothing in it is overwritten, and `e2e config E2E_HISTORY_DIR` names it.
+
+## Sharing the screen
+
+One worker login has one screen. Every run, `ui` session and hold takes the screen lock, so they take turns, builds included. A run or `ui start` that finds it held fails with `error: worker busy:` on stderr and exit `75`; retry when the holder ends, and only on that line, because a project command can exit `75` itself. `e2e lock status` shows the holder. `e2e config set E2E_LOCK_WAIT VALUE` sets the seconds a run or hold waits instead of failing; keep it below any timeout on your command, or run `e2e` in the background. For work outside e2e that uses the worker's screen, such as a recording, hold it with `e2e lock hold --reason TEXT -- CMD`, where CMD runs on the host. A `ui` session holds the screen until its test runner ends, so stop it when you are done.
+
+## Upgrading
+
+`e2e` says on stderr when a project's usages, its scripts and agent instructions, were last checked against an older release. Then run `e2e changelog`, which prints what changed since, update the project's usages to match, and run `e2e changelog --done` to record the installed release in `e2e/project.env`. Do not run `--done` before the usages match. `e2e changelog --since X.Y.Z` prints the releases after another one.

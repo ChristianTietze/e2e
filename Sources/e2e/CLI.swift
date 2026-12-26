@@ -22,6 +22,7 @@ struct CLI {
         case config(ConfigInvocation)
         case lock(LockInvocation)
         case changelog(ChangelogCommand.Action)
+        case usage
     }
 
     struct LockInvocation {
@@ -106,6 +107,7 @@ struct CLI {
           provision --script <path>        run a setup script on the worker
           lock status|hold                 show or hold the worker's screen lock
           changelog [options]              print what changed since the project's E2E_VERSION
+          usage                            print how to use this e2e, for agents and people
           version, --version               print the version of e2e
 
         options (common):
@@ -113,6 +115,8 @@ struct CLI {
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
 
         Run `e2e <command> -h` for command-specific usage or `e2e ui -h` for UI actions.
+        after an upgrade, in each project: run `e2e changelog`, update the project's scripts and agent
+        instructions, then run `e2e changelog --done`.
         """
 
     static let execUsage = """
@@ -193,6 +197,14 @@ struct CLI {
           --since <X.Y.Z>  print the releases after this one instead
           --done           set E2E_VERSION in e2e/project.env to the installed release;
                            run it once the project's scripts and agent instructions match
+        """
+
+    static let usageUsage = """
+        usage: e2e usage
+
+        Print how to use the installed e2e: running tests, driving the UI, where results are
+        kept, sharing the screen and upgrading. In a project, also the path of its project.env.
+        It does not connect to the worker.
         """
 
     static let provisionUsage = """
@@ -293,6 +305,10 @@ struct CLI {
             case let .changelog(action):
                 let project = ProjectDirectory(containing: FileManager.default.currentDirectoryPath)
                 try ChangelogCommand(project: project).run(action)
+                return 0
+            case .usage:
+                let project = ProjectDirectory(containing: FileManager.default.currentDirectoryPath)
+                try UsageCommand(project: project).run()
                 return 0
             case let .config(invocation):
                 switch invocation.subcommand {
@@ -423,6 +439,15 @@ struct CLI {
                 return .subcommandHelp(Self.changelogUsage)
             }
             return .changelog(try parseChangelogAction(arguments: rest))
+        case "usage":
+            let rest = userArguments.dropFirst()
+            if rest.contains("--help") || rest.contains("-h") {
+                return .subcommandHelp(Self.usageUsage)
+            }
+            guard rest.isEmpty else {
+                throw UsageError(message: "usage does not accept arguments")
+            }
+            return .usage
         default:
             throw UsageError(message: "unknown command '\(command)'")
         }

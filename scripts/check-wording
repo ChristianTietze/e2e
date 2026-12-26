@@ -72,7 +72,8 @@ def avoided_terms():
 
 
 def help_texts(binary):
-    commands = [["--help"]] + [[name, "--help"] for name in ("exec", "doctor", "config", "init", "provision", "lock", "changelog", "ui")]
+    commands = [["--help"]] + [[name, "--help"] for name in ("exec", "doctor", "config", "init", "provision", "lock", "changelog", "usage", "ui")]
+    commands += [["usage"]]
     commands += [["ui", action, "--help"] for action in
                  ("check", "start", "status", "observe", "click", "read", "type", "key", "drag", "relaunch", "stop", "abort")]
     for args in commands:
