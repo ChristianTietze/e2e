@@ -28,6 +28,7 @@ struct ChangelogCommand {
             let releases = try Changelog.bundled().releases(after: usages)
             show(releases, otherwise: Self.notice(forUsagesAt: usages) ?? "project usages are current at \(Version.current)")
             if project.hasProjectFile, !releases.isEmpty {
+                fflush(stdout)
                 fputs("[e2e] next: update the project's scripts and agent instructions to match, then run `e2e changelog --done`\n", stderr)
             }
         }
