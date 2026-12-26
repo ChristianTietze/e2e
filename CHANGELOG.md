@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-26
+
 ### Changed
 
 - The `e2e/excludes.rsync` that `e2e init` writes leaves out `.env`, which often holds secrets. A project with an exclude file should add `.env` and other files with secrets itself. Sync does not delete excluded files on the worker, so delete copies there by hand.
