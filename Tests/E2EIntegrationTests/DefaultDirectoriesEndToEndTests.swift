@@ -126,6 +126,23 @@ struct DefaultDirectoriesEndToEndTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: root) == ["source"])
     }
 
+    @Test(arguments: [nil, "link"])
+    func `provision runs a script inside the host root, also when one of the two is spelled through a symlink`(hostRoot: String?) async throws {
+        try e2e.write("true\n", to: "e2e/setup.sh")
+        let link = e2e.home.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: e2e.hostRoot)
+
+        let result = try await e2e.run(
+            ["provision", "--script", "e2e/setup.sh"],
+            environment: hostRoot == nil ? [:] : ["E2E_HOST_ROOT": link.path], unset: hostRoot == nil ? Self.optional : []
+        )
+
+        #expect(result.stderr.contains("[e2e] execute completed"))
+        #expect(result.exitCode == 0)
+        let execute = try #require(result.fakeCalls.first { $0.phase == "execute" })
+        #expect(execute.argv.last?.hasSuffix("&& 'bash' 'e2e/setup.sh'") == true)
+    }
+
     @Test
     func `without a worker root, config exits zero and shows it and worker out as not set`() async throws {
         let result = try await e2e.run(["config"], unset: Self.noWorkerRoot)

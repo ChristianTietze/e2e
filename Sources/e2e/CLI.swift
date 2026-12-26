@@ -988,22 +988,13 @@ struct CLI {
         hostRoot: HostPath,
         currentDirectory: String = FileManager.default.currentDirectoryPath
     ) throws -> [String] {
-        let cwdURL = URL(fileURLWithPath: currentDirectory, isDirectory: true)
-        let hostRootURL = URL(fileURLWithPath: hostRoot.path, isDirectory: true)
-        let scriptURL = URL(fileURLWithPath: scriptPath, relativeTo: cwdURL).standardizedFileURL
-
-        guard FileManager.default.fileExists(atPath: scriptURL.path) else {
-            throw UsageError(message: "provision script does not exist: \(scriptURL.path)")
+        let script = HostPath(scriptPath, relativeTo: currentDirectory)
+        guard FileManager.default.fileExists(atPath: script.path) else {
+            throw UsageError(message: "provision script does not exist: \(script.path)")
         }
-
-        let hostComponents = hostRootURL.pathComponents
-        let scriptComponents = scriptURL.pathComponents
-        guard scriptComponents.starts(with: hostComponents), scriptComponents.count > hostComponents.count else {
+        guard let relativePath = script.relativePath(in: hostRoot) else {
             throw UsageError(message: "provision script must be inside E2E_HOST_ROOT")
         }
-
-        let relativeComponents = scriptComponents.dropFirst(hostComponents.count)
-        let relativePath = relativeComponents.joined(separator: "/")
         return ["bash", relativePath]
     }
 }

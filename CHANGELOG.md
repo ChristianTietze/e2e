@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `config set` exits `1` and names the file when it exists but cannot be read as UTF-8, instead of replacing its content. (#45)
 - Sync no longer deletes worker out when it lies inside the worker root, so `--no-clear-out` and `provision` keep what it held, also when worker out is a symlink on the worker or the host root has a symlink at that path. What the host root has at that path is no longer copied to the worker. Scripts that match the `[sync]` line of `exec --dry-run` need updating. (#44)
+- `provision` finds that its script lies in the host root also when the script's path and the host root are spelled differently, one of them through a symlink, or when the current directory is below `/private`. It refused such a script with `provision script must be inside E2E_HOST_ROOT`. (#44)
 - Sync leaves out the history and host out also when either is a symlink, or when their path in the host root contains `*`, `?` or `[`, or is spelled in the config with other upper and lower case or another Unicode form than on disk. (#46)
 
 ## [0.13.0] - 2026-12-26
