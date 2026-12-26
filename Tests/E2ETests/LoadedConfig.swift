@@ -17,3 +17,15 @@ func loadedConfig(_ overrides: [String: String] = [:]) throws -> E2EConfig {
 func loadedRunConfig(_ overrides: [String: String] = [:]) throws -> RunConfig {
     try RunConfig(loadedConfig(overrides))
 }
+
+extension ConfigLoader {
+    /// The config `environment` alone resolves to.
+    static func load(from environment: [String: String], workingDirectory: String = "/work") throws -> E2EConfig {
+        try load(ConfigSources(workingDirectory: workingDirectory, environment: environment))
+    }
+
+    /// The config that the env file at `envFilePath` and `environment` resolve to.
+    static func load(from environment: [String: String], envFilePath: String, workingDirectory: String) throws -> E2EConfig {
+        try load(ConfigSources.read(environment: environment, envFilePath: envFilePath, workingDirectory: workingDirectory))
+    }
+}

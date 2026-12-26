@@ -61,8 +61,8 @@ struct ConfigCommandSuite {
 
     @Test func `annotates values with source from the env file`() {
         let sources = ConfigSources(
-            workerFile: nil,
-            envFile: ConfigFile(path: ".e2e.env", values: ["E2E_SSH_HOST": "vm.local", "E2E_SSH_USER": "runner"]),
+            workingDirectory: "/work",
+            files: [ConfigFile(path: ".e2e.env", values: ["E2E_SSH_HOST": "vm.local", "E2E_SSH_USER": "runner"])],
             environment: [:]
         )
         var lines: [String] = []
@@ -73,8 +73,8 @@ struct ConfigCommandSuite {
 
     @Test func `annotates values with source from environment`() {
         let sources = ConfigSources(
-            workerFile: nil,
-            envFile: ConfigFile(path: ".e2e.env", values: ["E2E_SSH_HOST": "dotenv.local"]),
+            workingDirectory: "/work",
+            files: [ConfigFile(path: ".e2e.env", values: ["E2E_SSH_HOST": "dotenv.local"])],
             environment: ["E2E_SSH_HOST": "env.local"]
         )
         var lines: [String] = []
@@ -85,8 +85,8 @@ struct ConfigCommandSuite {
 
     @Test func `annotates default values`() {
         let sources = ConfigSources(
-            workerFile: nil,
-            envFile: ConfigFile(path: ".e2e.env", values: [:]),
+            workingDirectory: "/work",
+            files: [ConfigFile(path: ".e2e.env", values: [:])],
             environment: [:]
         )
         var lines: [String] = []
@@ -97,8 +97,8 @@ struct ConfigCommandSuite {
 
     @Test func `all-keys output includes source annotations`() {
         let sources = ConfigSources(
-            workerFile: nil,
-            envFile: ConfigFile(path: ".e2e.env", values: ["E2E_SSH_HOST": "vm.local"]),
+            workingDirectory: "/work",
+            files: [ConfigFile(path: ".e2e.env", values: ["E2E_SSH_HOST": "vm.local"])],
             environment: ["E2E_SSH_USER": "runner"]
         )
         var lines: [String] = []

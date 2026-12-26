@@ -274,13 +274,12 @@ struct CLI {
             case let .config(invocation):
                 switch invocation.subcommand {
                 case let .read(keyName):
-                    let (resolved, sources) = ConfigLoader.resolveWithSources(envFilePath: invocation.options.envFile ?? ".e2e.env")
+                    let sources = configSources(envFile: invocation.options.envFile)
                     let retiredKeys = sources.retiredKeys
                     let config: E2EConfig
-                    switch resolved {
-                    case let .success(value):
-                        config = value
-                    case let .failure(error):
+                    do {
+                        config = try ConfigLoader.resolve(sources)
+                    } catch {
                         Self.reportConfigErrors(retiredKeys.map(\.hint) + error.remedies)
                         return 1
                     }
@@ -637,17 +636,16 @@ struct CLI {
         return ConfigInvocation(options: options, subcommand: .setInteractive)
     }
 
-    private func loadConfig(for options: ExecOptions) throws -> E2EConfig {
-        let baseConfig: E2EConfig
-        if let envFile = options.envFile {
-            baseConfig = try ConfigLoader.load(
-                from: ProcessInfo.processInfo.environment,
-                envFilePath: envFile
-            )
-        } else {
-            baseConfig = try ConfigLoader.load()
-        }
+    private func configSources(envFile: String?) -> ConfigSources {
+        ConfigSources.read(
+            environment: ProcessInfo.processInfo.environment,
+            envFilePath: envFile ?? ".e2e.env",
+            workingDirectory: FileManager.default.currentDirectoryPath
+        )
+    }
 
+    private func loadConfig(for options: ExecOptions) throws -> E2EConfig {
+        let baseConfig = try ConfigLoader.load(configSources(envFile: options.envFile))
         let config = applyingExecOverrides(options, to: baseConfig)
         guard FileManager.default.fileExists(atPath: config.hostRoot.path) else {
             throw UsageError(message: "E2E_HOST_ROOT does not exist: \(config.hostRoot.path)")

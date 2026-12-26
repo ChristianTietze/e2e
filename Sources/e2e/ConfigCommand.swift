@@ -52,14 +52,10 @@ enum ConfigCommand {
         }
     }
 
-    /// Where `value` came from, judged as the loader does: the environment wins over the env file, that over the worker file, and an empty value other than empty words counts as unset.
+    /// Where `value` came from.
     private static func sourceAnnotation(key: ConfigKey, value: String, sources: ConfigSources) -> String {
-        let fromEnvironment = sources.environment[key.rawValue].map { (raw: $0, name: "environment") }
-        let fromFile = sources.files.reversed().lazy.compactMap { file in
-            file.values[key.rawValue].map { (raw: $0, name: file.path) }
-        }.first
-        if let source = fromEnvironment ?? fromFile, !source.raw.isEmpty || key.valueKind == .words {
-            return "(from \(source.name))"
+        if let setting = sources.setting(key) {
+            return "(from \(setting.source))"
         }
         return value.isEmpty ? "(not set)" : "(default)"
     }

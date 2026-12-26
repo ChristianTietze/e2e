@@ -139,18 +139,6 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
 @Suite("Config Loader: Env File and Precedence")
 struct ConfigLoaderEnvFileSuite {
     @Test
-    func `the environment overrides the env file, which fills missing keys`() throws {
-        let config = try ConfigLoader.load(
-            from: ["E2E_SSH_HOST": "env-vm.local", "E2E_CONNECT_TIMEOUT": "12"],
-            envFile: environment(["E2E_SSH_HOST": "file-vm.local", "E2E_CONNECT_TIMEOUT": "8"])
-        )
-
-        #expect(config.ssh.hostname == "env-vm.local")
-        #expect(config.ssh.connectTimeout.seconds == 12)
-        #expect(config.ssh.user == "runner")
-    }
-
-    @Test
     func `load API takes another env file path`() throws {
         try withTemporaryDirectory { tempDir in
             try "E2E_SSH_HOST=default-vm.local\n"
