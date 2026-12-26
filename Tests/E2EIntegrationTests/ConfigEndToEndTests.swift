@@ -40,19 +40,19 @@ struct ConfigEndToEndTests {
     }
 
     @Test
-    func `config set writes the key into the env file`() async throws {
+    func `config set writes the key into e2e/local.env, creating its folder`() async throws {
         let result = try await e2e.run(["config", "set", "E2E_SSH_PORT", "2222"])
 
         #expect(result.exitCode == 0)
-        let written = try String(contentsOf: e2e.hostRoot.appendingPathComponent(".e2e.env"), encoding: .utf8)
+        let written = try String(contentsOf: e2e.hostRoot.appendingPathComponent("e2e/local.env"), encoding: .utf8)
         #expect(written == "E2E_SSH_PORT=2222\n")
     }
 
     @Test(arguments: [
-        (["config", "set", "E2E_BOGUS", "x"], Int32(2), "error: unknown key 'E2E_BOGUS' (target: .e2e.env)\n"),
-        (["config", "set", "E2E_SSH_PORT", "abc"], Int32(1), "error: 'E2E_SSH_PORT' requires an integer value (target: .e2e.env)\n"),
-        (["config", "set", "E2E_SSH_PORT", "0"], Int32(1), "error: 'E2E_SSH_PORT' requires an integer from 1 to 65535 (target: .e2e.env)\n"),
-        (["config", "set", "-e", "/missing/dir/.e2e.env", "E2E_SSH_PORT", "22"], Int32(1), "error: could not write /missing/dir/.e2e.env"),
+        (["config", "set", "E2E_BOGUS", "x"], Int32(2), "error: unknown key 'E2E_BOGUS' (target: e2e/local.env)\n"),
+        (["config", "set", "E2E_SSH_PORT", "abc"], Int32(1), "error: 'E2E_SSH_PORT' requires an integer value (target: e2e/local.env)\n"),
+        (["config", "set", "E2E_SSH_PORT", "0"], Int32(1), "error: 'E2E_SSH_PORT' requires an integer from 1 to 65535 (target: e2e/local.env)\n"),
+        (["config", "set", "-e", "/missing/dir/local.env", "E2E_SSH_PORT", "22"], Int32(1), "error: could not write /missing/dir/local.env"),
     ])
     func `config set exits two for an unknown key and one for a bad value or write failure`(
         arguments: [String],
@@ -63,7 +63,7 @@ struct ConfigEndToEndTests {
 
         #expect(result.exitCode == exitCode)
         #expect(result.stderr.hasPrefix(diagnostic))
-        #expect(!FileManager.default.fileExists(atPath: e2e.hostRoot.appendingPathComponent(".e2e.env").path))
+        #expect(!FileManager.default.fileExists(atPath: e2e.hostRoot.appendingPathComponent("e2e/local.env").path))
     }
 }
 
@@ -79,10 +79,10 @@ struct ConfigSourceLabelEndToEndTests {
         ("E2E_SSH_PORT=\n", [String: String](), "E2E_SSH_PORT", "22 (default)\n"),
         ("E2E_SSH_PORT=2000\n", ["E2E_SSH_PORT": "3000"], "E2E_SSH_PORT", "3000 (from environment)\n"),
         ("E2E_SSH_PORT=2000\n", ["E2E_SSH_PORT": ""], "E2E_SSH_PORT", "22 (default)\n"),
-        ("E2E_SSH_PORT=2000\n", [:], "E2E_SSH_PORT", "2000 (from .e2e.env)\n"),
+        ("E2E_SSH_PORT=2000\n", [:], "E2E_SSH_PORT", "2000 (from e2e/local.env)\n"),
         ("", [:], "E2E_RSYNC_EXCLUDES", " (not set)\n"),
         ("", [:], "E2E_RSYNC_EXCLUDE_FILE", " (not set)\n"),
-        ("E2E_SSH_OPTS=\n", [:], "E2E_SSH_OPTS", " (from .e2e.env)\n"),
+        ("E2E_SSH_OPTS=\n", [:], "E2E_SSH_OPTS", " (from e2e/local.env)\n"),
     ])
     func `config labels each value with the source that won, or not set`(
         envFile: String,
@@ -90,7 +90,7 @@ struct ConfigSourceLabelEndToEndTests {
         key: String,
         line: String
     ) async throws {
-        try envFile.write(to: e2e.hostRoot.appendingPathComponent(".e2e.env"), atomically: true, encoding: .utf8)
+        try e2e.write(envFile, to: "e2e/local.env")
 
         let result = try await e2e.run(["config", key], environment: environment)
 

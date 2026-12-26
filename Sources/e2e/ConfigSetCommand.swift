@@ -106,13 +106,17 @@ enum ConfigSetCommand {
                 promptWriter("error: \(retired.renamed) (target: \(envFile))\n")
                 return 2
             }
-            guard ConfigKey(rawValue: key) != nil else {
+            guard let configKey = ConfigKey(rawValue: key) else {
                 promptWriter("error: unknown key '\(key)' (target: \(envFile))\n")
                 return 2
             }
             guard let value else {
                 promptWriter("error: missing value for '\(key)' (target: \(envFile))\n")
                 return 2
+            }
+            if let refusal = refusal(of: configKey, in: envFile) {
+                promptWriter("error: \(refusal) (target: \(envFile))\n")
+                return 1
             }
             if let error = validate(key: key, value: value) {
                 promptWriter("error: \(error) (target: \(envFile))\n")
@@ -137,7 +141,7 @@ enum ConfigSetCommand {
         )
         var changes: [(key: String, value: String)] = []
 
-        for key in ConfigKey.allCases.map(\.rawValue) {
+        for key in ConfigKey.allCases.filter({ refusal(of: $0, in: envFile) == nil }).map(\.rawValue) {
             let current = existing[key] ?? retiredKey(replacedBy: key, in: existing).flatMap { existing[$0.name] } ?? ""
             if current.isEmpty {
                 promptWriter("\(key): ")
@@ -174,6 +178,20 @@ enum ConfigSetCommand {
         }
         reportRenamedKeys(replacedBy: changes.map(\.key), in: content, envFile: envFile, writer: promptWriter)
         return 0
+    }
+
+    /// Why `key` is not written to `envFile`, or nil when that file is a place for it.
+    private static func refusal(of key: ConfigKey, in envFile: String) -> String? {
+        let isProjectFile = HostPath(envFile, relativeTo: FileManager.default.currentDirectoryPath).path
+            .hasSuffix("/\(ProjectDirectory.projectFile)")
+        return switch key.place {
+        case .projectFileOnly:
+            "'\(key.rawValue)' records a check of the project's usages; edit it in \(ProjectDirectory.projectFile) after one"
+        case .outsideProjectFile where isProjectFile:
+            "'\(key.rawValue)' belongs in ~/.config/e2e/worker.env, not in the committed project file"
+        case .outsideProjectFile, .anywhere:
+            nil
+        }
     }
 
     /// The retired key that `key` replaces, when `existing` sets it.

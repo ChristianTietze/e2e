@@ -107,7 +107,7 @@ struct CLI {
           version, --version               print the version of e2e
 
         options (common):
-          -e, --env-file <path>            env file, dotenv syntax (default: .e2e.env)
+          -e, --env-file <path>            env file, dotenv syntax (default: e2e/local.env)
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
 
         Run `e2e <command> -h` for command-specific usage or `e2e ui -h` for UI actions.
@@ -123,7 +123,7 @@ struct CLI {
           -n, --dry-run                    print commands without executing
           --json                           write one JSON result to stdout and stream logs to stderr
           --no-clear-out                   skip clearing worker out
-          -e, --env-file <path>            env file, dotenv syntax (default: .e2e.env)
+          -e, --env-file <path>            env file, dotenv syntax (default: e2e/local.env)
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
 
         With --json, read projectExitCode for the project command's status. e2e exits 0 when
@@ -137,7 +137,7 @@ struct CLI {
         Verify host tools, the connection to the worker, and tools on the worker.
 
         options:
-          -e, --env-file <path>            env file, dotenv syntax (default: .e2e.env)
+          -e, --env-file <path>            env file, dotenv syntax (default: e2e/local.env)
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
         """
 
@@ -147,10 +147,12 @@ struct CLI {
 
         Print resolved configuration (all keys or a single key).
         With 'set', update the env file interactively or by key/value.
-        ~/.config/e2e/worker.env, if it exists, supplies what the env file leaves unset.
+        The env file overrides the project's e2e/project.env, and that the host's
+        ~/.config/e2e/worker.env. Relative paths in all three resolve against the project
+        directory, the nearest one from here upward that has e2e/project.env.
 
         options:
-          -e, --env-file <path>  env file, dotenv syntax (default: .e2e.env)
+          -e, --env-file <path>  env file, dotenv syntax (default: e2e/local.env)
         """
 
     static let lockUsage = """
@@ -165,7 +167,7 @@ struct CLI {
 
         options:
           --reason <text>                  what the hold is for, shown by 'status'
-          -e, --env-file <path>            env file, dotenv syntax (default: .e2e.env)
+          -e, --env-file <path>            env file, dotenv syntax (default: e2e/local.env)
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
         """
 
@@ -183,7 +185,7 @@ struct CLI {
 
         options:
           -s, --script <path>              path to provision script (required)
-          -e, --env-file <path>            env file, dotenv syntax (default: .e2e.env)
+          -e, --env-file <path>            env file, dotenv syntax (default: e2e/local.env)
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
         """
 
@@ -293,11 +295,9 @@ struct CLI {
                     }
                     throw UsageError(message: "unknown config key '\(keyName!)'")
                 case .setInteractive:
-                    let envFile = invocation.options.envFile ?? ".e2e.env"
-                    return ConfigSetCommand.run(key: nil, value: nil, envFile: envFile)
+                    return ConfigSetCommand.run(key: nil, value: nil, envFile: envFile(invocation.options.envFile))
                 case let .setKeyValue(key, value):
-                    let envFile = invocation.options.envFile ?? ".e2e.env"
-                    return ConfigSetCommand.run(key: key, value: value, envFile: envFile)
+                    return ConfigSetCommand.run(key: key, value: value, envFile: envFile(invocation.options.envFile))
                 }
             }
         } catch let error as UsageError {
@@ -636,10 +636,22 @@ struct CLI {
         return ConfigInvocation(options: options, subcommand: .setInteractive)
     }
 
+    /// `path`, else the env file the project uses, printing the notice about `.e2e.env` if there is one.
+    private func envFile(_ path: String?) -> String {
+        if let path {
+            return path
+        }
+        let (path, notice) = ProjectDirectory(containing: FileManager.default.currentDirectoryPath).defaultEnvFile()
+        if let notice {
+            fputs("[e2e] \(notice)\n", stderr)
+        }
+        return path
+    }
+
     private func configSources(envFile: String?) -> ConfigSources {
         ConfigSources.read(
             environment: ProcessInfo.processInfo.environment,
-            envFilePath: envFile ?? ".e2e.env",
+            envFilePath: self.envFile(envFile),
             workingDirectory: FileManager.default.currentDirectoryPath
         )
     }

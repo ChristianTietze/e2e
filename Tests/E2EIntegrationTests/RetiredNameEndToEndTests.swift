@@ -26,16 +26,16 @@ struct RetiredNameEndToEndTests {
 
     @Test
     func `doctor lists every retired key from the env file and the environment, also next to the new key`() async throws {
-        try writeEnvFile(".e2e.env", "E2E_CLEAR_GUEST_OUT=0\nE2E_GUEST_OUT=/old/out\n")
+        try e2e.write("E2E_CLEAR_GUEST_OUT=0\nE2E_GUEST_OUT=/old/out\n", to: "e2e/local.env")
 
         let result = try await e2e.run(["doctor"], environment: ["E2E_GUEST_OUT": "/old/out"])
 
         #expect(result.exitCode == 1)
         #expect(result.stderr == """
             [ ] config loaded
-                hint: E2E_GUEST_OUT was renamed to E2E_WORKER_OUT in 0.8; rename it in .e2e.env
+                hint: E2E_GUEST_OUT was renamed to E2E_WORKER_OUT in 0.8; rename it in e2e/local.env
                 hint: E2E_GUEST_OUT was renamed to E2E_WORKER_OUT in 0.8; unset it, and rename it where it is exported (shell profile, CI)
-                hint: E2E_CLEAR_GUEST_OUT was renamed to E2E_CLEAR_WORKER_OUT in 0.8; rename it in .e2e.env
+                hint: E2E_CLEAR_GUEST_OUT was renamed to E2E_CLEAR_WORKER_OUT in 0.8; rename it in e2e/local.env
 
             """)
     }
@@ -45,8 +45,8 @@ struct RetiredNameEndToEndTests {
         let result = try await e2e.run(["config", "set", "E2E_GUEST_ROOT", "/w"])
 
         #expect(result.exitCode == 2)
-        #expect(result.stderr == "error: E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8 (target: .e2e.env)\n")
-        #expect(!FileManager.default.fileExists(atPath: e2e.hostRoot.appendingPathComponent(".e2e.env").path))
+        #expect(result.stderr == "error: E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8 (target: e2e/local.env)\n")
+        #expect(!FileManager.default.fileExists(atPath: e2e.hostRoot.appendingPathComponent("e2e/local.env").path))
     }
 
     @Test

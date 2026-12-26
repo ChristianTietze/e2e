@@ -11,11 +11,9 @@ struct WorkerFileEndToEndTests {
     }
 
     private var workerFile: URL { e2e.home.appendingPathComponent(".config/e2e/worker.env") }
-    private var envFile: URL { e2e.hostRoot.appendingPathComponent(".e2e.env") }
 
     private func writeWorkerFile(_ content: String) throws {
-        try FileManager.default.createDirectory(at: workerFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try content.write(to: workerFile, atomically: true, encoding: .utf8)
+        try e2e.write(content, to: "~/.config/e2e/worker.env")
     }
 
     @Test(arguments: [
@@ -42,12 +40,12 @@ struct WorkerFileEndToEndTests {
         ("", ["E2E_SSH_PORT": "2003"], "2003"),
     ])
     func `the env file wins over the worker file, and the environment over both`(
-        projectFile: String,
+        localFile: String,
         environment: [String: String],
         port: String
     ) async throws {
         try writeWorkerFile(Self.login + "E2E_SSH_PORT=2001\n")
-        try projectFile.write(to: envFile, atomically: true, encoding: .utf8)
+        try e2e.write(localFile, to: "e2e/local.env")
 
         let result = try await e2e.run(["config", "E2E_SSH_PORT"], environment: environment)
 
@@ -58,14 +56,14 @@ struct WorkerFileEndToEndTests {
     @Test
     func `config names the worker file as the source of each value it supplies`() async throws {
         try writeWorkerFile(Self.login + "E2E_SSH_PORT=2222\nE2E_SSH_OPTS=\n")
-        try "E2E_SSH_USER=builder\n".write(to: envFile, atomically: true, encoding: .utf8)
+        try e2e.write("E2E_SSH_USER=builder\n", to: "e2e/local.env")
 
         let result = try await e2e.run(["config"])
 
         #expect(result.exitCode == 0)
         #expect(result.stdout.hasPrefix("""
             E2E_SSH_HOST=vm.local (from \(workerFile.path))
-            E2E_SSH_USER=builder (from .e2e.env)
+            E2E_SSH_USER=builder (from e2e/local.env)
             E2E_SSH_PORT=2222 (from \(workerFile.path))
             E2E_SSH_OPTS= (from \(workerFile.path))
 
