@@ -116,6 +116,32 @@ struct WorkerFileEndToEndTests {
             """)
     }
 
+    @Test(arguments: [["E2E_SSH_HOST", "new.local"], []])
+    func `config set reports a worker file it cannot decode and leaves it as it is`(keyAndValue: [String]) async throws {
+        try writeWorkerFile(Self.login)
+        let content = Data("# caf\u{e9}\n".unicodeScalars.map { UInt8($0.value) }) + Data(Self.login.utf8)
+        try content.write(to: workerFile)
+
+        let result = try await e2e.run(["config", "set", "-e", workerFile.path] + keyAndValue)
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr.hasPrefix("error: could not read \(workerFile.path): "))
+        #expect(try Data(contentsOf: workerFile) == content)
+    }
+
+    @Test
+    func `config set reports a worker file it may not read and leaves it as it is`() async throws {
+        try writeWorkerFile(Self.login)
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: workerFile.path)
+
+        let result = try await e2e.run(["config", "set", "-e", workerFile.path, "E2E_SSH_HOST", "new.local"])
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: workerFile.path)
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr.hasPrefix("error: could not read \(workerFile.path): "))
+        #expect(try String(contentsOf: workerFile, encoding: .utf8) == Self.login)
+    }
+
     @Test
     func `config set creates the worker file and its folder, then updates it`() async throws {
         let created = try await e2e.run(["config", "set", "--env-file", workerFile.path, "E2E_SSH_HOST", "old.local"])

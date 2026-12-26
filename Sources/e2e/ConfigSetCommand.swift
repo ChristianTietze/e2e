@@ -94,7 +94,7 @@ enum ConfigSetCommand {
         envFile: String,
         promptReader: () -> String? = { readLine() },
         promptWriter: (String) -> Void = { fputs($0, stderr) },
-        fileReader: (String) -> String? = { try? String(contentsOfFile: $0, encoding: .utf8) },
+        fileReader: (String) throws -> String? = contentsIfPresent,
         fileWriter: (String, String) throws -> Void = { path, content in
             let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -122,7 +122,7 @@ enum ConfigSetCommand {
                 promptWriter("error: \(error) (target: \(envFile))\n")
                 return 1
             }
-            let content = fileReader(envFile) ?? ""
+            guard let content = contents(of: envFile, reader: fileReader, writer: promptWriter) else { return 1 }
             let updated = updateEnvFile(content: content, updates: [(key, value)])
             do {
                 try fileWriter(envFile, updated)
@@ -138,7 +138,7 @@ enum ConfigSetCommand {
             promptWriter("error: \(refusal) (target: \(envFile))\n")
             return 1
         }
-        let content = fileReader(envFile) ?? ""
+        guard let content = contents(of: envFile, reader: fileReader, writer: promptWriter) else { return 1 }
         let existing = Dictionary(
             parseEnvFileKeys(content: content).map { ($0.key, $0.value) },
             uniquingKeysWith: { _, last in last }
@@ -182,6 +182,25 @@ enum ConfigSetCommand {
         }
         reportRenamedKeys(replacedBy: changes.map(\.key), in: content, envFile: envFile, writer: promptWriter)
         return 0
+    }
+
+    /// What to update: empty for a file that `reader` finds missing, nil after telling `writer` why the file cannot be read.
+    private static func contents(of envFile: String, reader: (String) throws -> String?, writer: (String) -> Void) -> String? {
+        do {
+            return try reader(envFile) ?? ""
+        } catch {
+            writer("error: could not read \(envFile): \(error.localizedDescription)\n")
+            return nil
+        }
+    }
+
+    /// The file's text, or nil when there is no file; throws when there is one that cannot be read as UTF-8.
+    private static func contentsIfPresent(_ path: String) throws -> String? {
+        do {
+            return try String(contentsOfFile: path, encoding: .utf8)
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        }
     }
 
     /// Why `key` is not written to `envFile`, or nil when that file is a place for it.

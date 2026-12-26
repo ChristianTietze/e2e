@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `config set` exits `1` and names the file when it exists but cannot be read as UTF-8, instead of replacing its content. (#45)
 - Sync no longer deletes worker out when it lies inside the worker root, so `--no-clear-out` and `provision` keep what it held. What the host root has at that path is no longer copied to the worker. Scripts that match the `[sync]` line of `exec --dry-run` need updating. (#44)
 - Sync leaves out the history and host out also when their path in the host root contains `*`, `?` or `[`, or is spelled in the config with other upper and lower case or another Unicode form than on disk. (#46)
 

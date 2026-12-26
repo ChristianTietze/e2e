@@ -125,7 +125,7 @@ e2e config --env-file ci.env            # read ci.env instead of e2e/local.env
 e2e config set [-e|--env-file <path>] [KEY VALUE]
 ```
 
-Updates a config key in the env file, or in the file named with `--env-file`, creating the file and its folder when missing. It refuses to write an ssh key into `e2e/project.env`, and `E2E_VERSION` into any file, because [`e2e changelog --done`](#e2e-changelog) sets that. The path after `--env-file` is relative to the current directory, so run `config set -e e2e/project.env` in the project directory: below it, the command exits `1` instead of creating a second project there. To make a folder a project of its own, run `e2e init` in it first.
+Updates a config key in the env file, or in the file named with `--env-file`, creating the file and its folder when missing. A file that exists but cannot be read as UTF-8 is an error and stays as it is. It refuses to write an ssh key into `e2e/project.env`, and `E2E_VERSION` into any file, because [`e2e changelog --done`](#e2e-changelog) sets that. The path after `--env-file` is relative to the current directory, so run `config set -e e2e/project.env` in the project directory: below it, the command exits `1` instead of creating a second project there. To make a folder a project of its own, run `e2e init` in it first.
 
 - With `KEY VALUE`, writes the specified value non-interactively.
 - With no arguments, walks through every configuration key in order, showing the current value as the default. Press Enter to keep it, or type a new value. Only keys whose values change are written back to the file.
@@ -391,7 +391,7 @@ Ordinary `exec` and `provision` forward the project command's exit code. Retry o
 | `75` | `workerBusy`. Another run, session or hold holds the screen. |
 | `128+N` | `interrupted`. The host received signal `N`, so the exit is `130` for SIGINT or `143` for SIGTERM. |
 
-`doctor` exits `1` when any check fails. For `config set`, exit code `2` indicates an unknown key and exit code `1` indicates an invalid value, a key or project file it refuses to write, or a write failure. `e2e ui` exits `1` when the worker reports an error, `75` when `start` finds the screen held, and forwards ssh's code (for example `255`) when the worker is unreachable. It passes SIGINT and SIGTERM on to its client and that client's ssh, and exits `128+N` when the client ends from signal `N`.
+`doctor` exits `1` when any check fails. For `config set`, exit code `2` indicates an unknown key and exit code `1` indicates an invalid value, a key or project file it refuses to write, or a file it cannot read or write. `e2e ui` exits `1` when the worker reports an error, `75` when `start` finds the screen held, and forwards ssh's code (for example `255`) when the worker is unreachable. It passes SIGINT and SIGTERM on to its client and that client's ssh, and exits `128+N` when the client ends from signal `N`.
 
 ## Configuration
 
