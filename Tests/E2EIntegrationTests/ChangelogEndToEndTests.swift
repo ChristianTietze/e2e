@@ -31,6 +31,7 @@ struct ChangelogEndToEndTests {
         #expect(headings(result).last?.hasPrefix("## [\(Version.current)]") == true)
         #expect(result.stdout.contains("\n\nUpgrading from 0.11: install this version on every host"))
         #expect(!result.stdout.contains("Unreleased"))
+        #expect(result.stderr == "[e2e] next: update the project's scripts and agent instructions to match, then run `e2e changelog --done`\n")
         #expect(result.fakeCalls == [])
     }
 
@@ -41,6 +42,7 @@ struct ChangelogEndToEndTests {
         let inside = try await run(["changelog", "--since", "0.12.0"])
 
         #expect(outside.exitCode == 0)
+        #expect(outside.stderr == "")
         #expect(headings(outside).first == "## [0.13.0] - 2026-12-26")
         #expect(inside.exitCode == 0)
         #expect(inside.stdout == outside.stdout)

@@ -25,10 +25,11 @@ struct ChangelogCommand {
             show(try Changelog.bundled().releases(after: since), otherwise: "no releases after \(since); e2e is \(Version.current)")
         case .show(nil):
             let usages = try ConfigFile.projectFile(of: project)?.usagesVersion()
-            show(
-                try Changelog.bundled().releases(after: usages),
-                otherwise: Self.notice(forUsagesAt: usages) ?? "project usages are current at \(Version.current)"
-            )
+            let releases = try Changelog.bundled().releases(after: usages)
+            show(releases, otherwise: Self.notice(forUsagesAt: usages) ?? "project usages are current at \(Version.current)")
+            if project.hasProjectFile, !releases.isEmpty {
+                fputs("[e2e] next: update the project's scripts and agent instructions to match, then run `e2e changelog --done`\n", stderr)
+            }
         }
     }
 

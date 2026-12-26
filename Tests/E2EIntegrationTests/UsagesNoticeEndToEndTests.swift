@@ -118,7 +118,9 @@ struct UsagesNoticeEndToEndTests {
         let changelog = try await e2e.run(["changelog"])
         let version = try await e2e.run(["--version"])
 
-        for result in [outside, set, changelog, version] {
+        #expect(changelog.exitCode == 0)
+        #expect(!changelog.stderr.contains("project usages are at"))
+        for result in [outside, set, version] {
             #expect(result.exitCode == 0)
             #expect(result.stderr == "")
         }
