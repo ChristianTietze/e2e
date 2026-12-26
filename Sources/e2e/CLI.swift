@@ -155,7 +155,8 @@ struct CLI {
         With 'set', update the env file interactively or by key/value.
         The env file overrides the project's e2e/project.env, and that the host's
         ~/.config/e2e/worker.env. Relative paths in all three resolve against the project
-        directory, the nearest one from here upward that has e2e/project.env.
+        directory, the nearest one from here upward in this Git checkout that has
+        e2e/project.env.
 
         options:
           -e, --env-file <path>  env file, dotenv syntax (default: e2e/local.env)

@@ -270,6 +270,17 @@ struct ProjectFileEndToEndTests {
         }
     }
 
+    @Test
+    func `config's help says that the search for the project file ends with the Git checkout`() async throws {
+        let result = try await run(["config", "-h"])
+
+        #expect(result.exitCode == 0)
+        #expect(result.stderr.contains("""
+            directory, the nearest one from here upward in this Git checkout that has
+            e2e/project.env.
+            """))
+    }
+
     @Test(arguments: [
         ("", "e2e/excludes.rsync"),
         ("+ /e2e/***\n+ /e2e-out/\nskipped\n", "e2e/excludes.rsync"),
