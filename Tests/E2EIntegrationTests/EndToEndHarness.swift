@@ -3,7 +3,7 @@ import Foundation
 
 /// Runs the compiled `e2e` binary in a fresh sandbox, with the fixture `ssh`, `rsync` and `xcodebuild` first on `PATH`.
 ///
-/// The sandbox is the working directory and `E2E_HOST_ROOT`; it is deleted when the harness is released.
+/// The sandbox holds the working directory, which is `E2E_HOST_ROOT`, and `HOME`; it is deleted when the harness is released.
 /// Inherited `E2E_*` and `FAKE_*` variables are dropped so the developer's shell cannot leak into a run.
 final class EndToEndHarness {
     struct FakeCall: Codable, Equatable {
@@ -63,6 +63,7 @@ final class EndToEndHarness {
     }
 
     let hostRoot: URL
+    let home: URL
     private let sandbox: URL
     private let includeDefaultWorkerLogin: Bool
     private let fileManager = FileManager.default
@@ -73,7 +74,9 @@ final class EndToEndHarness {
             .appendingPathComponent("e2e-harness-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
         hostRoot = sandbox.appendingPathComponent("host-root", isDirectory: true)
+        home = sandbox.appendingPathComponent("home", isDirectory: true)
         try fileManager.createDirectory(at: hostRoot, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: home, withIntermediateDirectories: true)
     }
 
     deinit {
@@ -130,6 +133,7 @@ final class EndToEndHarness {
             environment["E2E_SSH_HOST"] = "vm.local"
             environment["E2E_SSH_USER"] = "runner"
         }
+        environment["HOME"] = home.path
         environment["E2E_HOST_ROOT"] = hostRoot.path
         environment["E2E_WORKER_ROOT"] = "/worker/work"
         environment["E2E_WORKER_OUT"] = "/worker/work/out"
