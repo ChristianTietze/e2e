@@ -95,11 +95,7 @@ enum ConfigSetCommand {
         promptReader: () -> String? = { readLine() },
         promptWriter: (String) -> Void = { fputs($0, stderr) },
         fileReader: (String) throws -> String? = contentsIfPresent,
-        fileWriter: (String, String) throws -> Void = { path, content in
-            let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try content.writeConfigFile(path)
-        }
+        fileWriter: (String, String) throws -> Void = { path, content in try content.writeConfigFile(path) }
     ) -> Int32 {
         if let key {
             if let retired = RetiredName.key(key) {
@@ -205,7 +201,7 @@ enum ConfigSetCommand {
 
     /// Why `key` is not written to `envFile`, or nil when that file is a place for it.
     private static func refusal(of key: ConfigKey, in envFile: String) -> String? {
-        let isProjectFile = directoryOfProjectFile(envFile) != nil
+        let isProjectFile = [envFile, configFileDestination(envFile)].contains { directoryOfProjectFile($0) != nil }
         return switch key.place {
         case .projectFileOnly:
             "'\(key.rawValue)' records a check of the project's usages; run `e2e changelog --done` after one"

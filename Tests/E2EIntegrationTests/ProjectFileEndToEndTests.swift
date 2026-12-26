@@ -525,4 +525,18 @@ struct OldEnvFileEndToEndTests {
         #expect(try String(contentsOf: e2e.hostRoot.appendingPathComponent(".e2e.env"), encoding: .utf8).hasPrefix("E2E_SSH_HOST=new.local\n"))
         #expect(!FileManager.default.fileExists(atPath: e2e.hostRoot.appendingPathComponent("e2e/local.env").path))
     }
+
+    @Test
+    func `config set keeps an ssh key out of the project file that a symlinked env file leads to`() async throws {
+        try e2e.write("E2E_LOCK_WAIT=1\n", to: "e2e/project.env")
+        try FileManager.default.createSymbolicLink(
+            atPath: e2e.hostRoot.appendingPathComponent("e2e/local.env").path, withDestinationPath: "project.env"
+        )
+
+        let result = try await e2e.run(["config", "set", "E2E_SSH_USER", "runner"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr.contains("'E2E_SSH_USER' belongs in ~/.config/e2e/worker.env, not in the committed project file"))
+        #expect(try String(contentsOf: e2e.hostRoot.appendingPathComponent("e2e/project.env"), encoding: .utf8) == "E2E_LOCK_WAIT=1\n")
+    }
 }

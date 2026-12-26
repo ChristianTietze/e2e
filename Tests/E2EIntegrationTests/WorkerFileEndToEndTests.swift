@@ -202,4 +202,27 @@ struct WorkerFileEndToEndTests {
         let written = try String(contentsOf: e2e.home.appendingPathComponent("dotfiles/worker.env"), encoding: .utf8)
         #expect(written == (content == nil ? "E2E_SSH_HOST=new.local\n" : "E2E_SSH_HOST=new.local\nE2E_SSH_USER=runner\n"))
     }
+
+    @Test
+    func `config set creates the missing folder that a symlinked worker file leads into`() async throws {
+        try FileManager.default.createDirectory(at: workerFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: workerFile.path, withDestinationPath: "../dotfiles/worker.env")
+
+        let result = try await e2e.run(["config", "set", "-e", workerFile.path, "E2E_SSH_USER", "runner"])
+
+        #expect(result.exitCode == 0)
+        #expect(try String(contentsOf: e2e.home.appendingPathComponent(".config/dotfiles/worker.env"), encoding: .utf8) == "E2E_SSH_USER=runner\n")
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: workerFile.path) == "../dotfiles/worker.env")
+    }
+
+    @Test
+    func `config set reports a worker file that is a symlink to itself`() async throws {
+        try FileManager.default.createDirectory(at: workerFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: workerFile.path, withDestinationPath: "worker.env")
+
+        let result = try await e2e.run(["config", "set", "-e", workerFile.path, "E2E_SSH_USER", "runner"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr.hasPrefix("error: could not "))
+    }
 }
