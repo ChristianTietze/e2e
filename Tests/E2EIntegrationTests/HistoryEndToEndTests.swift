@@ -35,6 +35,19 @@ struct HistoryEndToEndTests {
     }
 
     @Test
+    func `each run folder keeps its own files when host out is a symlink`() async throws {
+        try e2e.write("first", to: "~/volume/report.txt")
+        try FileManager.default.createSymbolicLink(at: hostOut, withDestinationURL: e2e.home.appendingPathComponent("volume"))
+        let first = try await e2e.run(["exec", "--", "true"])
+        try e2e.write("second", to: "~/volume/report.txt")
+        let second = try await e2e.run(["exec", "--", "true"])
+
+        #expect((first.exitCode, second.exitCode) == (0, 0))
+        #expect(try runFolders().map { try String(contentsOf: $0.appendingPathComponent("report.txt"), encoding: .utf8) } == ["first", "second"])
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: hostOut.path) == e2e.home.appendingPathComponent("volume").path)
+    }
+
+    @Test
     func `a run folder that cannot be saved fails a successful run and leaves a failed one's exit code`() async throws {
         let blocked = e2e.hostRoot.appendingPathComponent("history-file")
         try "".write(to: blocked, atomically: true, encoding: .utf8)
@@ -66,6 +79,18 @@ struct HistoryEndToEndTests {
         (current: E2E_HISTORY_DIR '\(hostRoot)/out/history', E2E_HOST_OUT '\(hostRoot)/out')
 
         """)
+        #expect(result.fakeCalls == [])
+    }
+
+    @Test
+    func `a history inside the folder that a symlinked host out leads to is a config error`() async throws {
+        try e2e.write("", to: "e2e/file")
+        try FileManager.default.createSymbolicLink(at: hostOut, withDestinationURL: e2e.hostRoot.appendingPathComponent("e2e"))
+
+        let result = try await e2e.run(["exec", "--", "true"], environment: ["E2E_HISTORY_DIR": "e2e/history"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr.hasPrefix("error: config: set E2E_HISTORY_DIR and E2E_HOST_OUT so that neither lies inside the other, "))
         #expect(result.fakeCalls == [])
     }
 }

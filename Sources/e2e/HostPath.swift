@@ -17,6 +17,11 @@ struct HostPath: Equatable {
         return Array(other.path.split(separator: "/").prefix(components.count)) == components
     }
 
+    /// Whether one of the two paths contains the other.
+    func overlaps(_ other: HostPath) -> Bool {
+        contains(other) || other.contains(self)
+    }
+
     /// This path relative to `directory` when it lies strictly inside, also when one of the two leads there through a symlink; else nil.
     /// Names that exist are spelled as the disk stores them, since rsync compares bytes and macOS ignores case and Unicode form.
     func relativePath(in directory: HostPath) -> String? {
@@ -41,7 +46,7 @@ struct HostPath: Equatable {
     }
 
     /// This path with symlinks resolved as far as it exists.
-    private var resolved: HostPath {
+    var resolved: HostPath {
         guard let real = realpath(path, nil) else {
             return withResolvedParent
         }

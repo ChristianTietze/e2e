@@ -78,7 +78,7 @@ enum ConfigLoader {
         let workerRoot = values.configured(.workerRoot).map { WorkerPath(path: $0) }
         let hostOutPath = HostPath(try values.string(.hostOut), relativeTo: projectDirectory)
         let historyDir = values.hostPath(.historyDir, hostRoot: HostPath(hostRoot, relativeTo: projectDirectory))
-        if historyDir.contains(hostOutPath) || hostOutPath.contains(historyDir) {
+        if historyDir.overlaps(hostOutPath) || historyDir.resolved.overlaps(hostOutPath.resolved) {
             throw ConfigLoaderError.historyOverlapsHostOut(history: historyDir, hostOut: hostOutPath)
         }
 

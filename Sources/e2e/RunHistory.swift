@@ -33,7 +33,8 @@ struct RunHistory {
         do {
             try FileManager.default.createDirectory(at: runs, withIntermediateDirectories: true)
             if FileManager.default.fileExists(atPath: hostOut.path) {
-                try FileManager.default.copyItem(at: URL(fileURLWithPath: hostOut.path, isDirectory: true), to: folder)
+                // copyItem copies a symlink as a link, which the next pull would then write through.
+                try FileManager.default.copyItem(at: URL(fileURLWithPath: hostOut.resolved.path, isDirectory: true), to: folder)
             } else {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
             }
