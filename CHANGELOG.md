@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `E2E_HOST_ROOT` defaults to `.` and `E2E_HOST_OUT` to `./e2e-out`, so an env file can leave both out. Projects that set them need no change. (#44)
+
 ## [0.13.0] - 2026-12-26
 
 ### Added

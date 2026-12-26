@@ -377,15 +377,15 @@ The env file uses dotenv syntax: `KEY=value` lines, optional `export`, single or
 |-------------------|--------------------------------------|
 | `E2E_SSH_HOST`    | hostname or IP of the worker         |
 | `E2E_SSH_USER`    | SSH username                         |
-| `E2E_HOST_ROOT`   | host root: project directory to sync |
 | `E2E_WORKER_ROOT` | worker root                          |
 | `E2E_WORKER_OUT`  | worker out                           |
-| `E2E_HOST_OUT`    | host out: staging copy of worker out |
 
 **Optional keys:**
 
 | Key                      | Default                                                | Description                                                                         |
 |--------------------------|--------------------------------------------------------|-------------------------------------------------------------------------------------|
+| `E2E_HOST_ROOT`          | `.`                                                    | host root: project directory to sync, relative to the current directory             |
+| `E2E_HOST_OUT`           | `./e2e-out`                                            | host out: staging copy of worker out, relative to the current directory             |
 | `E2E_SSH_PORT`           | `22`                                                   | SSH port                                                                            |
 | `E2E_SSH_OPTS`           | `-o BatchMode=yes -o StrictHostKeyChecking=accept-new` | ssh options; setting it replaces the default                                        |
 | `E2E_RSYNC_OPTS`         | `-az --delete --mkpath`                                | rsync options; setting it replaces the default, including `--delete` and `--mkpath` |

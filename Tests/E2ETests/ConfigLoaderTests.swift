@@ -45,6 +45,18 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
     }
 
     @Test
+    func `defaults the host root to the working directory and host out to its e2e-out`() throws {
+        var env = environment()
+        env["E2E_HOST_ROOT"] = nil
+        env["E2E_HOST_OUT"] = nil
+
+        let config = try ConfigLoader.load(from: env, workingDirectory: "/work")
+
+        #expect(config.hostRoot.path == "/work")
+        #expect(config.hostOut.path == "/work/e2e-out")
+    }
+
+    @Test
     func `parses typed optional values`() throws {
         let config = try ConfigLoader.load(from: environment([
             "E2E_SSH_PORT": "2222",

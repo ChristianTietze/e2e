@@ -58,8 +58,12 @@ enum ConfigKey: String, CaseIterable {
 
     var defaultValue: Default {
         switch self {
-        case .sshHost, .sshUser, .hostRoot, .workerRoot, .workerOut, .hostOut:
+        case .sshHost, .sshUser, .workerRoot, .workerOut:
             .required
+        case .hostRoot:
+            .value(".")
+        case .hostOut:
+            .value("./e2e-out")
         case .sshPort:
             .value("22")
         case .sshOpts:

@@ -111,13 +111,14 @@ final class EndToEndHarness {
         }
     }
 
-    /// Runs with a complete config pointing at the sandbox, tracing and call logging on; `environment` entries override it.
-    func run(_ arguments: [String], environment overrides: [String: String] = [:]) async throws -> Result {
-        try await start(arguments, environment: overrides).finish()
+    /// Runs with a complete config pointing at the sandbox, tracing and call logging on; `environment` entries override it
+    /// and the keys in `unset` are left out.
+    func run(_ arguments: [String], environment overrides: [String: String] = [:], unset: [String] = []) async throws -> Result {
+        try await start(arguments, environment: overrides, unset: unset).finish()
     }
 
     /// Starts the binary like `run` does, in a process group of its own, and returns while it runs.
-    func start(_ arguments: [String], environment overrides: [String: String] = [:]) throws -> Running {
+    func start(_ arguments: [String], environment overrides: [String: String] = [:], unset: [String] = []) throws -> Running {
         try? fileManager.removeItem(at: callsFile)
         try? fileManager.removeItem(at: traceFile)
 
@@ -137,6 +138,9 @@ final class EndToEndHarness {
         environment["FAKE_CALLS_FILE"] = callsFile.path
         environment["FAKE_LOCK_BASE"] = sandbox.path
         environment.merge(overrides) { _, override in override }
+        for key in unset {
+            environment[key] = nil
+        }
 
         fileManager.createFile(atPath: stdoutFile.path, contents: nil)
         fileManager.createFile(atPath: stderrFile.path, contents: nil)
