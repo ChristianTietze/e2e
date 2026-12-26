@@ -43,6 +43,33 @@ struct DefaultDirectoriesEndToEndTests {
         #expect(result.stdout == "\(workerOut) (default)\n")
     }
 
+    @Test(arguments: [
+        ("", ["E2E_HOST_OUT": "kept/out"], ["exec", "--no-clear-out", "--", "true"], "e2e-out"),
+        ("", ["E2E_HOST_OUT": "kept/out"], ["provision", "--script", "setup.sh"], "e2e-out"),
+        ("/", ["E2E_HOST_OUT": "kept/out", "E2E_RSYNC_OPTS": "-a --delete --exclude=!"], ["exec", "--no-clear-out", "--", "true"], "e2e-out"),
+        ("", ["E2E_WORKER_OUT": "<root>/./build//out/"], ["exec", "--no-clear-out", "--", "true"], "build/out"),
+        ("", ["E2E_WORKER_OUT": "<root>/out[1]"], ["exec", "--no-clear-out", "--", "true"], "out[1]"),
+    ])
+    func `sync keeps worker out when it lies inside the worker root, and deletes other files only the worker has`(
+        rootSuffix: String, environment: [String: String], arguments: [String], workerOut: String
+    ) async throws {
+        let root = e2e.home.appendingPathComponent("worker").path + rootSuffix
+        try e2e.write("true\n", to: "setup.sh")
+        try e2e.write("", to: "~/worker/\(workerOut)/kept")
+        try e2e.write("", to: "~/worker/sub/\(workerOut)/stale")
+        let environment = environment.mapValues { $0.replacingOccurrences(of: "<root>", with: root) }
+
+        let result = try await e2e.run(
+            arguments, environment: ["FAKE_SYNC_ON_HOST": "1", "E2E_WORKER_ROOT": root].merging(environment) { $1 },
+            unset: ["E2E_HOST_OUT", "E2E_WORKER_OUT"].filter { environment[$0] == nil }
+        )
+
+        #expect(result.exitCode == 0)
+        #expect(FileManager.default.fileExists(atPath: "\(root)/setup.sh"))
+        #expect(FileManager.default.fileExists(atPath: "\(root)/\(workerOut)/kept"))
+        #expect(!FileManager.default.fileExists(atPath: "\(root)/sub"))
+    }
+
     @Test
     func `without a worker root, config exits zero and shows it and worker out as not set`() async throws {
         let result = try await e2e.run(["config"], unset: Self.noWorkerRoot)

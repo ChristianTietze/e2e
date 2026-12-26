@@ -73,7 +73,7 @@ The directory on the host that `e2e` syncs to the worker; the project directory 
 _Avoid_: Source dir
 
 **Worker root**:
-The worker's mirror of the host root; files that exist only on the worker are removed on sync, except paths matching an exclude pattern.
+The worker's mirror of the host root; files that exist only on the worker are removed on sync, except worker out and paths matching an exclude pattern.
 _Avoid_: Guest root, remote dir, checkout
 
 **Worker out**:

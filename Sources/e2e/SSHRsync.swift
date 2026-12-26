@@ -10,10 +10,10 @@ enum SSHRsync {
     }
 
     static func syncArgs(config: RunConfig) -> [String] {
-        // rsync applies the first pattern that matches, so no include in the options or the exclude file can bring these back.
+        // rsync applies the first pattern that matches, so no include in the options or the exclude file overrides these.
         // They are repeated because a '!' rule in the options clears every pattern before it.
-        let hostOnlyExcludes = hostOnlyExcludeArgs(config.base)
-        var args = ["rsync"] + hostOnlyExcludes + config.rsyncOpts.words + hostOnlyExcludes
+        let fixedExcludes = fixedExcludeArgs(config)
+        var args = ["rsync"] + fixedExcludes + config.rsyncOpts.words + fixedExcludes
         args.append(contentsOf: rsyncExcludeArgs(config.base))
         args.append(contentsOf: [
             "-e",
@@ -161,15 +161,18 @@ enum SSHRsync {
         return excludes + ["--exclude-from", excludeFile.path]
     }
 
-    /// Anchored exclude patterns for what lies strictly inside the host root but belongs to the host alone.
-    private static func hostOnlyExcludeArgs(_ config: E2EConfig) -> [String] {
+    /// Anchored exclude patterns for what lies strictly inside the host root but belongs to the host alone, and for worker out,
+    /// which the worker alone writes and `--delete` would remove.
+    private static func fixedExcludeArgs(_ config: RunConfig) -> [String] {
         let localFile = HostPath(ProjectDirectory.localFile, relativeTo: config.project.path)
         var directories = [config.historyDir, config.hostOut, HostPath(ProjectDirectory.history, relativeTo: config.project.path)]
         if config.project.hasProjectFile {
             directories.append(HostPath(ProjectDirectory.oldHistory, relativeTo: config.hostRoot.path))
         }
+        let relativeDirectories = directories.map { $0.relativePath(in: config.hostRoot) }
+            + [config.workerOut.relativePath(in: config.workerRoot)]
         let patterns = [localFile.relativePath(in: config.hostRoot)].compactMap { $0 }.map { "/\(rsyncLiteral($0))" }
-            + directories.compactMap { $0.relativePath(in: config.hostRoot) }.map { "/\(rsyncLiteral($0))/" }
+            + relativeDirectories.compactMap { $0 }.map { "/\(rsyncLiteral($0))/" }
         var seen = Set<String>()
         return patterns.filter { seen.insert($0).inserted }.flatMap { ["--exclude", $0] }
     }

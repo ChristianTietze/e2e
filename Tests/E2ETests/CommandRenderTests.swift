@@ -49,12 +49,16 @@ struct CommandRenderSuite {
             "rsync",
             "--exclude",
             "/e2e-history/",
+            "--exclude",
+            "/out/",
             "-az",
             "--delete",
             "--mkpath",
             "--checksum",
             "--exclude",
             "/e2e-history/",
+            "--exclude",
+            "/out/",
             "--exclude",
             ".git",
             "--exclude",
@@ -74,12 +78,16 @@ struct CommandRenderSuite {
             "rsync",
             "--exclude",
             "/e2e-history/",
+            "--exclude",
+            "/out/",
             "-az",
             "--delete",
             "--mkpath",
             "--checksum",
             "--exclude",
             "/e2e-history/",
+            "--exclude",
+            "/out/",
             "--exclude-from",
             "/work/e2e/excludes.rsync",
             "-e",
@@ -142,7 +150,7 @@ struct CommandRenderSuite {
         ("/host/project-history", []),
     ])
     func `sync leaves out the history only when it lies inside the host root`(history: String, excludes: [String]) throws {
-        let args = SSHRsync.syncArgs(config: try Self.runConfig(["E2E_HISTORY_DIR": history]))
+        let args = SSHRsync.syncArgs(config: try Self.runConfig(["E2E_HISTORY_DIR": history, "E2E_WORKER_OUT": "/worker/out"]))
 
         #expect(args.dropFirst().dropLast(4) == excludes + ["-az", "--delete", "--mkpath", "--checksum"] + excludes)
     }
@@ -155,7 +163,30 @@ struct CommandRenderSuite {
         ("/host/project-out", []),
     ])
     func `sync leaves out host out only when it lies strictly inside the host root`(hostOut: String, excludes: [String]) throws {
-        let args = SSHRsync.syncArgs(config: try Self.runConfig(["E2E_HOST_OUT": hostOut, "E2E_HISTORY_DIR": "/host/history"]))
+        let args = SSHRsync.syncArgs(config: try Self.runConfig([
+            "E2E_HOST_OUT": hostOut, "E2E_HISTORY_DIR": "/host/history", "E2E_WORKER_OUT": "/worker/out",
+        ]))
+
+        #expect(args.dropFirst().dropLast(4) == excludes + ["-az", "--delete", "--mkpath", "--checksum"] + excludes)
+    }
+
+    @Test(arguments: [
+        ("/w/project", "/w/project/out", ["--exclude", "/out/"]),
+        ("/w/project/", "/w/project//build/./out/", ["--exclude", "/build/out/"]),
+        ("work", "work/out", ["--exclude", "/out/"]),
+        ("/w/../project", "/w/../project/out", ["--exclude", "/out/"]),
+        ("/w/project", "/w/project/link/../out", []),
+        ("/w/project", "/w/project/", []),
+        ("/w/project", "/w/project-out", []),
+        ("/w/project", "/w/out", []),
+        ("/w/project", "w/project/out", []),
+    ])
+    func `sync leaves out worker out only when its path as written lies strictly inside the worker root`(
+        workerRoot: String, workerOut: String, excludes: [String]
+    ) throws {
+        let args = SSHRsync.syncArgs(config: try Self.runConfig([
+            "E2E_WORKER_ROOT": workerRoot, "E2E_WORKER_OUT": workerOut, "E2E_HISTORY_DIR": "/host/history",
+        ]))
 
         #expect(args.dropFirst().dropLast(4) == excludes + ["-az", "--delete", "--mkpath", "--checksum"] + excludes)
     }
