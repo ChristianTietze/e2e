@@ -141,7 +141,7 @@ struct EndToEndTests {
         (["exec", "echo", "ok"], [:], Int32(2), "error: missing '--' separator before the project command\n"),
         (["exec", "--", "echo", "ok"], ["E2E_HOST_ROOT": "/missing/root"], Int32(2), "error: E2E_HOST_ROOT does not exist: /missing/root\n"),
         (["provision", "--script", "setup.sh"], ["E2E_HOST_ROOT": "/missing/root"], Int32(2), "error: E2E_HOST_ROOT does not exist: /missing/root\n"),
-        (["exec", "--", "echo", "ok"], ["E2E_SSH_HOST": ""], Int32(1), "error: config: set E2E_SSH_HOST in env or --env-file\n"),
+        (["exec", "--", "echo", "ok"], ["E2E_SSH_HOST": ""], Int32(1), "/home/.config/e2e/worker.env, the environment or --env-file\n"),
         (["exec", "--", "echo", "ok"], ["E2E_SSH_PORT": "abc"], Int32(1), "error: config: set E2E_SSH_PORT to a valid integer (current: 'abc')\n"),
         (["exec", "--", "echo", "ok"], ["E2E_SSH_PORT": "a\nb"], Int32(1), "error: config: set E2E_SSH_PORT to a valid integer (current: 'a\\nb')\n"),
         (["exec", "--", "echo", "ok"], ["E2E_SSH_PORT": "70000"], Int32(1),

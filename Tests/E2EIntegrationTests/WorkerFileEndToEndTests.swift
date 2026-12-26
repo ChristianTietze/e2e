@@ -95,4 +95,26 @@ struct WorkerFileEndToEndTests {
         #expect(result.stderr == "error: config: E2E_TIMEOUT_SSH was renamed to E2E_CONNECT_TIMEOUT in 0.8; rename it in \(workerFile.path)\n")
         #expect(result.phases == [])
     }
+
+    @Test(arguments: ["E2E_SSH_HOST", "E2E_SSH_USER"])
+    func `a missing ssh key names the worker file as the place to set it`(key: String) async throws {
+        let other = key == "E2E_SSH_HOST" ? "E2E_SSH_USER" : "E2E_SSH_HOST"
+
+        let result = try await e2e.run(["exec", "--", "make"], environment: [other: "x"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr == "error: config: set \(key) in \(workerFile.path), the environment or --env-file\n")
+    }
+
+    @Test
+    func `doctor names the worker file for a missing ssh key`() async throws {
+        let result = try await e2e.run(["doctor"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr == """
+            [ ] config loaded
+                hint: set E2E_SSH_HOST in \(workerFile.path), the environment or --env-file and rerun `e2e doctor`
+
+            """)
+    }
 }

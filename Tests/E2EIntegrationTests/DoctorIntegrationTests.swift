@@ -35,7 +35,7 @@ struct DoctorIntegrationTests {
         #expect(result.exitCode == 1)
         #expect(result.stderr == """
             [ ] config loaded
-                hint: set E2E_SSH_HOST in env or --env-file and rerun `e2e doctor`
+                hint: set E2E_SSH_HOST in \(e2e.home.path)/.config/e2e/worker.env, the environment or --env-file and rerun `e2e doctor`
 
             """)
         #expect(result.phases == [])

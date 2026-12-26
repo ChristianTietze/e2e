@@ -1,7 +1,8 @@
 import Foundation
 
 enum ConfigLoaderError: Error, Equatable {
-    case missingRequiredKey(ConfigKey)
+    /// `workerFile` is the path to offer for setting the key, for a key that file is meant to hold.
+    case missingRequiredKey(ConfigKey, workerFile: String? = nil)
     case invalidInteger(key: ConfigKey, value: String)
     case invalidBoolean(key: ConfigKey, value: String)
     case outOfRange(key: ConfigKey, value: String, allowed: ClosedRange<Int>)
@@ -13,7 +14,9 @@ enum ConfigLoaderError: Error, Equatable {
     /// What to change so that the config loads, one entry per problem.
     var remedies: [String] {
         switch self {
-        case let .missingRequiredKey(key):
+        case let .missingRequiredKey(key, workerFile?):
+            ["set \(key.rawValue) in \(workerFile), the environment or --env-file"]
+        case let .missingRequiredKey(key, nil):
             ["set \(key.rawValue) in env or --env-file"]
         case let .invalidInteger(key, value):
             ["set \(key.rawValue) to a valid integer (current: '\(value)')"]
@@ -128,7 +131,7 @@ enum ConfigLoader {
         let merged = (sources.files.map(\.values) + [sources.environment]).reduce(into: [String: String]()) { merged, values in
             merged.merge(values) { _, higher in higher }
         }
-        let values = ConfiguredValues(values: merged, workingDirectory: workingDirectory)
+        let values = ConfiguredValues(values: merged, workingDirectory: workingDirectory, workerFilePath: sources.workerFile?.path)
 
         let sshHost = try values.string(.sshHost)
         let sshUser = try values.string(.sshUser)
@@ -167,6 +170,7 @@ enum ConfigLoader {
     private struct ConfiguredValues {
         let values: [String: String]
         let workingDirectory: String
+        let workerFilePath: String?
 
         /// The value set for `key`, unless it is empty and not a word list.
         func configured(_ key: ConfigKey) -> String? {
@@ -182,7 +186,8 @@ enum ConfigLoader {
                 return value
             }
             guard case let .value(defaultValue) = key.defaultValue else {
-                throw .missingRequiredKey(key)
+                // Only the worker's login is required, and the worker file is its place.
+                throw .missingRequiredKey(key, workerFile: workerFilePath)
             }
             return defaultValue
         }
