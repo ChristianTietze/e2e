@@ -214,7 +214,6 @@ Upgrading from 0.7: 0.8 renames keys, flags, reply fields and messages without a
 
 ### Changed
 
-- `E2E_SSH_PORT` outside `1` to `65535` and `E2E_TIMEOUT_SSH` below `1` stop every command with a config error (exit `1`) that names the key, the value and the range, for example `hint: set E2E_SSH_PORT to an integer from 1 to 65535 (current: '70000')`. `e2e config set` refuses to write them. Earlier versions passed such values to ssh.
 - **Breaking:** `E2E_TRACE_FILE` events write `timestamp` as an ISO-8601 string in UTC with milliseconds (`"2026-11-26T06:13:07.250Z"`). Earlier versions wrote a number of seconds since 2001-01-01, which tools reading Unix time misdate by 31 years. Trace consumers that parse `timestamp` as a number must parse the string instead; event order, the other fields and `durationMs` are unchanged.
 - README documents `exec`'s short flags, dry run, real status lines, per-argument quoting (wrap shell syntax in `sh -c`), exit codes as implemented, `doctor`'s skipped checks, and `e2e ui` alongside the other commands.
 - CONTRIBUTING describes the current architecture, every test entry point, the trace contract and the design rules the commands share.
@@ -236,7 +235,6 @@ Upgrading from 0.7: 0.8 renames keys, flags, reply fields and messages without a
 
 ### Changed
 
-- `E2E_SSH_PORT` outside `1` to `65535` and `E2E_TIMEOUT_SSH` below `1` stop every command with a config error (exit `1`) that names the key, the value and the range, for example `hint: set E2E_SSH_PORT to an integer from 1 to 65535 (current: '70000')`. `e2e config set` refuses to write them. Earlier versions passed such values to ssh.
 - Dry-run and verbose output quote each argument, so a printed command can be pasted back into a shell (for example the rsync `-e 'ssh ...'` argument).
 - A failed phase now reports `error: preflight failed (exit 255)` instead of a raw `PhaseFailure` value. The exit code is unchanged.
 - `e2e doctor` reports guest tool and Xcode parity checks as skipped when SSH is unreachable, instead of hinting at missing guest tools.
@@ -274,7 +272,6 @@ Upgrading from 0.7: 0.8 renames keys, flags, reply fields and messages without a
 
 ### Changed
 
-- `E2E_SSH_PORT` outside `1` to `65535` and `E2E_TIMEOUT_SSH` below `1` stop every command with a config error (exit `1`) that names the key, the value and the range, for example `hint: set E2E_SSH_PORT to an integer from 1 to 65535 (current: '70000')`. `e2e config set` refuses to write them. Earlier versions passed such values to ssh.
 - Split `ConfigSubcommand` into `setInteractive` and `setKeyValue` variants for clearer state encoding.
 - Clarified interactive walkthrough behavior and `config set` exit codes in README.
 
@@ -297,7 +294,6 @@ Upgrading from 0.7: 0.8 renames keys, flags, reply fields and messages without a
 
 ### Changed
 
-- `E2E_SSH_PORT` outside `1` to `65535` and `E2E_TIMEOUT_SSH` below `1` stop every command with a config error (exit `1`) that names the key, the value and the range, for example `hint: set E2E_SSH_PORT to an integer from 1 to 65535 (current: '70000')`. `e2e config set` refuses to write them. Earlier versions passed such values to ssh.
 - Normalized relative host paths and added explicit host-root existence validation.
 - Hardened dotenv parsing for quoted values and inline comments.
 
@@ -318,7 +314,6 @@ Upgrading from 0.7: 0.8 renames keys, flags, reply fields and messages without a
 
 ### Changed
 
-- `E2E_SSH_PORT` outside `1` to `65535` and `E2E_TIMEOUT_SSH` below `1` stop every command with a config error (exit `1`) that names the key, the value and the range, for example `hint: set E2E_SSH_PORT to an integer from 1 to 65535 (current: '70000')`. `e2e config set` refuses to write them. Earlier versions passed such values to ssh.
 - Enforced SSH connect-timeout handling across rendered SSH and rsync commands.
 - Updated integration test execution to use swift-subprocess paths.
 
@@ -337,6 +332,5 @@ Upgrading from 0.7: 0.8 renames keys, flags, reply fields and messages without a
 
 ### Changed
 
-- `E2E_SSH_PORT` outside `1` to `65535` and `E2E_TIMEOUT_SSH` below `1` stop every command with a config error (exit `1`) that names the key, the value and the range, for example `hint: set E2E_SSH_PORT to an integer from 1 to 65535 (current: '70000')`. `e2e config set` refuses to write them. Earlier versions passed such values to ssh.
 - Refined rsync exclude mapping behavior and preserved exec override handling for exclude-file configuration.
 - Returned phase-specific non-zero exit codes instead of collapsing to generic failures.
