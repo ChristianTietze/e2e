@@ -72,9 +72,13 @@ final class WorkerDriver: XCTestCase {
                 case nil:
                     reply = ["error": "Point coordinates must be finite numbers"]
                 case .point(let offset)?:
-                    let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-                    let point = origin.withOffset(offset)
-                    if secondary { point.rightClick() } else { point.click() }
+                    let window = app.windows.firstMatch
+                    if window.exists {
+                        let point = window.coordinate(withNormalizedOffset: .zero).withOffset(offset)
+                        if secondary { point.rightClick() } else { point.click() }
+                    } else {
+                        reply = ["error": "No window to click in, and no input was sent. --point counts from the app's first window; select a menu bar item with --id or --text."]
+                    }
                 case .element(let flag, let value)?:
                     let predicate = Self.selectorPredicate(flag: flag, value: value)
                     let matches = app.descendants(matching: .any).matching(predicate).allElementsBoundByIndex

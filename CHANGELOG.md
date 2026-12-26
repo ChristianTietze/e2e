@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The `e2e/excludes.rsync` that `e2e init` writes leaves out `.env`, which often holds secrets. A project with an exclude file should add `.env` and other files with secrets itself. Sync does not delete excluded files on the worker, so delete copies there by hand.
 
+### Fixed
+
+- `e2e ui click --point` in an app without a window, such as one with only a menu bar item, replies with an error receipt that names `--id` and `--text`. It ended the test runner and left the outcome unknown.
+
 ## [0.14.0] - 2026-12-26
 
 Upgrading from 0.13: projects keep working with `.e2e.env`, with a line on stderr that names the new files. To move one, put the ssh keys into `~/.config/e2e/worker.env` once per host, run `e2e init` in the project, move `E2E_WORKER_ROOT` and what else differs from the defaults into `e2e/project.env`, and one clone's overrides into `e2e/local.env`. Update scripts, agent instructions and `.gitignore` that name `.e2e.env` or `e2e-history`, delete `.e2e.env`, run `e2e doctor`, then `e2e changelog --done`. `e2e usage` prints how to use this release.
