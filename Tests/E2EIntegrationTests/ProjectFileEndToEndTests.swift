@@ -242,6 +242,34 @@ struct ProjectFileEndToEndTests {
         #expect(!FileManager.default.fileExists(atPath: e2e.hostRoot.appendingPathComponent(file).path))
     }
 
+    @Test(arguments: [["E2E_WORKER_ROOT", "/w"], []])
+    func `config set does not start a second project below the project directory`(keyAndValue: [String]) async throws {
+        try e2e.write("", to: "e2e/project.env")
+
+        let result = try await run(["config", "set", "-e", "e2e/project.env"] + keyAndValue, in: "sub")
+
+        let project = try e2e.workingDirectory()
+        #expect(result.exitCode == 1)
+        #expect(result.stderr == "error: \(project)/sub belongs to the project of \(project)/e2e/project.env; run this in \(project), "
+            + "or first run `e2e init` in \(project)/sub to make it a project of its own (target: e2e/project.env)\n")
+        #expect(!FileManager.default.fileExists(atPath: "\(project)/sub/e2e"))
+    }
+
+    @Test
+    func `config set updates the project file of a project inside another, and creates one in a checkout inside a project`() async throws {
+        try e2e.write("", to: "e2e/project.env")
+        try e2e.write("", to: "inner/e2e/project.env")
+        try e2e.write("gitdir: elsewhere\n", to: "worktree/.git")
+
+        for directory in ["inner", "worktree"] {
+            let result = try await run(["config", "set", "-e", "e2e/project.env", "E2E_WORKER_ROOT", "/w"], in: directory)
+
+            #expect(result.exitCode == 0)
+            let file = e2e.hostRoot.appendingPathComponent("\(directory)/e2e/project.env")
+            #expect(try String(contentsOf: file, encoding: .utf8) == "E2E_WORKER_ROOT=/w\n")
+        }
+    }
+
     @Test(arguments: [
         ("", "e2e/excludes.rsync"),
         ("+ /e2e/***\n+ /e2e-out/\nskipped\n", "e2e/excludes.rsync"),
