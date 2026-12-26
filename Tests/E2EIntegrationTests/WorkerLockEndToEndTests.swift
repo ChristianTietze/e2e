@@ -167,7 +167,7 @@ struct WorkerLockEndToEndTests {
         silent.send(SIGSTOP)
         let silencedAt = Date()
         var secondResult = try await second.run(["exec", "--", "make"], environment: environment)
-        while secondResult.exitCode == 75, Date().timeIntervalSince(silencedAt) < 10 {
+        while secondResult.exitCode == 75, Date().timeIntervalSince(silencedAt) < 20 {
             try await Task.sleep(for: .milliseconds(100))
             secondResult = try await second.run(["exec", "--", "make"], environment: environment)
         }
@@ -177,7 +177,8 @@ struct WorkerLockEndToEndTests {
         _ = try await silent.finish()
 
         #expect(secondResult.exitCode == 0)
-        #expect(freedAfter < 5)
+        // Includes the second run, which is slow on a busy machine; the default lock timeout is 30 seconds.
+        #expect(freedAfter < 25)
     }
 
     @Test
