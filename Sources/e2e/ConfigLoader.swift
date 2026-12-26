@@ -29,13 +29,25 @@ enum ConfigLoaderError: Error, Equatable {
     }
 }
 
+/// The values a file of config keys sets, with the path that messages name it by.
+struct ConfigFile {
+    let path: String
+    let values: [String: String]
+}
+
 struct ConfigSources {
-    let envFile: [String: String]
+    /// `~/.config/e2e/worker.env`, without values when there is no such file; nil without a home.
+    let workerFile: ConfigFile?
+    let envFile: ConfigFile
     let environment: [String: String]
-    let envFilePath: String
+
+    /// Lowest precedence first; the environment overrides them all.
+    var files: [ConfigFile] {
+        [workerFile, envFile].compactMap { $0 }
+    }
 
     var retiredKeys: [RetiredKeyUse] {
-        RetiredKeyUse.find(envFile: envFile, envFilePath: envFilePath, environment: environment)
+        RetiredKeyUse.find(files: files, environment: environment)
     }
 }
 
@@ -56,6 +68,19 @@ enum ConfigLoader {
         return try load(from: env, envFile: envFileValues, envFilePath: envFilePath, workingDirectory: workingDirectory)
     }
 
+    private static func sources(
+        environment: [String: String],
+        envFile: ConfigFile,
+        workingDirectory: String
+    ) -> ConfigSources {
+        let workerFile = environment["HOME"].flatMap { home -> ConfigFile? in
+            guard !home.isEmpty else { return nil }
+            let path = (home as NSString).appendingPathComponent(".config/e2e/worker.env")
+            return ConfigFile(path: path, values: loadEnvFile(at: path, workingDirectory: workingDirectory))
+        }
+        return ConfigSources(workerFile: workerFile, envFile: envFile, environment: environment)
+    }
+
     /// Resolves the current keys even when retired ones are set; `ConfigSources.retiredKeys` lists those.
     static func resolveWithSources(
         envFilePath: String,
@@ -63,10 +88,12 @@ enum ConfigLoader {
         workingDirectory: String = FileManager.default.currentDirectoryPath
     ) -> (config: Result<E2EConfig, ConfigLoaderError>, sources: ConfigSources) {
         let envFileValues = loadEnvFile(at: envFilePath, workingDirectory: workingDirectory)
+        let envFile = ConfigFile(path: envFilePath, values: envFileValues)
+        let sources = sources(environment: env, envFile: envFile, workingDirectory: workingDirectory)
         let config = Result { () throws(ConfigLoaderError) in
-            try resolve(from: env, envFile: envFileValues, workingDirectory: workingDirectory)
+            try resolve(sources, workingDirectory: workingDirectory)
         }
-        return (config, ConfigSources(envFile: envFileValues, environment: env, envFilePath: envFilePath))
+        return (config, sources)
     }
 
     static func load(
@@ -77,28 +104,29 @@ enum ConfigLoader {
     }
 
     /// Relative paths in the values, and the default exclude file lookup, resolve against `workingDirectory`.
-    /// Throws for any retired key set in `envFile` or `env`, naming `envFilePath` as the file it came from.
+    /// The worker file in `env`'s `HOME` is read below `envFile`.
+    /// Throws for any retired key set in either file or in `env`, naming the file it came from.
     static func load(
         from env: [String: String],
         envFile: [String: String],
         envFilePath: String = ".e2e.env",
         workingDirectory: String = FileManager.default.currentDirectoryPath
     ) throws -> E2EConfig {
-        let retired = RetiredKeyUse.find(envFile: envFile, envFilePath: envFilePath, environment: env)
+        let envFile = ConfigFile(path: envFilePath, values: envFile)
+        let sources = sources(environment: env, envFile: envFile, workingDirectory: workingDirectory)
+        let retired = sources.retiredKeys
         guard retired.isEmpty else {
             throw ConfigLoaderError.retiredKeys(retired)
         }
-        return try resolve(from: env, envFile: envFile, workingDirectory: workingDirectory)
+        return try resolve(sources, workingDirectory: workingDirectory)
     }
 
     private static func resolve(
-        from env: [String: String],
-        envFile: [String: String],
+        _ sources: ConfigSources,
         workingDirectory: String
     ) throws(ConfigLoaderError) -> E2EConfig {
-        var merged = envFile
-        for (key, value) in env {
-            merged[key] = value
+        let merged = (sources.files.map(\.values) + [sources.environment]).reduce(into: [String: String]()) { merged, values in
+            merged.merge(values) { _, higher in higher }
         }
         let values = ConfiguredValues(values: merged, workingDirectory: workingDirectory)
 
@@ -135,7 +163,7 @@ enum ConfigLoader {
         )
     }
 
-    /// The merged env file and environment values, read by key with each key's default.
+    /// The merged file and environment values, read by key with each key's default.
     private struct ConfiguredValues {
         let values: [String: String]
         let workingDirectory: String

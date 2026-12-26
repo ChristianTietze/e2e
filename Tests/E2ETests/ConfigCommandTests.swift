@@ -61,9 +61,9 @@ struct ConfigCommandSuite {
 
     @Test func `annotates values with source from the env file`() {
         let sources = ConfigSources(
-            envFile: ["E2E_SSH_HOST": "vm.local", "E2E_SSH_USER": "runner"],
-            environment: [:],
-            envFilePath: ".e2e.env"
+            workerFile: nil,
+            envFile: ConfigFile(path: ".e2e.env", values: ["E2E_SSH_HOST": "vm.local", "E2E_SSH_USER": "runner"]),
+            environment: [:]
         )
         var lines: [String] = []
         _ = ConfigCommand.run(config: config, keyName: "E2E_SSH_HOST", sources: sources, writer: { lines.append($0) })
@@ -73,9 +73,9 @@ struct ConfigCommandSuite {
 
     @Test func `annotates values with source from environment`() {
         let sources = ConfigSources(
-            envFile: ["E2E_SSH_HOST": "dotenv.local"],
-            environment: ["E2E_SSH_HOST": "env.local"],
-            envFilePath: ".e2e.env"
+            workerFile: nil,
+            envFile: ConfigFile(path: ".e2e.env", values: ["E2E_SSH_HOST": "dotenv.local"]),
+            environment: ["E2E_SSH_HOST": "env.local"]
         )
         var lines: [String] = []
         _ = ConfigCommand.run(config: config, keyName: "E2E_SSH_HOST", sources: sources, writer: { lines.append($0) })
@@ -85,9 +85,9 @@ struct ConfigCommandSuite {
 
     @Test func `annotates default values`() {
         let sources = ConfigSources(
-            envFile: [:],
-            environment: [:],
-            envFilePath: ".e2e.env"
+            workerFile: nil,
+            envFile: ConfigFile(path: ".e2e.env", values: [:]),
+            environment: [:]
         )
         var lines: [String] = []
         _ = ConfigCommand.run(config: config, keyName: "E2E_CONNECT_TIMEOUT", sources: sources, writer: { lines.append($0) })
@@ -97,9 +97,9 @@ struct ConfigCommandSuite {
 
     @Test func `all-keys output includes source annotations`() {
         let sources = ConfigSources(
-            envFile: ["E2E_SSH_HOST": "vm.local"],
-            environment: ["E2E_SSH_USER": "runner"],
-            envFilePath: ".e2e.env"
+            workerFile: nil,
+            envFile: ConfigFile(path: ".e2e.env", values: ["E2E_SSH_HOST": "vm.local"]),
+            environment: ["E2E_SSH_USER": "runner"]
         )
         var lines: [String] = []
         _ = ConfigCommand.run(config: config, keyName: nil, sources: sources, writer: { lines.append($0) })

@@ -41,7 +41,7 @@ struct RetiredName: Equatable {
 /// A retired key found while loading, with where it was set.
 struct RetiredKeyUse: Equatable {
     enum Origin: Equatable {
-        case envFile(path: String)
+        case file(path: String)
         case environment
     }
 
@@ -51,18 +51,18 @@ struct RetiredKeyUse: Equatable {
     /// For example "E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8; rename it in .e2e.env".
     var hint: String {
         switch origin {
-        case let .envFile(path): "\(key.renamed); rename it in \(path)"
+        case let .file(path): "\(key.renamed); rename it in \(path)"
         case .environment: "\(key.renamed); unset it, and rename it where it is exported (shell profile, CI)"
         }
     }
 
-    /// Every retired key set in the env file at `envFilePath` or in the environment, in the retired-names table's order.
-    static func find(envFile: [String: String], envFilePath: String, environment: [String: String]) -> [RetiredKeyUse] {
+    /// Every retired key set in one of `files` or in the environment, in the retired-names table's order.
+    static func find(files: [ConfigFile], environment: [String: String]) -> [RetiredKeyUse] {
         RetiredName.keys.flatMap { key in
-            [
-                envFile[key.name].map { _ in RetiredKeyUse(key: key, origin: .envFile(path: envFilePath)) },
-                environment[key.name].map { _ in RetiredKeyUse(key: key, origin: .environment) },
-            ].compactMap { $0 }
+            let fromFiles = files.filter { $0.values[key.name] != nil }
+                .map { RetiredKeyUse(key: key, origin: .file(path: $0.path)) }
+            let fromEnvironment = environment[key.name] == nil ? [] : [RetiredKeyUse(key: key, origin: .environment)]
+            return fromFiles + fromEnvironment
         }
     }
 }
