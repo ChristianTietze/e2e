@@ -7,9 +7,11 @@ struct UsagesNoticeEndToEndTests {
     private static let atOldRelease = "[e2e] project usages are at 0.9.0, e2e is \(Version.current); run `e2e changelog`\n"
     private static let commands = [
         ["config"], ["config", "E2E_SSH_HOST"], ["config", "NO_SUCH_KEY"], ["doctor"], ["lock", "status"], ["ui", "status"],
-        ["ui", "--json-refusals", "status"], ["exec", "--", "true"], ["exec", "--json", "--", "true"],
+        ["exec", "--", "true"], ["exec", "--json", "--", "true"],
         ["provision", "--script", "missing.sh"],
     ]
+    /// The worker's reply to `ui` when it refuses because the test runner has ended.
+    private static let refusal = ["FAKE_UI_REPLY": #"{"refusal": {"code": "runner_ended", "message": "ended"}, "session": "0123456789abcdef0123456789abcdef"}"#]
     private let e2e: EndToEndHarness
 
     init() throws {
@@ -31,11 +33,10 @@ struct UsagesNoticeEndToEndTests {
 
     @Test(arguments: commands)
     func `a project that is behind gets one line on stderr and the same stdout and exit code`(command: [String]) async throws {
-        let environment = ["FAKE_UI_REPLY": #"{"refusal": {"code": "runner_ended", "message": "ended"}}"#]
         try e2e.write("E2E_VERSION=\(Version.current)\n", to: "e2e/project.env")
-        let current = try await e2e.run(command, environment: environment)
+        let current = try await e2e.run(command)
         try e2e.write("E2E_VERSION=0.9.0\n", to: "e2e/project.env")
-        let behind = try await e2e.run(command, environment: environment)
+        let behind = try await e2e.run(command)
 
         #expect(!current.stderr.contains("project usages"))
         #expect(occurrences(of: Self.atOldRelease, in: behind.stderr) == 1)
@@ -43,6 +44,23 @@ struct UsagesNoticeEndToEndTests {
         #expect(try stableOutput(behind) == stableOutput(current))
         #expect(behind.exitCode == current.exitCode)
         #expect(behind.phases == current.phases)
+    }
+
+    @Test
+    func `a structured ui refusal is the same JSON with and without the notice`() async throws {
+        let command = ["ui", "--json-refusals", "status"]
+        try e2e.write("E2E_VERSION=\(Version.current)\n", to: "e2e/project.env")
+        let current = try await e2e.run(command, environment: Self.refusal)
+        try e2e.write("E2E_VERSION=0.9.0\n", to: "e2e/project.env")
+        let behind = try await e2e.run(command, environment: Self.refusal)
+
+        let reply = try #require(JSONSerialization.jsonObject(with: Data(behind.stdout.utf8)) as? [String: Any])
+        #expect((reply["refusal"] as? [String: String])?["code"] == "runner_ended")
+        #expect((reply["actions"] as? [[String: Any]])?.count == 1)
+        #expect(behind.stdout == current.stdout)
+        #expect(behind.stderr == Self.atOldRelease)
+        #expect(current.stderr == "")
+        #expect([behind.exitCode, current.exitCode] == [1, 1])
     }
 
     @Test
