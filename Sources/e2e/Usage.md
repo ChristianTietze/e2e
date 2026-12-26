@@ -12,7 +12,7 @@ Ask once whether to start or use the worker when the desktop choice is open. A s
 
 ### Build on the host, test on the worker
 
-Save this as `e2e/test.sh`, set `scheme`, add `e2e-build/` to `.gitignore` and run `sh e2e/test.sh` on the host. It exits nonzero when a test fails, when the app crashes and when no test passed. It assumes the default host root and worker out. The host and the worker need the same Xcode, which `e2e doctor` checks. Do not pipe `xcodebuild` into a log filter: the pipeline would exit with the filter's code.
+Save this as `e2e/test.sh`, set `scheme`, add `e2e-build/` and `e2e-out/` to `.gitignore` and run `sh e2e/test.sh` on the host. It exits nonzero when a test fails, when the app crashes and when no test passed. It assumes the default host root and worker out. The host and the worker need the same Xcode, which `e2e doctor` checks. Do not pipe `xcodebuild` into a log filter: the pipeline would exit with the filter's code.
 
 ```sh
 #!/bin/sh

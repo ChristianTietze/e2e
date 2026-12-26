@@ -130,6 +130,19 @@ struct UsageEndToEndTests {
     }
 
     @Test
+    func `the guidance ignores every folder the recipe writes on the host`() async throws {
+        let guidance = try await usage().stdout
+        let instruction = try #require(guidance.firstMatch(of: /add (?<entries>.*) to `\.gitignore`/)).entries
+        let ignored = instruction.matches(of: /`(?<entry>[^`]+\/)`/).map { String($0.entry) }
+        let written = guidance.matches(of: /(?m)^(?:products|report)=(?<path>\S+)/).map { String($0.path) }
+
+        #expect(written.count == 2)
+        for path in written {
+            #expect(ignored.contains { path.hasPrefix($0) }, "\(path) is not ignored")
+        }
+    }
+
+    @Test
     func `the guidance is a file next to the executable, not a link into the checkout`() throws {
         let products = Bundle(for: EndToEndHarness.self).bundleURL.deletingLastPathComponent()
         let bundle = try #require(Bundle(url: products.appendingPathComponent("e2e_e2e.bundle")))
