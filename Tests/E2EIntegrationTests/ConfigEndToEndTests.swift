@@ -97,4 +97,19 @@ struct ConfigSourceLabelEndToEndTests {
         #expect(result.exitCode == 0)
         #expect(result.stdout == line)
     }
+
+    @Test
+    func `config set takes a value that starts with a dash, and options on either side of the pair`() async throws {
+        let first = try await e2e.run(["config", "set", "E2E_SSH_OPTS", "-o BatchMode=yes", "-e", "a.env"])
+        let second = try await e2e.run(["config", "set", "-e", "a.env", "E2E_RSYNC_OPTS", "-a"])
+        let unknown = try await e2e.run(["config", "set", "--file", "E2E_LOCK_WAIT", "1"])
+        let extra = try await e2e.run(["config", "set", "E2E_LOCK_WAIT", "1", "--file"])
+
+        #expect(first.exitCode == 0)
+        #expect(second.exitCode == 0)
+        #expect(try String(contentsOf: e2e.hostRoot.appendingPathComponent("a.env"), encoding: .utf8) == "E2E_SSH_OPTS=-o BatchMode=yes\nE2E_RSYNC_OPTS=-a\n")
+        #expect(unknown.exitCode == 2)
+        #expect(extra.exitCode == 2)
+        #expect(extra.stderr.hasPrefix("error: unknown config set option '--file'\n"))
+    }
 }

@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `config set` accepts a value that starts with a dash, for example `e2e config set E2E_SSH_OPTS "-o BatchMode=yes"`. It took such a value for an unknown option. (#45)
 - `config set` exits `1` and names the file when it exists but cannot be read as UTF-8, instead of replacing its content. (#45)
 - `config set` updates the file that a symlinked env file or worker file leads to, instead of replacing the link with a file of its own. (#45)
 - Sync no longer deletes worker out when it lies inside the worker root, so `--no-clear-out` and `provision` keep what it held, also when worker out is a symlink on the worker or the host root has a symlink at that path, but not when a parent folder of worker out inside the worker root is a symlink. What the host root has at that path is no longer copied to the worker. Scripts that match the `[sync]` line of `exec --dry-run` need updating. (#44)
