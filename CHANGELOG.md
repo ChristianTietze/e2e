@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `~/.config/e2e/worker.env`, if it exists, is read below the env file, so the ssh keys can be set once per host. `e2e config` names it as the source of the values it supplies. Projects need no change; to use it, set the ssh keys there and remove them from the env files, where they still win. A retired key in it is refused like one in an env file. (#45)
-- `e2e/project.env`, committed, holds the project's config between the worker file and the env file. The nearest directory upward that has one is the project directory: relative paths in the config resolve against it, so `e2e` works from any subdirectory. An ssh key in it is a config error. Projects need no change; without the file, paths resolve against the current directory as before. (#46)
+- `e2e/project.env`, committed, holds the project's config between the worker file and the env file. The nearest directory upward that has one is the project directory: relative paths in the config resolve against it, so `e2e` works from any subdirectory. Paths inside `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS` are left to ssh and rsync, so make them absolute. An ssh key in it is a config error. Projects need no change; without the file, paths resolve against the current directory as before. (#46)
 - `E2E_VERSION` in `e2e/project.env` records the release that the project's scripts and agent instructions were last checked against. `e2e config` shows it. It has no effect anywhere else. (#46)
 
 ### Changed
