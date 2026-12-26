@@ -116,12 +116,17 @@ final class EndToEndHarness {
 
     /// Runs with a complete config pointing at the sandbox, tracing and call logging on; `environment` entries override it
     /// and the keys in `unset` are left out.
-    func run(_ arguments: [String], environment overrides: [String: String] = [:], unset: [String] = []) async throws -> Result {
-        try await start(arguments, environment: overrides, unset: unset).finish()
+    /// `directory` is the working directory, the host root unless given.
+    func run(
+        _ arguments: [String], environment overrides: [String: String] = [:], unset: [String] = [], in directory: URL? = nil
+    ) async throws -> Result {
+        try await start(arguments, environment: overrides, unset: unset, in: directory).finish()
     }
 
     /// Starts the binary like `run` does, in a process group of its own, and returns while it runs.
-    func start(_ arguments: [String], environment overrides: [String: String] = [:], unset: [String] = []) throws -> Running {
+    func start(
+        _ arguments: [String], environment overrides: [String: String] = [:], unset: [String] = [], in directory: URL? = nil
+    ) throws -> Running {
         try? fileManager.removeItem(at: callsFile)
         try? fileManager.removeItem(at: traceFile)
 
@@ -152,7 +157,7 @@ final class EndToEndHarness {
         process.executableURL = try Self.binaryURL()
         process.arguments = arguments
         process.environment = environment
-        process.currentDirectoryURL = hostRoot
+        process.currentDirectoryURL = directory ?? hostRoot
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = try FileHandle(forWritingTo: stdoutFile)
         process.standardError = try FileHandle(forWritingTo: stderrFile)
@@ -161,6 +166,25 @@ final class EndToEndHarness {
         try process.run()
         let exited = Task { for await _ in exitedStream {} }
         return Running(process: process, exited: exited, harness: self)
+    }
+
+    /// Every `E2E_*` key that `run` sets, to pass as `unset` when a test's config files are to supply them.
+    static let defaultKeys = [
+        "E2E_SSH_HOST", "E2E_SSH_USER", "E2E_HOST_ROOT", "E2E_WORKER_ROOT", "E2E_WORKER_OUT", "E2E_HOST_OUT", "E2E_TRACE_FILE",
+    ]
+
+    /// Writes `content` to `path` in the host root, or below `HOME` when `path` starts with `~/`, creating its folder.
+    func write(_ content: String, to path: String) throws {
+        let file = path.hasPrefix("~/") ? home.appendingPathComponent(String(path.dropFirst(2))) : hostRoot.appendingPathComponent(path)
+        try fileManager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try content.write(to: file, atomically: true, encoding: .utf8)
+    }
+
+    /// The host root as the binary sees it as its working directory, with symlinks resolved.
+    func workingDirectory() throws -> String {
+        guard let resolved = realpath(hostRoot.path, nil) else { throw CocoaError(.fileNoSuchFile) }
+        defer { free(resolved) }
+        return String(cString: resolved)
     }
 
     /// The fake calls logged so far, while the binary may still run.

@@ -218,7 +218,7 @@ struct ConfirmedExecuteTests {
             workerRoot = scratch.appendingPathComponent("worker's root")
             projectLog = scratch.appendingPathComponent("project.log")
             try FileManager.default.createDirectory(at: workerRoot, withIntermediateDirectories: false)
-            config = try RunConfig(ConfigLoader.load(ConfigSources(workingDirectory: harness.hostRoot.path, environment: [
+            config = try RunConfig(ConfigLoader.load(ConfigSources(project: ProjectDirectory(containing: harness.hostRoot.path), environment: [
                 "E2E_SSH_HOST": "vm.local", "E2E_SSH_USER": "runner", "E2E_SSH_OPTS": "-tt",
                 "E2E_WORKER_ROOT": workerRoot.path, "E2E_WORKER_OUT": workerRoot.appendingPathComponent("out").path,
                 "E2E_HOST_ROOT": harness.hostRoot.path, "E2E_HOST_OUT": scratch.appendingPathComponent("host-out").path,

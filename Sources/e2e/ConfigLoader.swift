@@ -1,21 +1,23 @@
 import Foundation
 
 enum ConfigLoaderError: Error, Equatable {
-    /// `workerFile` is the path to offer for setting the key, for a key that file is meant to hold.
-    case missingRequiredKey(ConfigKey, workerFile: String? = nil)
+    /// `file` is the config file to offer for setting the key.
+    case missingRequiredKey(ConfigKey, file: String? = nil)
     case invalidInteger(key: ConfigKey, value: String)
     case invalidBoolean(key: ConfigKey, value: String)
     case outOfRange(key: ConfigKey, value: String, allowed: ClosedRange<Int>)
     /// Every retired key that is set, never empty.
     case retiredKeys([RetiredKeyUse])
+    /// The committed project file sets these keys, never empty, which belong in the worker file.
+    case connectionKeysInProjectFile([ConfigKey], projectFile: String, workerFile: String)
     /// The history equals host out or one lies inside the other, so a pull would overwrite the history.
     case historyOverlapsHostOut(history: HostPath, hostOut: HostPath)
 
     /// What to change so that the config loads, one entry per problem.
     var remedies: [String] {
         switch self {
-        case let .missingRequiredKey(key, workerFile?):
-            ["set \(key.rawValue) in \(workerFile), the environment or --env-file"]
+        case let .missingRequiredKey(key, file?):
+            ["set \(key.rawValue) in \(file), the environment or --env-file"]
         case let .missingRequiredKey(key, nil):
             ["set \(key.rawValue) in env or --env-file"]
         case let .invalidInteger(key, value):
@@ -26,6 +28,8 @@ enum ConfigLoaderError: Error, Equatable {
             ["set \(key.rawValue) to \(allowed.integerDescription) (current: '\(value)')"]
         case let .retiredKeys(uses):
             uses.map(\.hint)
+        case let .connectionKeysInProjectFile(keys, projectFile, workerFile):
+            keys.map { "\($0.rawValue) belongs in \(workerFile), not in the committed \(projectFile); move it there" }
         case let .historyOverlapsHostOut(history, hostOut):
             ["set E2E_HISTORY_DIR and E2E_HOST_OUT so that neither lies inside the other, since each pull overwrites host out (current: E2E_HISTORY_DIR '\(history.path)', E2E_HOST_OUT '\(hostOut.path)')"]
         }
@@ -44,20 +48,28 @@ enum ConfigLoader {
 
     /// Resolves the current keys even when retired ones are set; `ConfigSources.retiredKeys` lists those.
     static func resolve(_ sources: ConfigSources) throws(ConfigLoaderError) -> E2EConfig {
-        let workingDirectory = sources.workingDirectory
+        let misplaced = sources.connectionKeysInProjectFile
+        if let projectFile = sources.projectFile, !misplaced.isEmpty {
+            throw .connectionKeysInProjectFile(
+                misplaced, projectFile: projectFile.path, workerFile: sources.workerFilePath ?? "~/.config/e2e/worker.env"
+            )
+        }
+
+        let projectDirectory = sources.project.path
         let values = ConfiguredValues(sources: sources)
 
         let sshHost = try values.string(.sshHost)
         let sshUser = try values.string(.sshUser)
         let hostRoot = try values.string(.hostRoot)
         let workerRoot = values.configured(.workerRoot).map { WorkerPath(path: $0) }
-        let hostOutPath = HostPath(try values.string(.hostOut), relativeTo: workingDirectory)
-        let historyDir = values.hostPath(.historyDir, hostRoot: HostPath(hostRoot, relativeTo: workingDirectory))
+        let hostOutPath = HostPath(try values.string(.hostOut), relativeTo: projectDirectory)
+        let historyDir = values.hostPath(.historyDir, hostRoot: HostPath(hostRoot, relativeTo: projectDirectory))
         if historyDir.contains(hostOutPath) || hostOutPath.contains(historyDir) {
             throw ConfigLoaderError.historyOverlapsHostOut(history: historyDir, hostOut: hostOutPath)
         }
 
         return E2EConfig(
+            project: sources.project,
             ssh: WorkerConnection(
                 user: sshUser,
                 hostname: sshHost,
@@ -65,7 +77,7 @@ enum ConfigLoader {
                 connectTimeout: try values.integer(.connectTimeout)
             ),
             sshOpts: ShellWords(parsing: try values.string(.sshOpts)),
-            hostRoot: HostPath(hostRoot, relativeTo: workingDirectory),
+            hostRoot: HostPath(hostRoot, relativeTo: projectDirectory),
             workerRoot: workerRoot,
             workerOut: values.workerPath(.workerOut, workerRoot: workerRoot),
             lockWait: try values.integer(.lockWait),
@@ -76,7 +88,8 @@ enum ConfigLoader {
             rsyncExcludeFile: values.hostPath(.rsyncExcludeFile),
             clearWorkerOut: try values.boolean(.clearWorkerOut),
             printCommand: try values.boolean(.printCommand),
-            traceFile: values.hostPath(.traceFile)
+            traceFile: values.hostPath(.traceFile),
+            version: values.configured(.version)
         )
     }
 
@@ -84,7 +97,7 @@ enum ConfigLoader {
     private struct ConfiguredValues {
         let sources: ConfigSources
 
-        private var workingDirectory: String { sources.workingDirectory }
+        private var projectDirectory: String { sources.project.path }
 
         func configured(_ key: ConfigKey) -> String? {
             sources.setting(key)?.value
@@ -97,7 +110,7 @@ enum ConfigLoader {
             }
             guard case let .value(defaultValue) = key.defaultValue else {
                 // Only the worker's login is required, and the worker file is its place.
-                throw .missingRequiredKey(key, workerFile: sources.workerFilePath)
+                throw .missingRequiredKey(key, file: sources.workerFilePath)
             }
             return defaultValue
         }
@@ -128,7 +141,7 @@ enum ConfigLoader {
         /// The configured path trimmed of surrounding whitespace, else the default inside `hostRoot`.
         func hostPath(_ key: ConfigKey, hostRoot: HostPath) -> HostPath {
             if let path = configured(key)?.trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty {
-                return HostPath(path, relativeTo: workingDirectory)
+                return HostPath(path, relativeTo: projectDirectory)
             }
             guard case let .inHostRoot(path) = key.defaultValue else {
                 preconditionFailure("\(key.rawValue) has no default inside the host root")
@@ -139,12 +152,12 @@ enum ConfigLoader {
         /// The configured path trimmed of surrounding whitespace, else the default file when it exists.
         func hostPath(_ key: ConfigKey) -> HostPath? {
             if let path = configured(key)?.trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty {
-                return HostPath(path, relativeTo: workingDirectory)
+                return HostPath(path, relativeTo: projectDirectory)
             }
             guard case let .fileIfExists(path) = key.defaultValue else {
                 return nil
             }
-            let defaultFile = HostPath(path, relativeTo: workingDirectory)
+            let defaultFile = HostPath(path, relativeTo: projectDirectory)
             return FileManager.default.fileExists(atPath: defaultFile.path) ? defaultFile : nil
         }
     }

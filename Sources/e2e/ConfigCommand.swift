@@ -49,6 +49,7 @@ enum ConfigCommand {
         case .connectTimeout: String(config.ssh.connectTimeout.seconds)
         case .printCommand: config.printCommand ? "1" : "0"
         case .traceFile: config.traceFile?.path ?? ""
+        case .version: config.version ?? ""
         }
     }
 

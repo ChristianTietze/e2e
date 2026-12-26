@@ -21,7 +21,7 @@ func loadedRunConfig(_ overrides: [String: String] = [:]) throws -> RunConfig {
 extension ConfigLoader {
     /// The config `environment` alone resolves to.
     static func load(from environment: [String: String], workingDirectory: String = "/work") throws -> E2EConfig {
-        try load(ConfigSources(workingDirectory: workingDirectory, environment: environment))
+        try load(ConfigSources(project: ProjectDirectory(containing: workingDirectory), environment: environment))
     }
 
     /// The config that the env file at `envFilePath` and `environment` resolve to.

@@ -655,6 +655,7 @@ struct CLI {
 
     func applyingExecOverrides(_ options: ExecOptions, to baseConfig: E2EConfig) -> E2EConfig {
         return E2EConfig(
+            project: baseConfig.project,
             ssh: WorkerConnection(
                 user: baseConfig.ssh.user,
                 hostname: baseConfig.ssh.hostname,
@@ -673,7 +674,8 @@ struct CLI {
             rsyncExcludeFile: baseConfig.rsyncExcludeFile,
             clearWorkerOut: options.noClearOut ? false : baseConfig.clearWorkerOut,
             printCommand: options.printCommand ? true : baseConfig.printCommand,
-            traceFile: baseConfig.traceFile
+            traceFile: baseConfig.traceFile,
+            version: baseConfig.version
         )
     }
 

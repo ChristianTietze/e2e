@@ -9,13 +9,6 @@ struct DefaultDirectoriesEndToEndTests {
         e2e = try EndToEndHarness()
     }
 
-    /// The sandbox host root as the binary sees it as its working directory.
-    private func workingDirectory() throws -> String {
-        let resolved = try #require(realpath(e2e.hostRoot.path, nil))
-        defer { free(resolved) }
-        return String(cString: resolved)
-    }
-
     @Test
     func `without host root and host out, config shows the working directory and its e2e-out as defaults`() async throws {
         let unset = ["E2E_HOST_ROOT", "E2E_HOST_OUT"]
@@ -23,7 +16,7 @@ struct DefaultDirectoriesEndToEndTests {
         let hostRoot = try await e2e.run(["config", "E2E_HOST_ROOT"], unset: unset)
         let hostOut = try await e2e.run(["config", "E2E_HOST_OUT"], unset: unset)
 
-        let directory = try workingDirectory()
+        let directory = try e2e.workingDirectory()
         #expect(hostRoot.stdout == "\(directory) (default)\n")
         #expect(hostOut.stdout == "\(directory)/e2e-out (default)\n")
     }
@@ -37,7 +30,7 @@ struct DefaultDirectoriesEndToEndTests {
 
         #expect(result.exitCode == 0)
         #expect(result.phases == ["preflight", "lock", "sync", "clear", "execute", "pull"])
-        let directory = try workingDirectory()
+        let directory = try e2e.workingDirectory()
         #expect(result.fakeCalls[2].argv.suffix(2) == ["\(directory)/", "runner@vm.local:/worker/work/"])
         #expect(result.fakeCalls[5].argv.suffix(2) == ["runner@vm.local:/worker/work/e2e-out/", "\(directory)/e2e-out/"])
     }

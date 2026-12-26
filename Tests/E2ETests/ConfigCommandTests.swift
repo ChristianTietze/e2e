@@ -40,6 +40,7 @@ struct ConfigCommandSuite {
             "E2E_CONNECT_TIMEOUT=10",
             "E2E_PRINT_COMMAND=0",
             "E2E_TRACE_FILE=/work/.e2e-trace.jsonl",
+            "E2E_VERSION=",
         ])
     }
 
@@ -61,7 +62,7 @@ struct ConfigCommandSuite {
 
     @Test func `annotates values with source from the env file`() {
         let sources = ConfigSources(
-            workingDirectory: "/work",
+            project: ProjectDirectory(containing: "/work"),
             files: [ConfigFile(path: ".e2e.env", values: ["E2E_SSH_HOST": "vm.local", "E2E_SSH_USER": "runner"])],
             environment: [:]
         )
@@ -73,7 +74,7 @@ struct ConfigCommandSuite {
 
     @Test func `annotates values with source from environment`() {
         let sources = ConfigSources(
-            workingDirectory: "/work",
+            project: ProjectDirectory(containing: "/work"),
             files: [ConfigFile(path: ".e2e.env", values: ["E2E_SSH_HOST": "dotenv.local"])],
             environment: ["E2E_SSH_HOST": "env.local"]
         )
@@ -85,7 +86,7 @@ struct ConfigCommandSuite {
 
     @Test func `annotates default values`() {
         let sources = ConfigSources(
-            workingDirectory: "/work",
+            project: ProjectDirectory(containing: "/work"),
             files: [ConfigFile(path: ".e2e.env", values: [:])],
             environment: [:]
         )
@@ -97,7 +98,7 @@ struct ConfigCommandSuite {
 
     @Test func `all-keys output includes source annotations`() {
         let sources = ConfigSources(
-            workingDirectory: "/work",
+            project: ProjectDirectory(containing: "/work"),
             files: [ConfigFile(path: ".e2e.env", values: ["E2E_SSH_HOST": "vm.local"])],
             environment: ["E2E_SSH_USER": "runner"]
         )

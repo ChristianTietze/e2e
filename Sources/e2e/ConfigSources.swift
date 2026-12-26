@@ -132,29 +132,42 @@ struct ConfigFile {
 
 /// Everything a config is resolved from.
 struct ConfigSources {
-    /// What relative paths in the values resolve against.
-    let workingDirectory: String
+    /// What relative paths in the values resolve against, and where the project's config files are.
+    let project: ProjectDirectory
     /// `~/.config/e2e/worker.env`, whether it exists or not; nil without a home.
     var workerFilePath: String?
-    /// Lowest precedence first; the environment overrides them all.
+    /// The project's `e2e/project.env`, when there is one.
+    var projectFile: ConfigFile?
+    /// Each file once, lowest precedence first; the environment overrides them all.
     var files: [ConfigFile] = []
     let environment: [String: String]
 
+    /// `envFilePath` is relative to `workingDirectory`, also inside a project.
     static func read(environment: [String: String], envFilePath: String, workingDirectory: String) -> ConfigSources {
         let workerFilePath = environment["HOME"].flatMap { home in
             home.isEmpty ? nil : (home as NSString).appendingPathComponent(".config/e2e/worker.env")
         }
+        let project = ProjectDirectory(containing: workingDirectory)
+        let projectFile = project.hasProjectFile
+            ? ConfigFile(path: project.named(ProjectDirectory.projectFile), relativeTo: project.path) : nil
+        let envFile = ConfigFile(path: envFilePath, relativeTo: workingDirectory)
+        let sharedFiles = [workerFilePath.map { ConfigFile(path: $0, relativeTo: workingDirectory) }, projectFile]
+            .compactMap { $0 }
+            .filter { HostPath($0.path, relativeTo: workingDirectory) != HostPath(envFilePath, relativeTo: workingDirectory) }
         return ConfigSources(
-            workingDirectory: workingDirectory,
+            project: project,
             workerFilePath: workerFilePath,
-            files: [workerFilePath, envFilePath].compactMap { $0 }.map { ConfigFile(path: $0, relativeTo: workingDirectory) },
+            projectFile: projectFile,
+            files: sharedFiles + [envFile],
             environment: environment
         )
     }
 
     /// The value the highest source that sets `key` gives it, and that source's name; nil when no source sets it, or when that value is empty and not a word list.
     func setting(_ key: ConfigKey) -> (value: String, source: String)? {
-        let fromEnvironment = environment[key.rawValue].map { (value: $0, source: "environment") }
+        let isProjectOnly = key.place == .projectFileOnly
+        let files = isProjectOnly ? [projectFile].compactMap { $0 } : files
+        let fromEnvironment = isProjectOnly ? nil : environment[key.rawValue].map { (value: $0, source: "environment") }
         let fromFile = files.reversed().lazy.compactMap { file in
             file.values[key.rawValue].map { (value: $0, source: file.path) }
         }.first
@@ -162,6 +175,11 @@ struct ConfigSources {
             return nil
         }
         return setting
+    }
+
+    /// The connection keys that the project file sets, which is no place for them.
+    var connectionKeysInProjectFile: [ConfigKey] {
+        ConfigKey.allCases.filter { $0.place == .outsideProjectFile && projectFile?.values[$0.rawValue] != nil }
     }
 
     var retiredKeys: [RetiredKeyUse] {

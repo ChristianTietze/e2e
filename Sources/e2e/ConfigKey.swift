@@ -17,6 +17,16 @@ enum ConfigKey: String, CaseIterable {
     case connectTimeout = "E2E_CONNECT_TIMEOUT"
     case printCommand = "E2E_PRINT_COMMAND"
     case traceFile = "E2E_TRACE_FILE"
+    case version = "E2E_VERSION"
+
+    /// Where a key may be set.
+    enum Place {
+        case anywhere
+        /// Anywhere but the committed project file, since the key describes the host's worker and not the project.
+        case outsideProjectFile
+        /// Only the project file; any other source has no effect.
+        case projectFileOnly
+    }
 
     enum ValueKind: Equatable {
         case text
@@ -32,13 +42,25 @@ enum ConfigKey: String, CaseIterable {
         case required
         /// This value, read as if configured.
         case value(String)
-        /// The file at this path relative to the working directory if it exists, else no value.
+        /// The file at this path relative to the project directory if it exists, else no value.
         case fileIfExists(String)
         /// This path relative to the host root.
         case inHostRoot(String)
         /// This path below the worker root, or no value without one.
         case inWorkerRoot(String)
         case absent
+    }
+
+    var place: Place {
+        switch self {
+        case .sshHost, .sshUser, .sshPort, .sshOpts:
+            .outsideProjectFile
+        case .version:
+            .projectFileOnly
+        case .hostRoot, .workerRoot, .workerOut, .lockWait, .hostOut, .historyDir, .rsyncOpts, .rsyncExcludes, .rsyncExcludeFile,
+             .clearWorkerOut, .connectTimeout, .printCommand, .traceFile:
+            .anywhere
+        }
     }
 
     var valueKind: ValueKind {
@@ -53,7 +75,7 @@ enum ConfigKey: String, CaseIterable {
             .integer(allowed: LockWait.allowed)
         case .clearWorkerOut, .printCommand:
             .boolean
-        case .sshHost, .sshUser, .hostRoot, .workerRoot, .workerOut, .hostOut, .historyDir, .rsyncExcludes, .rsyncExcludeFile, .traceFile:
+        case .sshHost, .sshUser, .hostRoot, .workerRoot, .workerOut, .hostOut, .historyDir, .rsyncExcludes, .rsyncExcludeFile, .traceFile, .version:
             .text
         }
     }
@@ -86,7 +108,7 @@ enum ConfigKey: String, CaseIterable {
             .value("0")
         case .workerOut:
             .inWorkerRoot("e2e-out")
-        case .workerRoot, .rsyncExcludes, .traceFile:
+        case .workerRoot, .rsyncExcludes, .traceFile, .version:
             .absent
         }
     }
