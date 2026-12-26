@@ -80,13 +80,13 @@ struct RetiredNameEndToEndTests {
     }
 
     @Test
-    func `config names only the retired key when nothing resolves without it`() async throws {
+    func `config shows the worker root as not set next to the retired key that still holds it`() async throws {
         try writeEnvFile("old.env", "E2E_GUEST_ROOT=/old\n")
 
         let result = try await e2e.run(["config", "-e", "old.env"], environment: ["E2E_WORKER_ROOT": ""])
 
         #expect(result.exitCode == 1)
-        #expect(result.stdout == "")
+        #expect(result.stdout.contains("\nE2E_WORKER_ROOT= (not set)\n"))
         #expect(result.stderr == "error: config: E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8; rename it in old.env\n")
     }
 

@@ -5,22 +5,22 @@
 enum ProjectCommandGroup {
     /// The worker shell words that record the run ID and the process group; they never fail, so they cannot keep
     /// the project command from running.
-    static func recording(config: E2EConfig, runID: String) -> String {
+    static func recording(config: RunConfig, runID: String) -> String {
         "{ echo \(SSHRsync.shellQuote(runID)) $$ > \(file(config)) || :; } 2>/dev/null"
     }
 
     /// The ssh command that sends `signal` (a name such as `TERM`) to the group the run with `runID` recorded.
     /// It does nothing when the record belongs to another run or is missing.
-    static func endArgs(config: E2EConfig, runID: String, signal: String) -> [String] {
+    static func endArgs(config: RunConfig, runID: String, signal: String) -> [String] {
         let script = [
             "read r p < \(file(config))",
             "[ \"$r\" = \(SSHRsync.shellQuote(runID)) ]",
             "kill -s \(signal) -- -\"$p\"",
         ].joined(separator: " && ")
-        return SSHRsync.sshArgs(config: config, remoteCommand: "{ \(script); } 2>/dev/null")
+        return SSHRsync.sshArgs(config: config.base, remoteCommand: "{ \(script); } 2>/dev/null")
     }
 
-    private static func file(_ config: E2EConfig) -> String {
+    private static func file(_ config: RunConfig) -> String {
         "\"\(WorkerLock.directory)/\(WorkerLock.fileName(workerRoot: config.workerRoot)).execute\""
     }
 }

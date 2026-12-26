@@ -36,6 +36,8 @@ enum ConfigKey: String, CaseIterable {
         case fileIfExists(String)
         /// This path relative to the host root.
         case inHostRoot(String)
+        /// This path below the worker root, or no value without one.
+        case inWorkerRoot(String)
         case absent
     }
 
@@ -58,7 +60,7 @@ enum ConfigKey: String, CaseIterable {
 
     var defaultValue: Default {
         switch self {
-        case .sshHost, .sshUser, .workerRoot, .workerOut:
+        case .sshHost, .sshUser:
             .required
         case .hostRoot:
             .value(".")
@@ -82,7 +84,9 @@ enum ConfigKey: String, CaseIterable {
             .value("0")
         case .printCommand:
             .value("0")
-        case .rsyncExcludes, .traceFile:
+        case .workerOut:
+            .inWorkerRoot("e2e-out")
+        case .workerRoot, .rsyncExcludes, .traceFile:
             .absent
         }
     }

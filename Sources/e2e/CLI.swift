@@ -228,7 +228,7 @@ struct CLI {
                 if invocation.options.mode == .json {
                     return try await runJSONExec(invocation)
                 }
-                let config = try loadConfig(for: invocation.options)
+                let config = try RunConfig(loadConfig(for: invocation.options))
                 if invocation.options.mode == .dryRun {
                     Self.dryRun(projectCommand: invocation.projectCommand, config: config)
                     return 0
@@ -238,12 +238,12 @@ struct CLI {
                 try runInit()
                 return 0
             case let .provision(invocation):
-                let config = try loadConfig(for: ExecOptions(
+                let config = try RunConfig(loadConfig(for: ExecOptions(
                     noClearOut: false,
                     printCommand: false,
                     envFile: invocation.options.envFile,
                     connectTimeout: invocation.options.connectTimeout
-                ))
+                )))
                 let projectCommand = try provisionProjectCommand(scriptPath: invocation.scriptPath, hostRoot: config.hostRoot)
                 return try await runOrdinaryExec(projectCommand, config: config, clearWorkerOut: false)
             case let .doctor(invocation):
@@ -280,8 +280,7 @@ struct CLI {
                     case let .success(value):
                         config = value
                     case let .failure(error):
-                        let remedies = error.isExplained(by: retiredKeys) ? [] : error.remedies
-                        Self.reportConfigErrors(retiredKeys.map(\.hint) + remedies)
+                        Self.reportConfigErrors(retiredKeys.map(\.hint) + error.remedies)
                         return 1
                     }
                     let exitCode = ConfigCommand.run(config: config, keyName: keyName, sources: sources)
@@ -681,13 +680,13 @@ struct CLI {
 
     static func dryRun(
         projectCommand: [String],
-        config: E2EConfig,
+        config: RunConfig,
         runID: String = RunHistory.newRunID(),
         writer: (String) -> Void = { fputs($0 + "\n", stderr) }
     ) {
         writer("[e2e] dry run: nothing executed. These commands would run, in order:")
-        writer("[preflight] \(ShellWords(SSHRsync.preflightArgs(config: config)).line)")
-        writer("[lock] \(ShellWords(WorkerLock.args(config: config, holder: WorkerLock.holderLine(startedAt: Date()))).line)")
+        writer("[preflight] \(ShellWords(SSHRsync.preflightArgs(config: config.base)).line)")
+        writer("[lock] \(ShellWords(WorkerLock.args(config: config.base, claim: .run(config.workerRoot), holder: WorkerLock.holderLine(startedAt: Date()))).line)")
         writer("[sync] \(ShellWords(SSHRsync.syncArgs(config: config)).line)")
         if config.clearWorkerOut {
             writer("[clear] \(ShellWords(SSHRsync.clearArgs(config: config)).line)")
@@ -706,9 +705,9 @@ struct CLI {
 
     private func runJSONExec(_ invocation: ExecInvocation) async throws -> Int32 {
         try await Self.runInterruptibly { interruption in
-            let config: E2EConfig
+            let config: RunConfig
             do {
-                config = try loadConfig(for: invocation.options)
+                config = try RunConfig(loadConfig(for: invocation.options))
             } catch {
                 let remedies = (error as? ConfigLoaderError)?.remedies ?? []
                 Self.reportConfigErrors(remedies)
@@ -721,7 +720,7 @@ struct CLI {
             }
 
             let runID = RunHistory.newRunID()
-            let traceSink = makeTraceSink(config: config, reservingStandardOutput: true)
+            let traceSink = makeTraceSink(config: config.base, reservingStandardOutput: true)
             let result = await ExecCommand.run(
                 invocation.projectCommand,
                 config: config,
@@ -730,7 +729,7 @@ struct CLI {
                 runner: ProcessRunner.runInOwnProcessGroupToStderr,
                 execute: SSHRsync.confirmedExecute(config: config, projectCommand: invocation.projectCommand, runID: runID),
                 lock: lock(config: config),
-                history: RunHistory(config: config),
+                history: RunHistory(config: config.base),
                 interruption: interruption,
                 traceSink: traceSink
             )
@@ -748,8 +747,8 @@ struct CLI {
         }
     }
 
-    private func runOrdinaryExec(_ projectCommand: [String], config: E2EConfig, clearWorkerOut: Bool) async throws -> Int32 {
-        let traceSink = makeTraceSink(config: config)
+    private func runOrdinaryExec(_ projectCommand: [String], config: RunConfig, clearWorkerOut: Bool) async throws -> Int32 {
+        let traceSink = makeTraceSink(config: config.base)
         let lock = lock(config: config)
         return try await Self.runInterruptibly { interruption in
             var reportedExitCode: Int32?
@@ -758,7 +757,7 @@ struct CLI {
                 config: config,
                 clearWorkerOut: clearWorkerOut,
                 lock: lock,
-                history: RunHistory(config: config),
+                history: RunHistory(config: config.base),
                 interruption: interruption,
                 traceSink: traceSink,
                 beforeUnlock: { result in
@@ -832,9 +831,11 @@ struct CLI {
 
     /// Takes the worker root's lock for a run started now, printing the command first when asked to.
     /// Reports a wait for a held lock, and how long it took, on stderr.
-    private func lock(config: E2EConfig) -> (Interruption) throws -> WorkerLock.Holder {
+    private func lock(config: RunConfig) -> (Interruption) throws -> WorkerLock.Holder {
         let liveness = WorkerLock.Liveness.current
-        let command = WorkerLock.args(config: config, holder: WorkerLock.holderLine(startedAt: Date()), liveness: liveness)
+        let command = WorkerLock.args(
+            config: config.base, claim: .run(config.workerRoot), holder: WorkerLock.holderLine(startedAt: Date()), liveness: liveness
+        )
         return { interruption in
             if config.printCommand {
                 fputs("[e2e] $ \(ShellWords(command).line)\n", stderr)

@@ -4,12 +4,12 @@ import Testing
 
 @Suite("Command Rendering")
 struct CommandRenderSuite {
-    private let inlineExcludeConfig: E2EConfig
-    private let excludeFileConfig: E2EConfig
+    private let inlineExcludeConfig: RunConfig
+    private let excludeFileConfig: RunConfig
 
     init() throws {
-        inlineExcludeConfig = try Self.config(["E2E_RSYNC_EXCLUDES": ".git, .build, DerivedData"])
-        excludeFileConfig = try Self.config(["E2E_RSYNC_EXCLUDE_FILE": "e2e/excludes.rsync"])
+        inlineExcludeConfig = try Self.runConfig(["E2E_RSYNC_EXCLUDES": ".git, .build, DerivedData"])
+        excludeFileConfig = try Self.runConfig(["E2E_RSYNC_EXCLUDE_FILE": "e2e/excludes.rsync"])
     }
 
     private static func config(_ overrides: [String: String] = [:]) throws -> E2EConfig {
@@ -22,9 +22,13 @@ struct CommandRenderSuite {
         ].merging(overrides) { _, override in override })
     }
 
+    private static func runConfig(_ overrides: [String: String] = [:]) throws -> RunConfig {
+        try RunConfig(config(overrides))
+    }
+
     @Test
     func `it renders ssh preflight args`() {
-        #expect(SSHRsync.preflightArgs(config: inlineExcludeConfig) == [
+        #expect(SSHRsync.preflightArgs(config: inlineExcludeConfig.base) == [
             "ssh",
             "-p",
             "2202",
@@ -83,7 +87,7 @@ struct CommandRenderSuite {
 
     @Test
     func `sync and pull name each directory with one trailing slash`() throws {
-        let config = try Self.config([
+        let config = try Self.runConfig([
             "E2E_HOST_ROOT": "/host/project/",
             "E2E_WORKER_ROOT": "/worker/project/",
             "E2E_WORKER_OUT": "/worker/project/out",
@@ -134,7 +138,7 @@ struct CommandRenderSuite {
         ("/host/project-history", []),
     ])
     func `sync leaves out the history only when it lies inside the host root`(history: String, excludes: [String]) throws {
-        let args = SSHRsync.syncArgs(config: try Self.config(["E2E_HISTORY_DIR": history]))
+        let args = SSHRsync.syncArgs(config: try Self.runConfig(["E2E_HISTORY_DIR": history]))
 
         #expect(Array(args.dropFirst(5).dropLast(4)) == excludes)
     }
@@ -147,7 +151,7 @@ struct CommandRenderSuite {
         ("/host/project-out", []),
     ])
     func `sync leaves out host out only when it lies strictly inside the host root`(hostOut: String, excludes: [String]) throws {
-        let args = SSHRsync.syncArgs(config: try Self.config(["E2E_HOST_OUT": hostOut, "E2E_HISTORY_DIR": "/host/history"]))
+        let args = SSHRsync.syncArgs(config: try Self.runConfig(["E2E_HOST_OUT": hostOut, "E2E_HISTORY_DIR": "/host/history"]))
 
         #expect(Array(args.dropFirst(5).dropLast(4)) == excludes)
     }
@@ -164,27 +168,25 @@ struct CommandRenderSuite {
 
     @Test(arguments: ["/Users/runner/work/project", "/Users/runner/work/other"])
     func `every run locks the one screen lock file, whatever its worker root`(workerRoot: String) throws {
-        let script = try #require(WorkerLock.args(config: try Self.config(["E2E_WORKER_ROOT": workerRoot]), holder: "h").last)
+        let script = try #require(WorkerLock.args(config: try Self.config(), claim: .run(WorkerPath(path: workerRoot)), holder: "h").last)
 
         #expect(script.contains("; f=\"$d/screen\"; /usr/bin/lockf -k -s -t 0 \"$f.lock\" "))
     }
 
     @Test(arguments: [
-        (WorkerLock.Claim.run, "run on /Users/runner/work/project since now"),
+        (WorkerLock.Claim.run(WorkerPath(path: "/Users/runner/work/project")), "run on /Users/runner/work/project since now"),
         (.hold(reason: "recording"), "hold for recording since now"),
         (.hold(reason: nil), "hold since now"),
     ])
     func `the screen's holder says who took it`(claim: WorkerLock.Claim, record: String) throws {
-        let config = try Self.config(["E2E_WORKER_ROOT": "/Users/runner/work/project"])
-
-        #expect(WorkerLock.holderRecord(claim, config: config, holder: "since now") == record)
+        #expect(WorkerLock.holderRecord(claim, holder: "since now") == record)
     }
 
     @Test
     func `the lock holder waits for heartbeats on stdin under bash, and gives up after the timeout`() throws {
-        let config = try Self.config(["E2E_WORKER_ROOT": "/Users/runner/work/project"])
+        let claim = WorkerLock.Claim.run(WorkerPath(path: "/Users/runner/work/project"))
 
-        let script = WorkerLock.args(config: config, holder: "since now from host mymac", liveness: .init(timeoutSeconds: 7)).last
+        let script = WorkerLock.args(config: try Self.config(), claim: claim, holder: "since now from host mymac", liveness: .init(timeoutSeconds: 7)).last
 
         #expect(script == #"umask 077; d=/tmp/e2e-lock-$(id -u); mkdir -p "$d" || exit 1; f="$d/screen"; /usr/bin/lockf -k -s -t 0 "$f.lock" /bin/bash -c 'printf "%s\n" "$1" > "$0.holder"; echo locked; while IFS= read -r -t 7 _; do :; done' "$f" 'run on /Users/runner/work/project since now from host mymac'; s=$?; if [ $s -eq 75 ]; then cat "$f.holder" 2>/dev/null; fi; exit $s"#)
     }
@@ -230,7 +232,7 @@ struct CommandRenderSuite {
         (#"-o LocalCommand=echo\ \'it\'\'s\'\ \"x\ y\""#, #"LocalCommand=echo 'it''s' "x y""#),
     ])
     func `rsync passes every ssh option word to ssh unchanged`(sshOpts: String, value: String) throws {
-        let args = SSHRsync.syncArgs(config: try Self.config(["E2E_SSH_OPTS": sshOpts]))
+        let args = SSHRsync.syncArgs(config: try Self.runConfig(["E2E_SSH_OPTS": sshOpts]))
         let remoteShell = try #require(args.firstIndex(of: "-e").map { args[$0 + 1] })
         let rsyncs = Self.installedRsyncs()
         try #require(!rsyncs.isEmpty)
@@ -259,7 +261,7 @@ struct CommandRenderSuite {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let words = ["it's", "a b", "=ls", "$HOME", "`x`", "semi;colon", "*", ""]
-        let config = try Self.config(["E2E_WORKER_ROOT": root.path])
+        let config = try Self.runConfig(["E2E_WORKER_ROOT": root.path])
         let command = try #require(SSHRsync.executeArgs(
             config: config, projectCommand: ["sh", "-c", #"printf '%s\0' "$(basename "$PWD")" "$@""#, "sh"] + words, runID: "487edce1"
         ).last).replacingOccurrences(of: WorkerLock.directory, with: "/nonexistent")

@@ -37,8 +37,8 @@ enum ConfigCommand {
         case .sshPort: String(config.ssh.port.number)
         case .sshOpts: config.sshOpts.line
         case .hostRoot: config.hostRoot.path
-        case .workerRoot: config.workerRoot.path
-        case .workerOut: config.workerOut.path
+        case .workerRoot: config.workerRoot?.path ?? ""
+        case .workerOut: config.workerOut?.path ?? ""
         case .lockWait: String(config.lockWait.seconds)
         case .hostOut: config.hostOut.path
         case .historyDir: config.historyDir.path

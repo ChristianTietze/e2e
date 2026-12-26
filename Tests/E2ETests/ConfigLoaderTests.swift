@@ -25,8 +25,8 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         #expect(config.ssh.hostname == "vm.local")
         #expect(config.ssh.user == "runner")
         #expect(config.hostRoot.path == "/host")
-        #expect(config.workerRoot.path == "/worker")
-        #expect(config.workerOut.path == "/worker/out")
+        #expect(config.workerRoot?.path == "/worker")
+        #expect(config.workerOut?.path == "/worker/out")
         #expect(config.hostOut.path == "/host/out")
     }
 
@@ -54,6 +54,18 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
 
         #expect(config.hostRoot.path == "/work")
         #expect(config.hostOut.path == "/work/e2e-out")
+    }
+
+    @Test
+    func `needs no worker root, and then has no worker out`() throws {
+        var env = environment()
+        env["E2E_WORKER_ROOT"] = nil
+        env["E2E_WORKER_OUT"] = nil
+
+        let config = try ConfigLoader.load(from: env)
+
+        #expect(config.workerRoot == nil)
+        #expect(config.workerOut == nil)
     }
 
     @Test
@@ -173,8 +185,8 @@ struct ConfigLoaderEnvFileSuite {
             #expect(config.ssh.hostname == "vm.local")
             #expect(config.ssh.user == "runner user")
             #expect(config.hostRoot.path == "/host/path")
-            #expect(config.workerRoot.path == "/worker/path")
-            #expect(config.workerOut.path == "/worker/path/out # literal hash")
+            #expect(config.workerRoot?.path == "/worker/path")
+            #expect(config.workerOut?.path == "/worker/path/out # literal hash")
             #expect(config.hostOut.path == "/host/out")
             #expect(config.printCommand == true)
             #expect(config.traceFile?.path == "/tmp/trace file.jsonl")

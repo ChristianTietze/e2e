@@ -70,7 +70,7 @@ enum ExecCommand {
 
     static func run(
         _ projectCommand: [String],
-        config: E2EConfig,
+        config: RunConfig,
         clearWorkerOut: Bool = true,
         runID: String = RunHistory.newRunID(),
         runner: @escaping Runner = ProcessRunner.runInOwnProcessGroup,
@@ -127,7 +127,7 @@ enum ExecCommand {
         }
 
         do {
-            try await requirePhase(.preflight, SSHRsync.preflightArgs(config: config))
+            try await requirePhase(.preflight, SSHRsync.preflightArgs(config: config.base))
 
             try interruption.check()
             let lockHolder: WorkerLock.Holder?

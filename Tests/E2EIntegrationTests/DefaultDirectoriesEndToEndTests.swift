@@ -27,4 +27,96 @@ struct DefaultDirectoriesEndToEndTests {
         #expect(hostRoot.stdout == "\(directory) (default)\n")
         #expect(hostOut.stdout == "\(directory)/e2e-out (default)\n")
     }
+
+    private static let optional = ["E2E_HOST_ROOT", "E2E_HOST_OUT", "E2E_WORKER_OUT"]
+    private static let noWorkerRoot = optional + ["E2E_WORKER_ROOT"]
+
+    @Test
+    func `the ssh keys and a worker root are enough for a run through every phase`() async throws {
+        let result = try await e2e.run(["exec", "--", "true"], unset: Self.optional)
+
+        #expect(result.exitCode == 0)
+        #expect(result.phases == ["preflight", "lock", "sync", "clear", "execute", "pull"])
+        let directory = try workingDirectory()
+        #expect(result.fakeCalls[2].argv.suffix(2) == ["\(directory)/", "runner@vm.local:/worker/work/"])
+        #expect(result.fakeCalls[5].argv.suffix(2) == ["runner@vm.local:/worker/work/e2e-out/", "\(directory)/e2e-out/"])
+    }
+
+    @Test(arguments: [("/worker/work", "/worker/work/e2e-out"), ("/worker/work/", "/worker/work/e2e-out"), ("work", "work/e2e-out")])
+    func `worker out defaults to e2e-out in the worker root`(workerRoot: String, workerOut: String) async throws {
+        let result = try await e2e.run(["config", "E2E_WORKER_OUT"], environment: ["E2E_WORKER_ROOT": workerRoot], unset: Self.optional)
+
+        #expect(result.exitCode == 0)
+        #expect(result.stdout == "\(workerOut) (default)\n")
+    }
+
+    @Test
+    func `without a worker root, config exits zero and shows it and worker out as not set`() async throws {
+        let result = try await e2e.run(["config"], unset: Self.noWorkerRoot)
+
+        #expect(result.exitCode == 0)
+        #expect(result.stdout.contains("\nE2E_WORKER_ROOT= (not set)\nE2E_WORKER_OUT= (not set)\n"))
+        #expect(result.stderr == "")
+    }
+
+    @Test
+    func `without a worker root, ui and the lock commands reach the worker`() async throws {
+        let ui = try await e2e.run(["ui", "status"], unset: Self.noWorkerRoot)
+        let status = try await e2e.run(["lock", "status"], unset: Self.noWorkerRoot)
+        let hold = try await e2e.run(["lock", "hold", "--", "true"], unset: Self.noWorkerRoot)
+
+        #expect(ui.exitCode == 0)
+        #expect(ui.phases == ["ui"])
+        #expect(status.exitCode == 0)
+        #expect(status.stdout == "screen: free\n")
+        #expect(hold.exitCode == 0)
+        #expect(hold.stderr.hasSuffix("[e2e] released the screen\n"))
+    }
+
+    @Test(arguments: [
+        ["exec", "--", "true"],
+        ["exec", "--dry-run", "--", "true"],
+        ["provision", "--script", "setup.sh"],
+    ])
+    func `without a worker root, a run fails before connecting and names the key`(arguments: [String]) async throws {
+        try "true\n".write(to: e2e.hostRoot.appendingPathComponent("setup.sh"), atomically: true, encoding: .utf8)
+
+        let result = try await e2e.run(arguments, unset: Self.noWorkerRoot)
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr == "error: config: set E2E_WORKER_ROOT in env or --env-file\n")
+        #expect(result.fakeCalls == [])
+    }
+
+    @Test
+    func `without a worker root, a JSON run reports the missing key as a config failure`() async throws {
+        let result = try await e2e.run(["exec", "--json", "--", "true"], unset: Self.noWorkerRoot)
+
+        #expect(result.exitCode == 1)
+        #expect(result.stdout.contains(#""code":"configFailed""#))
+        #expect(result.stdout.contains(#""message":"set E2E_WORKER_ROOT in env or --env-file""#))
+        #expect(result.fakeCalls == [])
+    }
+
+    @Test
+    func `an env file with all six directory and ssh keys resolves to its own values`() async throws {
+        try """
+        E2E_SSH_HOST=file.local
+        E2E_SSH_USER=filer
+        E2E_HOST_ROOT=/host/project
+        E2E_WORKER_ROOT=/worker/project
+        E2E_WORKER_OUT=/elsewhere/out
+        E2E_HOST_OUT=/host/out
+        """.write(to: e2e.hostRoot.appendingPathComponent("all.env"), atomically: true, encoding: .utf8)
+
+        let result = try await e2e.run(["config", "-e", "all.env"], unset: Self.noWorkerRoot + ["E2E_SSH_HOST", "E2E_SSH_USER"])
+
+        #expect(result.exitCode == 0)
+        for line in [
+            "E2E_SSH_HOST=file.local", "E2E_SSH_USER=filer", "E2E_HOST_ROOT=/host/project",
+            "E2E_WORKER_ROOT=/worker/project", "E2E_WORKER_OUT=/elsewhere/out", "E2E_HOST_OUT=/host/out",
+        ] {
+            #expect(result.stdout.contains("\(line) (from all.env)\n"))
+        }
+    }
 }

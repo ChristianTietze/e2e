@@ -10,12 +10,6 @@ enum ConfigLoaderError: Error, Equatable {
     /// The history equals host out or one lies inside the other, so a pull would overwrite the history.
     case historyOverlapsHostOut(history: HostPath, hostOut: HostPath)
 
-    /// Whether the config lacks a required key only because a key in `retired` still holds its value.
-    func isExplained(by retired: [RetiredKeyUse]) -> Bool {
-        guard case let .missingRequiredKey(key) = self else { return false }
-        return retired.contains { $0.key.replacement == key.rawValue }
-    }
-
     /// What to change so that the config loads, one entry per problem.
     var remedies: [String] {
         switch self {
@@ -111,8 +105,7 @@ enum ConfigLoader {
         let sshHost = try values.string(.sshHost)
         let sshUser = try values.string(.sshUser)
         let hostRoot = try values.string(.hostRoot)
-        let workerRoot = try values.string(.workerRoot)
-        let workerOut = try values.string(.workerOut)
+        let workerRoot = values.configured(.workerRoot).map { WorkerPath(path: $0) }
         let hostOutPath = HostPath(try values.string(.hostOut), relativeTo: workingDirectory)
         let historyDir = values.hostPath(.historyDir, hostRoot: HostPath(hostRoot, relativeTo: workingDirectory))
         if historyDir.contains(hostOutPath) || hostOutPath.contains(historyDir) {
@@ -128,8 +121,8 @@ enum ConfigLoader {
             ),
             sshOpts: ShellWords(parsing: try values.string(.sshOpts)),
             hostRoot: HostPath(hostRoot, relativeTo: workingDirectory),
-            workerRoot: WorkerPath(path: workerRoot),
-            workerOut: WorkerPath(path: workerOut),
+            workerRoot: workerRoot,
+            workerOut: values.workerPath(.workerOut, workerRoot: workerRoot),
             lockWait: try values.integer(.lockWait),
             hostOut: hostOutPath,
             historyDir: historyDir,
@@ -176,6 +169,17 @@ enum ConfigLoader {
 
         func boolean(_ key: ConfigKey) throws(ConfigLoaderError) -> Bool {
             try key.boolean(string(key))
+        }
+
+        /// The configured path as written, else the default below `workerRoot`, if there is one.
+        func workerPath(_ key: ConfigKey, workerRoot: WorkerPath?) -> WorkerPath? {
+            if let path = configured(key) {
+                return WorkerPath(path: path)
+            }
+            guard case let .inWorkerRoot(name) = key.defaultValue else {
+                preconditionFailure("\(key.rawValue) has no default inside the worker root")
+            }
+            return workerRoot?.appending(name)
         }
 
         /// The configured path trimmed of surrounding whitespace, else the default inside `hostRoot`.

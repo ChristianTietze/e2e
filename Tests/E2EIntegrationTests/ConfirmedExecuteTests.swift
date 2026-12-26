@@ -157,7 +157,7 @@ struct ConfirmedExecuteTests {
         let interruption = Interruption()
         let invocation = fixture.invocation(project, runID: runID, shell: shell)
         let config = fixture.config
-        let lockArgs = fixture.command(WorkerLock.args(config: config, holder: "fixture"))
+        let lockArgs = fixture.command(WorkerLock.args(config: config.base, claim: .run(config.workerRoot), holder: "fixture"))
         let runner = fixture.runner
         let running = Task {
             await ExecCommand.run(
@@ -209,7 +209,7 @@ struct ConfirmedExecuteTests {
         private let harness: EndToEndHarness
         let workerRoot: URL
         let projectLog: URL
-        let config: E2EConfig
+        let config: RunConfig
         private let environment: [String]
 
         init() throws {
@@ -218,11 +218,11 @@ struct ConfirmedExecuteTests {
             workerRoot = scratch.appendingPathComponent("worker's root")
             projectLog = scratch.appendingPathComponent("project.log")
             try FileManager.default.createDirectory(at: workerRoot, withIntermediateDirectories: false)
-            config = try ConfigLoader.load(from: [
+            config = try RunConfig(ConfigLoader.load(from: [
                 "E2E_SSH_HOST": "vm.local", "E2E_SSH_USER": "runner", "E2E_SSH_OPTS": "-tt",
                 "E2E_WORKER_ROOT": workerRoot.path, "E2E_WORKER_OUT": workerRoot.appendingPathComponent("out").path,
                 "E2E_HOST_ROOT": harness.hostRoot.path, "E2E_HOST_OUT": scratch.appendingPathComponent("host-out").path,
-            ])
+            ]))
             environment = [
                 "/usr/bin/env", "-i",
                 "PATH=\(EndToEndHarness.fixturesDirectory.path):\(ProcessInfo.processInfo.environment["PATH"] ?? "")",

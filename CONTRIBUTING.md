@@ -31,7 +31,7 @@ Source map:
 |--------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
 | `Sources/e2e/main.swift`                                                 | entry point                                                                                                          |
 | `Sources/e2e/CLI.swift`                                                  | parsing, usage texts, dispatch, `init`, `provision`, dry run                                                         |
-| `Sources/e2e/Config.swift`                                               | `E2EConfig` value                                                                                                    |
+| `Sources/e2e/Config.swift`                                               | `E2EConfig` value, and `RunConfig`, one with a worker root, which a run takes                                        |
 | `Sources/e2e/ConfigKey.swift`                                            | the `E2E_*` keys in `e2e config` order, each with its value kind and default                                         |
 | `Sources/e2e/ConfigLoader.swift`                                         | env file parsing, environment merge, retired keys, validation                                                        |
 | `Sources/e2e/ConfigCommand.swift`                                        | `e2e config` (values and their sources)                                                                              |

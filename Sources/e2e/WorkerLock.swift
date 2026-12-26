@@ -98,8 +98,8 @@ enum WorkerLock {
 
     /// Who takes the screen's lock from the host, as its holder line names them.
     enum Claim: Equatable {
-        /// An `exec` or `provision` run on the config's worker root.
-        case run
+        /// An `exec` or `provision` run on this worker root.
+        case run(WorkerPath)
         /// Work outside a run, such as a screen recording, with what it is for.
         case hold(reason: String?)
     }
@@ -109,8 +109,8 @@ enum WorkerLock {
     /// When another holder has it, the command prints that holder's line;
     /// with a lock wait it then prints `waitingMarker` and waits up to that long.
     /// When the lock stays held, it prints the holder once more and exits `busyExitCode`.
-    static func args(config: E2EConfig, claim: Claim = .run, holder: String, liveness: Liveness = .standard) -> [String] {
-        let record = SSHRsync.shellQuote(holderRecord(claim, config: config, holder: holder))
+    static func args(config: E2EConfig, claim: Claim, holder: String, liveness: Liveness = .standard) -> [String] {
+        let record = SSHRsync.shellQuote(holderRecord(claim, holder: holder))
         let take = { (seconds: Int) in
             "/usr/bin/lockf -k -s -t \(seconds) \"$f.lock\" /bin/bash -c 'printf \"%s\\n\" \"$1\" > \"$0.holder\"; echo locked; while IFS= read -r -t \(liveness.timeoutSeconds) _; do :; done' \"$f\" \(record)"
         }
@@ -127,9 +127,9 @@ enum WorkerLock {
     }
 
     /// What `claim` records as the screen's holder, for example "run on /Users/runner/work/app since … from host mymac".
-    static func holderRecord(_ claim: Claim, config: E2EConfig, holder: String) -> String {
+    static func holderRecord(_ claim: Claim, holder: String) -> String {
         switch claim {
-        case .run: "run on \(config.workerRoot.path) \(holder)"
+        case let .run(workerRoot): "run on \(workerRoot.path) \(holder)"
         case let .hold(reason?): "hold for \(reason) \(holder)"
         case .hold(nil): "hold \(holder)"
         }

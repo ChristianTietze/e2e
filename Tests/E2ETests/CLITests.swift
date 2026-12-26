@@ -191,7 +191,7 @@ struct CLISuite {
 
     @Test(arguments: [true, false])
     func `dry run lists each phase command as one shell line`(clearWorkerOut: Bool) throws {
-        let config = try loadedConfig(["E2E_CLEAR_WORKER_OUT": clearWorkerOut ? "1" : "0"])
+        let config = try loadedRunConfig(["E2E_CLEAR_WORKER_OUT": clearWorkerOut ? "1" : "0"])
         var lines: [String] = []
         CLI.dryRun(projectCommand: ["echo", "ok"], config: config, runID: "487edce1", writer: { lines.append($0) })
 
@@ -218,7 +218,7 @@ struct CLISuite {
 
             let config = try ConfigLoader.load(from: [:], envFilePath: envFile.path)
             #expect(config.ssh.hostname == "vm.local")
-            #expect(config.workerOut.path == "/Users/runner/work/project/e2e-out")
+            #expect(config.workerOut?.path == "/Users/runner/work/project/e2e-out")
             let excludes = try String(contentsOf: excludesFile, encoding: .utf8).split(separator: "\n")
             #expect(excludes.contains(".e2e.env"))
 

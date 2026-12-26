@@ -12,3 +12,8 @@ func loadedConfig(_ overrides: [String: String] = [:]) throws -> E2EConfig {
     ]
     return try ConfigLoader.load(from: keys.merging(overrides) { _, override in override }, workingDirectory: "/work")
 }
+
+/// `loadedConfig` as a run takes it.
+func loadedRunConfig(_ overrides: [String: String] = [:]) throws -> RunConfig {
+    try RunConfig(loadedConfig(overrides))
+}

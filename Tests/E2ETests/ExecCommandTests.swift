@@ -62,7 +62,7 @@ struct ExecCommandSuite {
         interruptAt: String? = nil,
         executeOutcome: ExecCommand.ExecuteOutcome? = nil
     ) async throws -> (exitCode: Result<Int32, any Error>, result: ExecCommand.RunResult, recorder: Recorder) {
-        let config = try loadedConfig(["E2E_PRINT_COMMAND": printCommand ? "1" : "0"])
+        let config = try loadedRunConfig(["E2E_PRINT_COMMAND": printCommand ? "1" : "0"])
         let recorder = Recorder()
         let interruption = Interruption()
         let ended = AsyncStream<Void>.makeStream()

@@ -9,37 +9,37 @@ enum SSHRsync {
         sshPrefix(config) + [config.ssh.login, remoteCommand]
     }
 
-    static func syncArgs(config: E2EConfig) -> [String] {
+    static func syncArgs(config: RunConfig) -> [String] {
         var args: [String] = [
             "rsync",
         ]
         args.append(contentsOf: config.rsyncOpts.words)
-        args.append(contentsOf: rsyncExcludeArgs(config))
-        args.append(contentsOf: hostRootExcludeArgs(config.historyDir, config))
-        args.append(contentsOf: hostRootExcludeArgs(config.hostOut, config))
+        args.append(contentsOf: rsyncExcludeArgs(config.base))
+        args.append(contentsOf: hostRootExcludeArgs(config.historyDir, config.base))
+        args.append(contentsOf: hostRootExcludeArgs(config.hostOut, config.base))
         args.append(contentsOf: [
             "-e",
-            rsyncRemoteShell(config),
+            rsyncRemoteShell(config.base),
             RsyncDirectory.host(config.hostRoot).argument,
             RsyncDirectory.worker(config.workerRoot, on: config.ssh).argument,
         ])
         return args
     }
 
-    static func clearArgs(config: E2EConfig) -> [String] {
-        sshPrefix(config) + [
+    static func clearArgs(config: RunConfig) -> [String] {
+        sshPrefix(config.base) + [
             config.ssh.login,
             "rm -rf \(shellQuote(config.workerOut.path)) && mkdir -p \(shellQuote(config.workerOut.path))"
         ]
     }
 
     /// The ssh command that runs `projectCommand` in the worker root, recording its process group for `runID` first.
-    static func executeArgs(config: E2EConfig, projectCommand: [String], runID: String) -> [String] {
+    static func executeArgs(config: RunConfig, projectCommand: [String], runID: String) -> [String] {
         let renderedCommand = projectCommand.map(shellQuote).joined(separator: " ")
         let remote = renderedCommand.isEmpty
             ? "cd \(shellQuote(config.workerRoot.path))"
             : "cd \(shellQuote(config.workerRoot.path)) && \(ProjectCommandGroup.recording(config: config, runID: runID)) && \(renderedCommand)"
-        return sshPrefix(config) + [config.ssh.login, remote]
+        return sshPrefix(config.base) + [config.ssh.login, remote]
     }
 
     enum ConfirmedExecuteError: Error, Equatable, CustomStringConvertible {
@@ -60,7 +60,7 @@ enum SSHRsync {
 
     /// Runs the worker wrapper without a PTY so stdout remains a separate control stream.
     static func confirmedExecute(
-        config: E2EConfig,
+        config: RunConfig,
         projectCommand: [String],
         runID: String,
         runner: @escaping @Sendable ([String]) async throws -> ProcessRunner.ControlResult = ProcessRunner.runCapturingControl
@@ -87,7 +87,7 @@ enum SSHRsync {
             fi
             exit 0
             """
-        let argv = sshPrefix(config) + ["-T", config.ssh.login, wrapper]
+        let argv = sshPrefix(config.base) + ["-T", config.ssh.login, wrapper]
         return ExecCommand.ExecuteInvocation(argv: argv) {
             let result = try await runner(argv)
             let completion = Completion(bytes: result.bytes, token: token)
@@ -135,12 +135,12 @@ enum SSHRsync {
     }
 
     /// Exclude patterns apply to sync only: pull makes host out a copy of worker out.
-    static func pullArgs(config: E2EConfig) -> [String] {
+    static func pullArgs(config: RunConfig) -> [String] {
         [
             "rsync",
         ] + config.rsyncOpts.words + [
             "-e",
-            rsyncRemoteShell(config),
+            rsyncRemoteShell(config.base),
             RsyncDirectory.worker(config.workerOut, on: config.ssh).argument,
             RsyncDirectory.host(config.hostOut).argument,
         ]
