@@ -371,7 +371,7 @@ struct ProjectFileEndToEndTests {
         let result = try await run(["exec", "-n", "--", "true"], environment: ["E2E_HOST_ROOT": link.path])
 
         #expect(result.stderr.contains(
-            "[sync] rsync --exclude /e2e/local.env --exclude /kept/ --exclude /e2e-out/ --exclude /e2e/history/ --exclude /e2e-history/ -az "
+            "[sync] rsync --exclude /e2e/local.env --exclude /kept --exclude /e2e-out --exclude /e2e/history --exclude /e2e-history -az "
         ))
     }
 

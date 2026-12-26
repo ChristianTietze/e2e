@@ -224,7 +224,7 @@ struct ExecCommandSuite {
             "[e2e] preflight...",
             "[e2e] $ \(ssh) builder@vm.local 'echo ok'",
             "[e2e] sync...",
-            "[e2e] $ rsync --exclude /e2e-history/ --exclude /out/ -az --delete --mkpath --exclude /e2e-history/ --exclude /out/ -e '\(ssh)' /host/project/ builder@vm.local:/worker/project/",
+            "[e2e] $ rsync --exclude /e2e-history --exclude /out -az --delete --mkpath --exclude /e2e-history --exclude /out -e '\(ssh)' /host/project/ builder@vm.local:/worker/project/",
             "[e2e] clear...",
             "[e2e] $ \(ssh) builder@vm.local \"rm -rf '/worker/project/out' && mkdir -p '/worker/project/out'\"",
             "[e2e] execute...",

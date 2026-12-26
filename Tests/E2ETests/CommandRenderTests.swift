@@ -48,17 +48,17 @@ struct CommandRenderSuite {
         #expect(SSHRsync.syncArgs(config: inlineExcludeConfig) == [
             "rsync",
             "--exclude",
-            "/e2e-history/",
+            "/e2e-history",
             "--exclude",
-            "/out/",
+            "/out",
             "-az",
             "--delete",
             "--mkpath",
             "--checksum",
             "--exclude",
-            "/e2e-history/",
+            "/e2e-history",
             "--exclude",
-            "/out/",
+            "/out",
             "--exclude",
             ".git",
             "--exclude",
@@ -77,17 +77,17 @@ struct CommandRenderSuite {
         #expect(SSHRsync.syncArgs(config: excludeFileConfig) == [
             "rsync",
             "--exclude",
-            "/e2e-history/",
+            "/e2e-history",
             "--exclude",
-            "/out/",
+            "/out",
             "-az",
             "--delete",
             "--mkpath",
             "--checksum",
             "--exclude",
-            "/e2e-history/",
+            "/e2e-history",
             "--exclude",
-            "/out/",
+            "/out",
             "--exclude-from",
             "/work/e2e/excludes.rsync",
             "-e",
@@ -145,7 +145,7 @@ struct CommandRenderSuite {
     }
 
     @Test(arguments: [
-        ("/host/project/logs/history", ["--exclude", "/logs/history/"]),
+        ("/host/project/logs/history", ["--exclude", "/logs/history"]),
         ("/host/kept", []),
         ("/host/project-history", []),
     ])
@@ -156,8 +156,8 @@ struct CommandRenderSuite {
     }
 
     @Test(arguments: [
-        ("/host/project/e2e-out", ["--exclude", "/e2e-out/"]),
-        ("/host/project/build/out", ["--exclude", "/build/out/"]),
+        ("/host/project/e2e-out", ["--exclude", "/e2e-out"]),
+        ("/host/project/build/out", ["--exclude", "/build/out"]),
         ("/host/project", []),
         ("/host/out", []),
         ("/host/project-out", []),
@@ -171,10 +171,10 @@ struct CommandRenderSuite {
     }
 
     @Test(arguments: [
-        ("/w/project", "/w/project/out", ["--exclude", "/out/"]),
-        ("/w/project/", "/w/project//build/./out/", ["--exclude", "/build/out/"]),
-        ("work", "work/out", ["--exclude", "/out/"]),
-        ("/w/../project", "/w/../project/out", ["--exclude", "/out/"]),
+        ("/w/project", "/w/project/out", ["--exclude", "/out"]),
+        ("/w/project/", "/w/project//build/./out/", ["--exclude", "/build/out"]),
+        ("work", "work/out", ["--exclude", "/out"]),
+        ("/w/../project", "/w/../project/out", ["--exclude", "/out"]),
         ("/w/project", "/w/project/link/../out", []),
         ("/w/project", "/w/project/", []),
         ("/w/project", "/w/project-out", []),

@@ -201,7 +201,7 @@ struct CLISuite {
         #expect(lines.filter { !$0.hasPrefix("[lock] ") } == [
             "[e2e] dry run: nothing executed. These commands would run, in order:",
             "[preflight] \(ssh) builder@vm.local 'echo ok'",
-            "[sync] rsync --exclude /e2e-history/ --exclude /out/ -az --delete --mkpath --exclude /e2e-history/ --exclude /out/ -e '\(ssh)' /host/project/ builder@vm.local:/worker/project/",
+            "[sync] rsync --exclude /e2e-history --exclude /out -az --delete --mkpath --exclude /e2e-history --exclude /out -e '\(ssh)' /host/project/ builder@vm.local:/worker/project/",
         ] + (clearWorkerOut ? [clear] : []) + [
             #"[execute] \#(ssh) builder@vm.local 'cd '\''/worker/project'\'' && { echo '\''487edce1'\'' $$ > "/tmp/e2e-lock-$(id -u)/db69646f0ab2741e.execute" || :; } 2>/dev/null && '\''echo'\'' '\''ok'\'''"#,
             "[pull] rsync -az --delete --mkpath -e '\(ssh)' builder@vm.local:/worker/project/out/ /host/out/",

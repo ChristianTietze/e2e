@@ -165,14 +165,13 @@ enum SSHRsync {
     /// which the worker alone writes and `--delete` would remove.
     private static func fixedExcludeArgs(_ config: RunConfig) -> [String] {
         let localFile = HostPath(ProjectDirectory.localFile, relativeTo: config.project.path)
-        var directories = [config.historyDir, config.hostOut, HostPath(ProjectDirectory.history, relativeTo: config.project.path)]
+        var hostOnly = [localFile, config.historyDir, config.hostOut, HostPath(ProjectDirectory.history, relativeTo: config.project.path)]
         if config.project.hasProjectFile {
-            directories.append(HostPath(ProjectDirectory.oldHistory, relativeTo: config.hostRoot.path))
+            hostOnly.append(HostPath(ProjectDirectory.oldHistory, relativeTo: config.hostRoot.path))
         }
-        let relativeDirectories = directories.map { $0.relativePath(in: config.hostRoot) }
-            + [config.workerOut.relativePath(in: config.workerRoot)]
-        let patterns = [localFile.relativePath(in: config.hostRoot)].compactMap { $0 }.map { "/\(rsyncLiteral($0))" }
-            + relativeDirectories.compactMap { $0 }.map { "/\(rsyncLiteral($0))/" }
+        let relativePaths = hostOnly.map { $0.relativePath(in: config.hostRoot) } + [config.workerOut.relativePath(in: config.workerRoot)]
+        // Without a trailing slash, since a pattern that ends in one does not match a symlink to a directory.
+        let patterns = relativePaths.compactMap { $0 }.map { "/\(rsyncLiteral($0))" }
         var seen = Set<String>()
         return patterns.filter { seen.insert($0).inserted }.flatMap { ["--exclude", $0] }
     }

@@ -70,6 +70,62 @@ struct DefaultDirectoriesEndToEndTests {
         #expect(!FileManager.default.fileExists(atPath: "\(root)/sub"))
     }
 
+    @Test(arguments: [["exec", "--no-clear-out", "--", "true"], ["provision", "--script", "setup.sh"]])
+    func `sync keeps the worker out directory when host out is a symlink at the same path`(arguments: [String]) async throws {
+        let root = e2e.home.appendingPathComponent("worker").path
+        try e2e.write("true\n", to: "setup.sh")
+        try e2e.write("", to: "~/worker/e2e-out/kept")
+        try e2e.write("", to: "~/volume/pulled")
+        try FileManager.default.createSymbolicLink(
+            at: e2e.hostRoot.appendingPathComponent("e2e-out"), withDestinationURL: e2e.home.appendingPathComponent("volume")
+        )
+
+        let result = try await e2e.run(
+            arguments, environment: ["FAKE_SYNC_ON_HOST": "1", "E2E_WORKER_ROOT": root], unset: ["E2E_HOST_OUT", "E2E_WORKER_OUT"]
+        )
+
+        #expect(result.exitCode == 0)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: "\(root)/e2e-out") == ["kept"])
+    }
+
+    @Test
+    func `sync keeps worker out when it is a symlink on the worker`() async throws {
+        let root = e2e.home.appendingPathComponent("worker").path
+        let disk = e2e.home.appendingPathComponent("disk").path
+        try e2e.write("", to: "~/worker/stale")
+        try e2e.write("", to: "~/disk/kept")
+        try FileManager.default.createSymbolicLink(atPath: "\(root)/e2e-out", withDestinationPath: disk)
+
+        let result = try await e2e.run(
+            ["exec", "--no-clear-out", "--", "true"],
+            environment: ["FAKE_SYNC_ON_HOST": "1", "E2E_WORKER_ROOT": root], unset: ["E2E_HOST_OUT", "E2E_WORKER_OUT"]
+        )
+
+        #expect(result.exitCode == 0)
+        #expect(!FileManager.default.fileExists(atPath: "\(root)/stale"))
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: "\(root)/e2e-out") == disk)
+    }
+
+    @Test
+    func `sync does not copy host out or the history when they are symlinks`() async throws {
+        let root = e2e.home.appendingPathComponent("worker").path
+        for name in ["pulled", "kept"] {
+            try e2e.write("", to: "~/volume/\(name)/file")
+            try FileManager.default.createSymbolicLink(
+                at: e2e.hostRoot.appendingPathComponent(name), withDestinationURL: e2e.home.appendingPathComponent("volume/\(name)")
+            )
+        }
+        try e2e.write("", to: "source")
+
+        let result = try await e2e.run(
+            ["exec", "--", "true"],
+            environment: ["FAKE_SYNC_ON_HOST": "1", "E2E_WORKER_ROOT": root, "E2E_HOST_OUT": "pulled", "E2E_HISTORY_DIR": "kept"]
+        )
+
+        #expect(result.exitCode == 0)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root) == ["source"])
+    }
+
     @Test
     func `without a worker root, config exits zero and shows it and worker out as not set`() async throws {
         let result = try await e2e.run(["config"], unset: Self.noWorkerRoot)
