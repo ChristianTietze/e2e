@@ -102,7 +102,7 @@ struct ProjectFileEndToEndTests {
 
     @Test(arguments: [["exec", "--", "true"], ["config"]])
     func `connection keys in the project file are errors that name the worker file`(arguments: [String]) async throws {
-        try e2e.write("E2E_SSH_HOST=vm.local\nE2E_SSH_OPTS=\n", to: "e2e/project.env")
+        try e2e.write(EndToEndHarness.currentUsages + "E2E_SSH_HOST=vm.local\nE2E_SSH_OPTS=\n", to: "e2e/project.env")
 
         let result = try await run(arguments)
 
@@ -147,7 +147,7 @@ struct ProjectFileEndToEndTests {
 
     @Test
     func `a retired key in a file that -e names again is reported once`() async throws {
-        try e2e.write("E2E_GUEST_OUT=/old\n", to: "e2e/project.env")
+        try e2e.write(EndToEndHarness.currentUsages + "E2E_GUEST_OUT=/old\n", to: "e2e/project.env")
 
         let result = try await run(["config", "-e", "e2e/project.env", "E2E_SSH_HOST"])
 
@@ -157,7 +157,7 @@ struct ProjectFileEndToEndTests {
 
     @Test
     func `a run without a worker root names the project file as the place to set it`() async throws {
-        try e2e.write("", to: "e2e/project.env")
+        try e2e.write(EndToEndHarness.currentUsages, to: "e2e/project.env")
 
         let result = try await run(["exec", "--", "true"])
 
@@ -167,7 +167,7 @@ struct ProjectFileEndToEndTests {
 
     @Test(arguments: [".", "sub"])
     func `e2e/local.env wins over the project file, from any subdirectory`(directory: String) async throws {
-        try e2e.write("E2E_CONNECT_TIMEOUT=12\n", to: "e2e/project.env")
+        try e2e.write(EndToEndHarness.currentUsages + "E2E_CONNECT_TIMEOUT=12\n", to: "e2e/project.env")
         try e2e.write("E2E_CONNECT_TIMEOUT=13\n", to: "e2e/local.env")
 
         let result = try await run(["config", "E2E_CONNECT_TIMEOUT"], in: directory)
@@ -263,7 +263,7 @@ struct ProjectFileEndToEndTests {
 
     @Test(arguments: ["!\nfoo\n", "foo\r\n!\r\n+ /e2e/***\r\n"])
     func `a rule in the exclude file that clears the ones before it is an error`(patterns: String) async throws {
-        try e2e.write("E2E_WORKER_ROOT=/w\n", to: "e2e/project.env")
+        try e2e.write(EndToEndHarness.currentUsages + "E2E_WORKER_ROOT=/w\n", to: "e2e/project.env")
         try e2e.write(patterns, to: "e2e/excludes.rsync")
 
         let result = try await run(["exec", "--", "true"])
@@ -416,7 +416,7 @@ struct OldEnvFileEndToEndTests {
 
     @Test(arguments: ["ios", "ios/sub"])
     func `a .e2e.env between the current directory and the project directory is named as not read`(directory: String) async throws {
-        try e2e.write("E2E_WORKER_ROOT=/w/repo\n", to: "e2e/project.env")
+        try e2e.write(EndToEndHarness.currentUsages + "E2E_WORKER_ROOT=/w/repo\n", to: "e2e/project.env")
         try e2e.write("E2E_SSH_HOST=file.local\nE2E_SSH_USER=filer\n", to: "e2e/local.env")
         try FileManager.default.removeItem(at: e2e.hostRoot.appendingPathComponent(".e2e.env"))
         try e2e.write("E2E_SSH_HOST=file.local\nE2E_SSH_USER=filer\nE2E_WORKER_ROOT=/w/ios\n", to: "ios/.e2e.env")

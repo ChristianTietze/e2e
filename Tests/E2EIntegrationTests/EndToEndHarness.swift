@@ -173,6 +173,9 @@ final class EndToEndHarness {
         "E2E_SSH_HOST", "E2E_SSH_USER", "E2E_HOST_ROOT", "E2E_WORKER_ROOT", "E2E_WORKER_OUT", "E2E_HOST_OUT", "E2E_TRACE_FILE",
     ]
 
+    /// The project file line that keeps commands from printing the notice about the project's usages.
+    static let currentUsages = "E2E_VERSION=\(Version.current)\n"
+
     /// Writes `content` to `path` in the host root, or below `HOME` when `path` starts with `~/`, creating its folder.
     func write(_ content: String, to path: String) throws {
         let file = path.hasPrefix("~/") ? home.appendingPathComponent(String(path.dropFirst(2))) : hostRoot.appendingPathComponent(path)

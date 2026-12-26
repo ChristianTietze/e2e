@@ -703,12 +703,19 @@ struct CLI {
         return path
     }
 
+    /// The sources for the current directory, printing a notice when the project's usages are at another release than this one.
     private func configSources(envFile: String?) -> ConfigSources {
-        ConfigSources.read(
+        let sources = ConfigSources.read(
             environment: ProcessInfo.processInfo.environment,
             envFilePath: self.envFile(envFile),
             workingDirectory: FileManager.default.currentDirectoryPath
         )
+        // An invalid version gets no notice, because loading reports it as an error.
+        if let projectFile = sources.projectFile, case let .success(usages) = Result(catching: projectFile.usagesVersion),
+           let notice = ChangelogCommand.notice(forUsagesAt: usages) {
+            fputs("[e2e] \(notice)\n", stderr)
+        }
+        return sources
     }
 
     private func loadConfig(for options: ExecOptions) throws -> E2EConfig {

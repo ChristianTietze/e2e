@@ -25,13 +25,21 @@ struct ChangelogCommand {
             show(try Changelog.bundled().releases(after: since), otherwise: "no releases after \(since); e2e is \(Version.current)")
         case .show(nil):
             let usages = try ConfigFile.projectFile(of: project)?.usagesVersion()
-            let message = if let usages, usages > Version.current {
-                "project usages are at \(usages), e2e is \(Version.current); update e2e"
-            } else {
-                "project usages are current at \(Version.current)"
-            }
-            show(try Changelog.bundled().releases(after: usages), otherwise: message)
+            show(
+                try Changelog.bundled().releases(after: usages),
+                otherwise: Self.notice(forUsagesAt: usages) ?? "project usages are current at \(Version.current)"
+            )
         }
+    }
+
+    /// What to tell a project whose usages were last checked against `usages`, or never; nil when that is this build's version.
+    static func notice(forUsagesAt usages: Version?) -> String? {
+        let current = Version.current
+        guard let usages else {
+            return "project usages have no \(ConfigKey.version.rawValue), e2e is \(current); run `e2e changelog`"
+        }
+        if usages == current { return nil }
+        return "project usages are at \(usages), e2e is \(current); \(usages < current ? "run `e2e changelog`" : "update e2e")"
     }
 
     private func recordCurrentVersion() throws {
