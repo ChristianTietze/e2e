@@ -164,9 +164,8 @@ enum SSHRsync {
     /// Anchored exclude patterns for what lies strictly inside the host root but belongs to the host alone.
     private static func hostOnlyExcludeArgs(_ config: E2EConfig) -> [String] {
         let localFile = HostPath(ProjectDirectory.localFile, relativeTo: config.project.path)
-        var directories = [config.historyDir, config.hostOut]
+        var directories = [config.historyDir, config.hostOut, HostPath(ProjectDirectory.history, relativeTo: config.project.path)]
         if config.project.hasProjectFile {
-            directories.append(HostPath(ProjectDirectory.history, relativeTo: config.project.path))
             directories.append(HostPath(ProjectDirectory.oldHistory, relativeTo: config.hostRoot.path))
         }
         let patterns = [localFile.relativePath(in: config.hostRoot)].compactMap { $0 }.map { "/\($0)" }

@@ -271,6 +271,13 @@ struct ProjectFileEndToEndTests {
     }
 
     @Test
+    func `sync leaves out e2e/history also without a project file`() async throws {
+        let files = try await syncedFiles()
+
+        #expect(files == ["e2e/run.sh"])
+    }
+
+    @Test
     func `sync leaves out e2e/history also when the history is elsewhere, and finds the project through a symlink`() async throws {
         try e2e.write("E2E_WORKER_ROOT=/w\nE2E_HISTORY_DIR=kept\n", to: "e2e/project.env")
         let link = e2e.home.appendingPathComponent("link")
