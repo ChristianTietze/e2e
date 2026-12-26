@@ -38,6 +38,10 @@ _Avoid_: Shared config, team config
 A project's scripts and agent instructions that call `e2e`.
 _Avoid_: Integration, call sites
 
+**Behind**:
+Said of a project whose usages were last checked against an older release than the installed `e2e`, or against none on record. With a newer release on record, the project is ahead.
+_Avoid_: Outdated, out of date
+
 **Config key**:
 One `E2E_*` name and its value.
 _Avoid_: Setting, variable, option

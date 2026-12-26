@@ -14,7 +14,7 @@
 
 ## Install or update locally
 
-From this checkout, run `./scripts/install-local`. It builds the current source in release mode and installs the executable and its XCTest driver together. Put `$HOME/.local/bin` first on your `PATH`. From any directory, `command -v e2e` should print `$HOME/.local/bin/e2e`, and `e2e --version` should print the newest release in CHANGELOG.md. Rerun the same installer after updating the checkout.
+From this checkout, run `./scripts/install-local`. It builds the current source in release mode and installs the executable, its XCTest driver and its changelog together. Put `$HOME/.local/bin` first on your `PATH`. From any directory, `command -v e2e` should print `$HOME/.local/bin/e2e`, and `e2e --version` should print the newest release in CHANGELOG.md. Rerun the same installer after updating the checkout, then follow [`e2e changelog`](#e2e-changelog) in each project that `e2e` says is behind.
 
 ## Upgrading from 0.7
 
@@ -125,7 +125,7 @@ e2e config --env-file ci.env            # read ci.env instead of e2e/local.env
 e2e config set [-e|--env-file <path>] [KEY VALUE]
 ```
 
-Updates a config key in the env file, or in the file named with `--env-file`, creating the file and its folder when missing. It refuses to write an ssh key into `e2e/project.env`, and `E2E_VERSION` into any file.
+Updates a config key in the env file, or in the file named with `--env-file`, creating the file and its folder when missing. It refuses to write an ssh key into `e2e/project.env`, and `E2E_VERSION` into any file, because [`e2e changelog --done`](#e2e-changelog) sets that.
 
 - With `KEY VALUE`, writes the specified value non-interactively.
 - With no arguments, walks through every configuration key in order, showing the current value as the default. Press Enter to keep it, or type a new value. Only keys whose values change are written back to the file.
@@ -327,6 +327,26 @@ e2e lock hold [options] [--reason TEXT] [-- CMD...]
 e2e lock hold --reason "demo video" -- screencapture -v -V 90 take.mov
 ```
 
+### `e2e changelog`
+
+```
+e2e changelog [--since <X.Y.Z>]
+e2e changelog --done
+```
+
+Prints the releases of `e2e` after the project's `E2E_VERSION`, oldest first, each with its whole changelog section. Without an `E2E_VERSION`, or outside a project, it prints every release. When there is no later release, stdout stays empty and a line on stderr says so.
+
+- `--since X.Y.Z` prints the releases after that one instead, whatever the project says.
+- `--done` sets `E2E_VERSION` in `e2e/project.env` to the installed release and leaves the rest of the file as it is. Run it once the project's scripts and agent instructions match that release. Without an `e2e/project.env` it exits `1`.
+
+In a project whose `E2E_VERSION` is older than the installed `e2e`, or missing, every command that loads the config (`config`, `doctor`, `exec`, `provision`, `lock`, `ui`) prints one line on stderr and then runs as usual:
+
+```
+[e2e] project usages are at 0.10.0, e2e is 0.13.0; run `e2e changelog`
+```
+
+If `E2E_VERSION` is newer than the installed `e2e`, the line says to update `e2e`. Stdout and exit codes stay the same. Only `e2e changelog --done` changes `E2E_VERSION`, so the line stays until someone has checked the project.
+
 ### `e2e version`
 
 ```
@@ -386,7 +406,7 @@ All use dotenv syntax: `KEY=value` lines, optional `export`, single or double qu
 
 The project directory is the nearest directory, from the current one upward, that has an `e2e/project.env`. Its `e2e/local.env` is read, and relative paths in config values resolve against it, wherever `e2e` runs in the project and whichever file or variable sets them. A path given as an argument, such as `-e` or `--script`, is relative to the current directory. So is a path inside `E2E_SSH_OPTS` or `E2E_RSYNC_OPTS`, which ssh and rsync read themselves; write it as an absolute path. Without a project file, the current directory takes the project directory's place.
 
-The project file is committed, so an ssh key in it is a config error that names the worker file as its place. `E2E_VERSION` is the release that the project's scripts and agent instructions were last checked against. It is read from the project file only.
+The project file is committed, so an ssh key in it is a config error that names the worker file as its place. `E2E_VERSION` is the release that the project's scripts and agent instructions were last checked against. It is read from the project file only, and a value that is not a release, such as `0.13`, is a config error. When it differs from the installed release, [`e2e` says so](#e2e-changelog).
 
 `.e2e.env` is what `e2e/local.env` replaces. It is still read where there is no `e2e/local.env`, and one line on stderr then names the new files. A `.e2e.env` in a subdirectory of a project is not read; from there, `e2e` says so and names `e2e init` as the way to keep that subdirectory a project of its own. To move a project, run `e2e init`, move its keys to their files and delete `.e2e.env`. With a project file, new runs and sessions go to `e2e/history/`; an existing `e2e-history/` stays where it is.
 
