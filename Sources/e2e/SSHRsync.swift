@@ -170,7 +170,8 @@ enum SSHRsync {
             hostOnly.append(HostPath(ProjectDirectory.oldHistory, relativeTo: config.hostRoot.path))
         }
         // A symlink is copied as a link, so where it leads is left out as well.
-        let relativePaths = hostOnly.flatMap { [$0, $0.resolved] }.map { $0.relativePath(in: config.hostRoot) } + [config.workerOut.relativePath(in: config.workerRoot)]
+        hostOnly += [config.historyDir.resolved, config.hostOut.resolved]
+        let relativePaths = hostOnly.map { $0.relativePath(in: config.hostRoot) } + [config.workerOut.relativePath(in: config.workerRoot)]
         // Without a trailing slash, since a pattern that ends in one does not match a symlink to a directory.
         let patterns = relativePaths.compactMap { $0 }.map { "/\(rsyncLiteral($0))" }
         var seen = Set<String>()
