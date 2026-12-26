@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `config set` creates the missing folder of the file it writes. (#45)
 - `e2e/local.env` replaces `.e2e.env`, and `config set` writes to it. `.e2e.env` is still read where there is no `e2e/local.env`, with a line on stderr that names the new files. To move a project, run `e2e init`, put `E2E_WORKER_ROOT` and other project config into `e2e/project.env`, one clone's overrides into `e2e/local.env` and the ssh keys into `~/.config/e2e/worker.env`, then delete `.e2e.env`. (#46)
 - In a project with `e2e/project.env`, the history defaults to `e2e/history/`. An existing `e2e-history/` stays where it is and is still not synced; delete it, or move its contents, when you like. (#46)
-- Sync never copies `e2e/local.env`, `e2e/history/`, the history or host out, whatever the exclude file or `E2E_RSYNC_OPTS` include: their patterns now come first in the rsync command. Scripts that match the `[sync]` line of `exec --dry-run` need updating. (#46)
+- Sync never copies `e2e/local.env`, `e2e/history/`, the history or host out, whatever the exclude file or `E2E_RSYNC_OPTS` include: their patterns now come first in the rsync command, and again after `E2E_RSYNC_OPTS`. Scripts that match the `[sync]` line of `exec --dry-run` need updating. (#46)
+- A lone `!` in the exclude file or in `E2E_RSYNC_EXCLUDES` is a config error, because it would clear those patterns. Delete it. If it was there to clear patterns from `E2E_RSYNC_OPTS`, remove them from that key. (#46)
 - `e2e init` writes `e2e/project.env` and an `e2e/.gitignore` for `local.env` and `history/`, instead of a `.e2e.env` with ssh values that look real, and names the next command to run. (#46, #4)
 
 ## [0.13.0] - 2026-12-26

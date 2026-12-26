@@ -54,6 +54,8 @@ struct CommandRenderSuite {
             "--mkpath",
             "--checksum",
             "--exclude",
+            "/e2e-history/",
+            "--exclude",
             ".git",
             "--exclude",
             ".build",
@@ -76,6 +78,8 @@ struct CommandRenderSuite {
             "--delete",
             "--mkpath",
             "--checksum",
+            "--exclude",
+            "/e2e-history/",
             "--exclude-from",
             "/work/e2e/excludes.rsync",
             "-e",
@@ -140,7 +144,7 @@ struct CommandRenderSuite {
     func `sync leaves out the history only when it lies inside the host root`(history: String, excludes: [String]) throws {
         let args = SSHRsync.syncArgs(config: try Self.runConfig(["E2E_HISTORY_DIR": history]))
 
-        #expect(Array(args.dropFirst().dropLast(8)) == excludes)
+        #expect(args.dropFirst().dropLast(4) == excludes + ["-az", "--delete", "--mkpath", "--checksum"] + excludes)
     }
 
     @Test(arguments: [
@@ -153,7 +157,7 @@ struct CommandRenderSuite {
     func `sync leaves out host out only when it lies strictly inside the host root`(hostOut: String, excludes: [String]) throws {
         let args = SSHRsync.syncArgs(config: try Self.runConfig(["E2E_HOST_OUT": hostOut, "E2E_HISTORY_DIR": "/host/history"]))
 
-        #expect(Array(args.dropFirst().dropLast(8)) == excludes)
+        #expect(args.dropFirst().dropLast(4) == excludes + ["-az", "--delete", "--mkpath", "--checksum"] + excludes)
     }
 
     @Test(arguments: [

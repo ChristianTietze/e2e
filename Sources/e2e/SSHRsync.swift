@@ -11,8 +11,9 @@ enum SSHRsync {
 
     static func syncArgs(config: RunConfig) -> [String] {
         // rsync applies the first pattern that matches, so no include in the options or the exclude file can bring these back.
-        var args = ["rsync"] + hostOnlyExcludeArgs(config.base)
-        args.append(contentsOf: config.rsyncOpts.words)
+        // They are repeated because a '!' rule in the options clears every pattern before it.
+        let hostOnlyExcludes = hostOnlyExcludeArgs(config.base)
+        var args = ["rsync"] + hostOnlyExcludes + config.rsyncOpts.words + hostOnlyExcludes
         args.append(contentsOf: rsyncExcludeArgs(config.base))
         args.append(contentsOf: [
             "-e",

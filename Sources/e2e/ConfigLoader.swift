@@ -12,6 +12,8 @@ enum ConfigLoaderError: Error, Equatable {
     case connectionKeysInProjectFile([ConfigKey], projectFile: String, workerFile: String)
     /// The history equals host out or one lies inside the other, so a pull would overwrite the history.
     case historyOverlapsHostOut(history: HostPath, hostOut: HostPath)
+    /// `source`, a key or a file, holds the rsync rule '!', which clears every pattern given before it.
+    case clearingExcludePattern(source: String)
 
     /// What to change so that the config loads, one entry per problem.
     var remedies: [String] {
@@ -32,6 +34,8 @@ enum ConfigLoaderError: Error, Equatable {
             keys.map { "\($0.rawValue) belongs in \(workerFile), not in the committed \(projectFile); move it there" }
         case let .historyOverlapsHostOut(history, hostOut):
             ["set E2E_HISTORY_DIR and E2E_HOST_OUT so that neither lies inside the other, since each pull overwrites host out (current: E2E_HISTORY_DIR '\(history.path)', E2E_HOST_OUT '\(hostOut.path)')"]
+        case let .clearingExcludePattern(source):
+            ["remove the pattern '!' from \(source): it would clear the patterns that keep e2e/local.env and the history off the worker"]
         }
     }
 }
@@ -68,6 +72,15 @@ enum ConfigLoader {
             throw ConfigLoaderError.historyOverlapsHostOut(history: historyDir, hostOut: hostOutPath)
         }
 
+        let rsyncExcludes = excludePatterns(values.configured(.rsyncExcludes) ?? "")
+        if rsyncExcludes.contains(clearingPattern) {
+            throw .clearingExcludePattern(source: ConfigKey.rsyncExcludes.rawValue)
+        }
+        let rsyncExcludeFile = values.hostPath(.rsyncExcludeFile)
+        if let rsyncExcludeFile, excludeFileLines(rsyncExcludeFile).contains(clearingPattern) {
+            throw .clearingExcludePattern(source: rsyncExcludeFile.path)
+        }
+
         return E2EConfig(
             project: sources.project,
             ssh: WorkerConnection(
@@ -84,8 +97,8 @@ enum ConfigLoader {
             hostOut: hostOutPath,
             historyDir: historyDir,
             rsyncOpts: ShellWords(parsing: try values.string(.rsyncOpts)),
-            rsyncExcludes: excludePatterns(values.configured(.rsyncExcludes) ?? ""),
-            rsyncExcludeFile: values.hostPath(.rsyncExcludeFile),
+            rsyncExcludes: rsyncExcludes,
+            rsyncExcludeFile: rsyncExcludeFile,
             clearWorkerOut: try values.boolean(.clearWorkerOut),
             printCommand: try values.boolean(.printCommand),
             traceFile: values.hostPath(.traceFile),
@@ -162,6 +175,17 @@ enum ConfigLoader {
             let defaultFile = HostPath(path, relativeTo: projectDirectory)
             return FileManager.default.fileExists(atPath: defaultFile.path) ? defaultFile : nil
         }
+    }
+
+    /// What rsync reads as "clear the list" instead of a pattern, when it is all of a line or argument.
+    private static let clearingPattern = "!"
+
+    /// Empty for a file that cannot be read, which rsync reports.
+    private static func excludeFileLines(_ file: HostPath) -> [String] {
+        guard let data = FileManager.default.contents(atPath: file.path) else {
+            return []
+        }
+        return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).map(String.init)
     }
 
     private static func excludePatterns(_ list: String) -> [String] {

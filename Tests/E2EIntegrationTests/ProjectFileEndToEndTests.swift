@@ -222,6 +222,54 @@ struct ProjectFileEndToEndTests {
         #expect(try String(contentsOf: worker.appendingPathComponent("e2e/local.env"), encoding: .utf8) == "kept\n")
     }
 
+    /// Every file sync puts into an empty worker root, sorted, when the project in `folder` holds a script and host-only files.
+    private func syncedFiles(from folder: String = ".", environment: [String: String] = [:]) async throws -> [String] {
+        let worker = e2e.home.appendingPathComponent("worker")
+        for path in ["e2e/run.sh", "e2e/local.env", "e2e/history/runs/r1/a"] {
+            try e2e.write("", to: "\(folder)/\(path)")
+        }
+        try e2e.write("", to: "e2e-history/runs/r0/a")
+        let result = try await run(
+            ["exec", "--", "true"],
+            environment: ["FAKE_SYNC_ON_HOST": "1", "E2E_WORKER_ROOT": worker.path].merging(environment) { $1 }, in: folder
+        )
+        #expect(result.exitCode == 0)
+        return try FileManager.default.subpathsOfDirectory(atPath: worker.path)
+            .filter { !worker.appendingPathComponent($0).hasDirectoryPath }.sorted()
+    }
+
+    @Test
+    func `sync leaves out the host-only files also when a rule in the rsync options clears the ones before it`() async throws {
+        try e2e.write("", to: "e2e/project.env")
+
+        let files = try await syncedFiles(environment: ["E2E_RSYNC_OPTS": "-a --exclude=!"])
+
+        #expect(files == ["e2e/project.env", "e2e/run.sh"])
+    }
+
+    @Test(arguments: ["!\nfoo\n", "foo\r\n!\r\n+ /e2e/***\r\n"])
+    func `a rule in the exclude file that clears the ones before it is an error`(patterns: String) async throws {
+        try e2e.write("E2E_WORKER_ROOT=/w\n", to: "e2e/project.env")
+        try e2e.write(patterns, to: "e2e/excludes.rsync")
+
+        let result = try await run(["exec", "--", "true"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr == "error: config: remove the pattern '!' from \(try e2e.workingDirectory())/e2e/excludes.rsync: "
+            + "it would clear the patterns that keep e2e/local.env and the history off the worker\n")
+        #expect(result.fakeCalls == [])
+    }
+
+    @Test
+    func `a pattern in E2E_RSYNC_EXCLUDES that clears the ones before it is an error`() async throws {
+        let result = try await run(["exec", "--", "true"], environment: ["E2E_WORKER_ROOT": "/w", "E2E_RSYNC_EXCLUDES": "foo, !"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr == "error: config: remove the pattern '!' from E2E_RSYNC_EXCLUDES: "
+            + "it would clear the patterns that keep e2e/local.env and the history off the worker\n")
+        #expect(result.fakeCalls == [])
+    }
+
     @Test
     func `sync leaves out e2e/history also when the history is elsewhere, and finds the project through a symlink`() async throws {
         try e2e.write("E2E_WORKER_ROOT=/w\nE2E_HISTORY_DIR=kept\n", to: "e2e/project.env")
