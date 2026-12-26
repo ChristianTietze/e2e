@@ -44,8 +44,8 @@ enum ConfigKey: String, CaseIterable {
         case value(String)
         /// The file at this path relative to the project directory if it exists, else no value.
         case fileIfExists(String)
-        /// This path relative to the host root.
-        case inHostRoot(String)
+        /// The first path relative to the project directory when it has a project file, else the second relative to the host root.
+        case inProject(String, elseInHostRoot: String)
         /// This path below the worker root, or no value without one.
         case inWorkerRoot(String)
         case absent
@@ -97,7 +97,7 @@ enum ConfigKey: String, CaseIterable {
         case .rsyncExcludeFile:
             .fileIfExists("e2e/excludes.rsync")
         case .historyDir:
-            .inHostRoot("e2e-history")
+            .inProject(ProjectDirectory.history, elseInHostRoot: ProjectDirectory.oldHistory)
         case .clearWorkerOut:
             .value("1")
         case .connectTimeout:

@@ -194,6 +194,66 @@ struct ProjectFileEndToEndTests {
         #expect(result.stderr == "error: \(message) (target: \(file))\n")
         #expect(!FileManager.default.fileExists(atPath: e2e.hostRoot.appendingPathComponent(file).path))
     }
+
+    @Test(arguments: [
+        ("", "e2e/excludes.rsync"),
+        ("+ /e2e/***\n+ /e2e-out/\nskipped\n", "e2e/excludes.rsync"),
+        ("+ /e2e/***\nskipped\n", "own.rsync"),
+    ])
+    func `sync copies the scripts in e2e but never the local file, the history or host out`(patterns: String, excludeFile: String) async throws {
+        let worker = e2e.home.appendingPathComponent("worker")
+        try e2e.write("E2E_WORKER_ROOT=\(worker.path)\nE2E_RSYNC_EXCLUDE_FILE=\(excludeFile)\n", to: "e2e/project.env")
+        try e2e.write(patterns, to: excludeFile)
+        for path in ["e2e/run.sh", "e2e/local.env", "e2e/history/runs/r1/a", "e2e-history/runs/r0/a", "e2e-out/a", "e2e/sub/local.env"] {
+            try e2e.write("", to: path)
+        }
+        try e2e.write("kept\n", to: "~/worker/e2e/local.env")
+
+        let result = try await run(["exec", "--", "true"], environment: ["FAKE_SYNC_ON_HOST": "1"], in: "sub")
+
+        #expect(result.exitCode == 0)
+        func isOnWorker(_ path: String) -> Bool { FileManager.default.fileExists(atPath: worker.appendingPathComponent(path).path) }
+        #expect(isOnWorker("e2e/run.sh"))
+        #expect(isOnWorker("e2e/project.env"))
+        #expect(isOnWorker("e2e/sub/local.env"))
+        #expect(!isOnWorker("e2e/history"))
+        #expect(!isOnWorker("e2e-history"))
+        #expect(!isOnWorker("e2e-out"))
+        #expect(try String(contentsOf: worker.appendingPathComponent("e2e/local.env"), encoding: .utf8) == "kept\n")
+    }
+
+    @Test
+    func `sync leaves out e2e/history also when the history is elsewhere, and finds the project through a symlink`() async throws {
+        try e2e.write("E2E_WORKER_ROOT=/w\nE2E_HISTORY_DIR=kept\n", to: "e2e/project.env")
+        let link = e2e.home.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: e2e.hostRoot)
+
+        let result = try await run(["exec", "-n", "--", "true"], environment: ["E2E_HOST_ROOT": link.path])
+
+        #expect(result.stderr.contains(
+            "[sync] rsync --exclude /e2e/local.env --exclude /kept/ --exclude /e2e-out/ --exclude /e2e/history/ --exclude /e2e-history/ -az "
+        ))
+    }
+
+    @Test
+    func `with a project file, runs and ui sessions go to e2e/history and an old history stays as it is`() async throws {
+        try e2e.write("E2E_WORKER_ROOT=/w\n", to: "e2e/project.env")
+        try e2e.write("old", to: "e2e-history/runs/r0/report")
+
+        let run = try await run(["exec", "--", "true"], in: "sub")
+        let session = String(repeating: "a", count: 32)
+        let ui = try await self.run(
+            ["ui", "--session", session, "type", "x", "--screenshot"],
+            environment: ["FAKE_UI_REPLY": #"{"ok": "ok", "session": "\#(session)", "request": 3, "png": "iVBORw0KGgo="}"#], in: "sub"
+        )
+
+        let project = try e2e.workingDirectory()
+        #expect(run.stderr.contains("[e2e] run folder: \(project)/e2e/history/runs/"))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: "\(project)/e2e/history/runs").count == 1)
+        #expect(ui.exitCode == 0)
+        #expect(FileManager.default.fileExists(atPath: "\(project)/e2e/history/sessions/\(session)/window-3.png"))
+        #expect(try FileManager.default.subpathsOfDirectory(atPath: "\(project)/e2e-history") == ["runs", "runs/r0", "runs/r0/report"])
+    }
 }
 
 @Suite("Old env file End-to-End")

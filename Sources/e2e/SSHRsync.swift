@@ -10,13 +10,10 @@ enum SSHRsync {
     }
 
     static func syncArgs(config: RunConfig) -> [String] {
-        var args: [String] = [
-            "rsync",
-        ]
+        // rsync applies the first pattern that matches, so no include in the options or the exclude file can bring these back.
+        var args = ["rsync"] + hostOnlyExcludeArgs(config.base)
         args.append(contentsOf: config.rsyncOpts.words)
         args.append(contentsOf: rsyncExcludeArgs(config.base))
-        args.append(contentsOf: hostRootExcludeArgs(config.historyDir, config.base))
-        args.append(contentsOf: hostRootExcludeArgs(config.hostOut, config.base))
         args.append(contentsOf: [
             "-e",
             rsyncRemoteShell(config.base),
@@ -163,13 +160,18 @@ enum SSHRsync {
         return excludes + ["--exclude-from", excludeFile.path]
     }
 
-    /// The anchored exclude pattern for `path` when it lies strictly inside the host root, none otherwise.
-    private static func hostRootExcludeArgs(_ path: HostPath, _ config: E2EConfig) -> [String] {
-        guard config.hostRoot.contains(path), path != config.hostRoot else {
-            return []
+    /// Anchored exclude patterns for what lies strictly inside the host root but belongs to the host alone.
+    private static func hostOnlyExcludeArgs(_ config: E2EConfig) -> [String] {
+        let localFile = HostPath(ProjectDirectory.localFile, relativeTo: config.project.path)
+        var directories = [config.historyDir, config.hostOut]
+        if config.project.hasProjectFile {
+            directories.append(HostPath(ProjectDirectory.history, relativeTo: config.project.path))
+            directories.append(HostPath(ProjectDirectory.oldHistory, relativeTo: config.hostRoot.path))
         }
-        let relative = path.path.split(separator: "/").dropFirst(config.hostRoot.path.split(separator: "/").count)
-        return ["--exclude", "/" + relative.joined(separator: "/") + "/"]
+        let patterns = [localFile.relativePath(in: config.hostRoot)].compactMap { $0 }.map { "/\($0)" }
+            + directories.compactMap { $0.relativePath(in: config.hostRoot) }.map { "/\($0)/" }
+        var seen = Set<String>()
+        return patterns.filter { seen.insert($0).inserted }.flatMap { ["--exclude", $0] }
     }
 
     static func shellQuote(_ value: String) -> String {

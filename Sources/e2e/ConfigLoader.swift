@@ -138,15 +138,17 @@ enum ConfigLoader {
             return workerRoot?.appending(name)
         }
 
-        /// The configured path trimmed of surrounding whitespace, else the default inside `hostRoot`.
+        /// The configured path trimmed of surrounding whitespace, else the default inside the project directory or `hostRoot`.
         func hostPath(_ key: ConfigKey, hostRoot: HostPath) -> HostPath {
             if let path = configured(key)?.trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty {
                 return HostPath(path, relativeTo: projectDirectory)
             }
-            guard case let .inHostRoot(path) = key.defaultValue else {
-                preconditionFailure("\(key.rawValue) has no default inside the host root")
+            guard case let .inProject(path, pathInHostRoot) = key.defaultValue else {
+                preconditionFailure("\(key.rawValue) has no default inside the project")
             }
-            return HostPath(path, relativeTo: hostRoot.path)
+            return sources.project.hasProjectFile
+                ? HostPath(path, relativeTo: projectDirectory)
+                : HostPath(pathInHostRoot, relativeTo: hostRoot.path)
         }
 
         /// The configured path trimmed of surrounding whitespace, else the default file when it exists.

@@ -4,6 +4,9 @@ import Foundation
 struct ProjectDirectory {
     static let projectFile = "e2e/project.env"
     static let localFile = "e2e/local.env"
+    static let history = "e2e/history"
+    /// The history's name in the host root of a project without a project file.
+    static let oldHistory = "e2e-history"
     /// What `e2e/local.env` replaces; read while a project has no local file.
     static let oldEnvFile = ".e2e.env"
 

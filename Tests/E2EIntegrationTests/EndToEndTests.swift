@@ -49,7 +49,7 @@ struct EndToEndTests {
         #expect(result.phases == [])
         #expect(result.traceEvents.isEmpty)
         #expect(result.stderr.contains("""
-            [sync] rsync -az --delete --mkpath --exclude /e2e-history/ -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' \
+            [sync] rsync --exclude /e2e/local.env --exclude /e2e-history/ -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' \
             \(e2e.hostRoot.path)/ runner@vm.local:/worker/work/
             [execute] ssh
             """))
@@ -61,7 +61,7 @@ struct EndToEndTests {
 
         #expect(result.exitCode == 0)
         #expect(result.stderr.contains("""
-            [sync] rsync -az --delete --mkpath --exclude /e2e-history/ --exclude /e2e-out/ -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' /
+            [sync] rsync --exclude /e2e/local.env --exclude /e2e-history/ --exclude /e2e-out/ -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' /
             """))
     }
 

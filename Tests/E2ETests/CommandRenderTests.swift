@@ -47,6 +47,8 @@ struct CommandRenderSuite {
     func `it renders sync args with comma-separated exclude patterns`() {
         #expect(SSHRsync.syncArgs(config: inlineExcludeConfig) == [
             "rsync",
+            "--exclude",
+            "/e2e-history/",
             "-az",
             "--delete",
             "--mkpath",
@@ -57,8 +59,6 @@ struct CommandRenderSuite {
             ".build",
             "--exclude",
             "DerivedData",
-            "--exclude",
-            "/e2e-history/",
             "-e",
             "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "/host/project/",
@@ -70,14 +70,14 @@ struct CommandRenderSuite {
     func `it renders sync args with exclude file`() {
         #expect(SSHRsync.syncArgs(config: excludeFileConfig) == [
             "rsync",
+            "--exclude",
+            "/e2e-history/",
             "-az",
             "--delete",
             "--mkpath",
             "--checksum",
             "--exclude-from",
             "/work/e2e/excludes.rsync",
-            "--exclude",
-            "/e2e-history/",
             "-e",
             "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
             "/host/project/",
@@ -140,7 +140,7 @@ struct CommandRenderSuite {
     func `sync leaves out the history only when it lies inside the host root`(history: String, excludes: [String]) throws {
         let args = SSHRsync.syncArgs(config: try Self.runConfig(["E2E_HISTORY_DIR": history]))
 
-        #expect(Array(args.dropFirst(5).dropLast(4)) == excludes)
+        #expect(Array(args.dropFirst().dropLast(8)) == excludes)
     }
 
     @Test(arguments: [
@@ -153,7 +153,7 @@ struct CommandRenderSuite {
     func `sync leaves out host out only when it lies strictly inside the host root`(hostOut: String, excludes: [String]) throws {
         let args = SSHRsync.syncArgs(config: try Self.runConfig(["E2E_HOST_OUT": hostOut, "E2E_HISTORY_DIR": "/host/history"]))
 
-        #expect(Array(args.dropFirst(5).dropLast(4)) == excludes)
+        #expect(Array(args.dropFirst().dropLast(8)) == excludes)
     }
 
     @Test(arguments: [
