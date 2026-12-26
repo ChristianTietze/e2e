@@ -119,4 +119,36 @@ struct DefaultDirectoriesEndToEndTests {
             #expect(result.stdout.contains("\(line) (from all.env)\n"))
         }
     }
+
+    @Test
+    func `without a worker root, doctor checks the connection and skips the checks for runs`() async throws {
+        let result = try await e2e.run(["doctor"], unset: Self.noWorkerRoot)
+
+        #expect(result.exitCode == 0)
+        #expect(result.stderr == """
+            [x] config loaded
+            [x] host tool present: ssh
+            [x] host tool present: rsync
+            [x] host tool present: xcodebuild
+            [x] host rsync supports --mkpath
+            [x] ssh reaches the worker
+            [-] worker tool reachable: rsync (skipped: E2E_WORKER_ROOT not set)
+            [-] worker tool reachable: xcodebuild (skipped: E2E_WORKER_ROOT not set)
+            [-] worker tool reachable: mise (skipped: E2E_WORKER_ROOT not set)
+            [-] host/worker xcodebuild -version parity (skipped: E2E_WORKER_ROOT not set)
+
+            """)
+        #expect(result.fakeCalls.filter { $0.tool == "ssh" }.map(\.phase) == ["preflight"])
+    }
+
+    @Test
+    func `without a worker root, doctor still fails when ssh cannot reach the worker`() async throws {
+        let result = try await e2e.run(
+            ["doctor"], environment: ["FAKE_FAIL_PHASE": "preflight", "FAKE_FAIL_CODE": "255"], unset: Self.noWorkerRoot
+        )
+
+        #expect(result.exitCode == 1)
+        #expect(result.stderr.contains("[ ] ssh reaches the worker"))
+        #expect(result.stderr.contains("[-] worker tool reachable: rsync (skipped: no SSH connection)"))
+    }
 }

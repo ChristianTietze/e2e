@@ -74,7 +74,7 @@ Runs a checklist that validates your setup end-to-end:
 | 6 | `host xcodebuild version readable`       | runs `xcodebuild -version` locally; listed only when it fails                        |
 | 7 | `host/worker xcodebuild -version parity` | compares `xcodebuild -version` output; fails on mismatch                             |
 
-Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint) or `[-]` (skipped). When SSH is unreachable, the worker checks are skipped rather than reported as missing tools:
+Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint) or `[-]` (skipped). Checks 5 and 7 are for runs: without `E2E_WORKER_ROOT` they are skipped with `(skipped: E2E_WORKER_ROOT not set)`, and `doctor` still checks the connection. When SSH is unreachable, the worker checks are skipped rather than reported as missing tools:
 
 ```
 [x] config loaded
@@ -378,7 +378,7 @@ The env file uses dotenv syntax: `KEY=value` lines, optional `export`, single or
 | `E2E_SSH_HOST` | hostname or IP of the worker |
 | `E2E_SSH_USER` | SSH username                 |
 
-`exec` and `provision` also need `E2E_WORKER_ROOT`: without it they exit `1` before they connect. `ui`, `lock` and `config` work without it.
+`exec` and `provision` also need `E2E_WORKER_ROOT`: without it they exit `1` before they connect. `ui`, `lock` and `config` work without it, and `doctor` skips the worker checks for runs.
 
 **Optional keys:**
 

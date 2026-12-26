@@ -51,7 +51,14 @@ enum DoctorCommand {
         }
 
         // e) worker tools reachable via SSH
-        let skippedNoSSH = "(skipped: no SSH connection)"
+        // Why the worker checks for runs are left out, or nil to run them.
+        let skipped: String? = if sshPreflight != 0 {
+            "(skipped: no SSH connection)"
+        } else if config.workerRoot == nil {
+            "(skipped: \(ConfigKey.workerRoot.rawValue) not set)"
+        } else {
+            nil
+        }
         let workerTools = [
             ("rsync", "rsync --version", "install rsync on the worker and ensure it is available in non-interactive ssh sessions"),
             ("xcodebuild", "xcodebuild -version", "install Xcode + command line tools on the worker and run `xcodebuild -version` over ssh"),
@@ -59,8 +66,8 @@ enum DoctorCommand {
         ]
         var workerXcode: ProcessRunner.CapturedResult?
         for (tool, remoteCommand, hint) in workerTools {
-            guard sshPreflight == 0 else {
-                statusWriter("[-] worker tool reachable: \(tool) \(skippedNoSSH)")
+            if let skipped {
+                statusWriter("[-] worker tool reachable: \(tool) \(skipped)")
                 continue
             }
             let result = await safeRunOutput(
@@ -87,8 +94,8 @@ enum DoctorCommand {
             statusWriter("    hint: run `xcodebuild -version` locally and fix host Xcode installation/selection")
         }
 
-        if sshPreflight != 0 {
-            statusWriter("[-] host/worker xcodebuild -version parity \(skippedNoSSH)")
+        if let skipped {
+            statusWriter("[-] host/worker xcodebuild -version parity \(skipped)")
         } else if hostXcode.exitCode == 0, let workerXcode, workerXcode.exitCode == 0 {
             let hostVersion = normalizedVersionOutput(hostXcode.stdout)
             let workerVersion = normalizedVersionOutput(workerXcode.stdout)
