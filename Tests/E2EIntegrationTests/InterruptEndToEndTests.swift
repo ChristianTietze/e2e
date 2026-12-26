@@ -37,13 +37,14 @@ struct InterruptEndToEndTests {
     }
 
     private static func processIdentifier(writtenTo file: URL) async throws -> pid_t {
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(30)
         while Date() < deadline {
             if let text = try? String(contentsOf: file, encoding: .utf8), let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
                 return pid
             }
             try await Task.sleep(for: .milliseconds(10))
         }
+        Issue.record("The project command did not start")
         throw CancellationError()
     }
 

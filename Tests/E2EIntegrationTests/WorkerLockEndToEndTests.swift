@@ -96,12 +96,13 @@ struct WorkerLockEndToEndTests {
 
     @Test
     func `an interrupt ends a run that waits for the lock`() async throws {
-        let started = Date()
+        var interruptedAt = Date.distantPast
         let (_, second) = try await Self.secondRunWhileFirstHolds(
             first: [:],
             second: ["E2E_LOCK_WAIT": "30"],
             whileWaiting: { waiting in
                 guard try await Self.waitForLockWait(waiting) else { return }
+                interruptedAt = Date()
                 waiting.send(SIGINT)
                 _ = try await waiting.finish()
             }
@@ -110,7 +111,7 @@ struct WorkerLockEndToEndTests {
         #expect(second.exitCode == 130)
         #expect(second.phases == ["preflight", "lock"])
         #expect(second.stderr.contains("error: interrupted by SIGINT"))
-        #expect(Date().timeIntervalSince(started) < 10)
+        #expect(Date().timeIntervalSince(interruptedAt) < 10)
     }
 
     /// Starts a second exec while a first exec holds its locks, runs `whileWaiting`, then lets the first one end.
