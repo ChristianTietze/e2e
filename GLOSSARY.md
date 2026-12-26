@@ -23,19 +23,27 @@ _Avoid_: Endpoint, destination, SSH target
 ## Setup
 
 **Env file**:
-A file of config keys in dotenv syntax that configures `e2e`; `.e2e.env` in the current directory unless named otherwise. Its keys never reach the project command.
+A file of config keys in dotenv syntax with one clone's overrides; the project directory's `e2e/local.env` unless named otherwise. Its keys never reach the project command.
 _Avoid_: Dotenv file, config file, .env
 
 **Worker file**:
-The env file `~/.config/e2e/worker.env`, which says how the host reaches the worker and applies to every project on the host, below each project's env file.
+The file of config keys `~/.config/e2e/worker.env`, which says how the host reaches the worker and applies to every project on the host, below each project's own files.
 _Avoid_: Global config, user config
+
+**Project file**:
+The committed file of config keys `e2e/project.env`, which says how the project uses `e2e` and at which release its usages were last checked. It holds no ssh keys.
+_Avoid_: Shared config, team config
+
+**Usages**:
+A project's scripts and agent instructions that call `e2e`.
+_Avoid_: Integration, call sites
 
 **Config key**:
 One `E2E_*` name and its value.
 _Avoid_: Setting, variable, option
 
 **Config**:
-The values a command works with, each taken from a command-line flag, the environment, the env file, the worker file or the default, in that order of precedence.
+The values a command works with, each taken from a command-line flag, the environment, the env file, the project file, the worker file or the default, in that order of precedence.
 _Avoid_: Settings, options
 
 **Check**:
@@ -52,9 +60,13 @@ _Avoid_: Ignore file, rsync filter
 
 ## Directories
 
+**Project directory**:
+The directory on the host that holds the project file, and that relative paths in the config resolve against; without a project file, the current directory.
+_Avoid_: Project dir, project root
+
 **Host root**:
-The project directory on the host that `e2e` syncs to the worker.
-_Avoid_: Project dir, source dir
+The directory on the host that `e2e` syncs to the worker; the project directory unless the config names another.
+_Avoid_: Source dir
 
 **Worker root**:
 The worker's mirror of the host root; files that exist only on the worker are removed on sync, except paths matching an exclude pattern.

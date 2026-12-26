@@ -36,8 +36,8 @@ CHANGELOG.md lists every renamed string.
 ```bash
 e2e config set --env-file ~/.config/e2e/worker.env E2E_SSH_HOST vm.local  # once per host
 e2e config set --env-file ~/.config/e2e/worker.env E2E_SSH_USER builder   # once per host
-e2e init                        # scaffold .e2e.env and e2e/excludes.rsync
-nano .e2e.env                   # set the paths, and remove the ssh lines so the worker file's apply
+e2e init                        # create the project's config files in e2e/
+e2e config set -e e2e/project.env E2E_WORKER_ROOT /Users/builder/work/project
 e2e doctor                      # verify the host, the worker and the connection
 e2e config                      # inspect resolved configuration
 e2e exec -- make smoke          # sync, execute, pull
@@ -51,12 +51,13 @@ e2e exec -- make smoke          # sync, execute, pull
 e2e init
 ```
 
-Creates starter config files without overwriting existing ones:
+Creates the project's config files in the current directory, without overwriting existing ones:
 
-- `.e2e.env` — template with all required and optional variables.
-- `e2e/excludes.rsync` — default rsync exclude patterns (`.git/`, `.build/`, `.e2e.env`, etc.).
+- `e2e/project.env`: the [project file](#configuration), to commit. It holds `E2E_VERSION`, set to the installed release, and an empty `E2E_WORKER_ROOT` to fill in. In a project that already has `.e2e.env` or `e2e/excludes.rsync`, `E2E_VERSION` is left out, because its scripts and agent instructions have not been checked against this release.
+- `e2e/excludes.rsync`: default rsync exclude patterns (`.git/`, `.build/`, `e2e-out/`, etc.).
+- `e2e/.gitignore`: covers `e2e/local.env` and `e2e/history/`. An existing one keeps its lines and gets those it lacks.
 
-Idempotent: existing files are preserved.
+The last line names the next command to run. A second `init` changes nothing. Host out, `e2e-out/`, is not covered: add it to the project's own `.gitignore`.
 
 ### `e2e doctor`
 
@@ -100,12 +101,12 @@ Exits `0` when all checks pass, `1` if any check fails.
 e2e config [-e|--env-file <path>] [<key>]
 ```
 
-Prints the resolved configuration after merging the worker file, the env file, environment variables and defaults, with the source of each value.
+Prints the resolved configuration after merging the worker file, the project file, the env file, environment variables and defaults, with the source of each value. In a project with a project file, it prints the same from every subdirectory.
 
 - With no arguments, prints all `KEY=value` pairs (one per line).
 - With a key name, prints the value for that key.
 
-Each value is followed by its source: `(from environment)`, `(from <env file path>)`, `(from <worker file path>)`, `(default)`, or `(not set)` for a key with no value. An empty value in the worker file, the env file or the environment counts as unset, also over a value from a lower source, except for `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS`, where it means no options.
+Each value is followed by its source: `(from environment)`, `(from <file path>)` with the env file, the project file or the worker file, `(default)`, or `(not set)` for a key with no value. An empty value in one of the files or the environment counts as unset, also over a value from a lower source, except for `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS`, where it means no options.
 
 When a retired key is still set, `e2e config` prints what the current keys resolve to, if they do, names each retired key on stderr as `error: config: ...` and exits `1`.
 
@@ -115,7 +116,7 @@ Output goes to stdout so it's pipeable:
 e2e config                              # all keys
 e2e config E2E_SSH_HOST                 # just the value
 HOST=$(e2e config E2E_SSH_HOST | sed 's/ ([^)]*)$//')  # capture the bare value
-e2e config --env-file .e2e.local        # use alternate env file
+e2e config --env-file ci.env            # read ci.env instead of e2e/local.env
 ```
 
 ### `e2e config set`
@@ -124,7 +125,7 @@ e2e config --env-file .e2e.local        # use alternate env file
 e2e config set [-e|--env-file <path>] [KEY VALUE]
 ```
 
-Updates a config key in the env file, or in the file named with `--env-file`, creating the file and its folder when missing.
+Updates a config key in the env file, or in the file named with `--env-file`, creating the file and its folder when missing. It refuses to write an ssh key into `e2e/project.env`, and `E2E_VERSION` into any file.
 
 - With `KEY VALUE`, writes the specified value non-interactively.
 - With no arguments, walks through every configuration key in order, showing the current value as the default. Press Enter to keep it, or type a new value. Only keys whose values change are written back to the file.
@@ -134,9 +135,9 @@ When the env file still sets the retired key that the key replaces (for example 
 Validates types: integers for port/timeout keys, within their ranges (see [Configuration](#configuration)), booleans for toggle keys.
 
 ```bash
-e2e config set E2E_SSH_HOST vm.local          # set a single key
-e2e config set E2E_SSH_PORT 2222              # validated as integer
-e2e config set --env-file .e2e.local E2E_SSH_PORT 2222
+e2e config set E2E_LOCK_WAIT 600                                     # for this clone, in e2e/local.env
+e2e config set -e e2e/project.env E2E_WORKER_ROOT /Users/me/work/app  # for the project
+e2e config set -e ~/.config/e2e/worker.env E2E_SSH_PORT 2222         # for this host; validated as integer
 e2e config set                                # interactive walkthrough
 ```
 
@@ -156,7 +157,7 @@ The main command. Syncs your project to the worker, runs a command there, and pu
 | `-v`, `-p`, `--verbose`, `--print-command` | off        | print each ssh/rsync command before running it  |
 | `-n`, `--dry-run`                          | off        | print the commands of every phase, run nothing  |
 | `--json`                                  | off        | write one JSON result to stdout. Incompatible with `--dry-run` |
-| `-e`, `--env-file <path>`                  | `.e2e.env` | env file (dotenv syntax)                        |
+| `-e`, `--env-file <path>`                  | `e2e/local.env` | env file (dotenv syntax)                   |
 | `-t`, `--connect-timeout <seconds>`        | `5`        | seconds ssh may take to connect                 |
 
 **Pipeline phases:**
@@ -181,7 +182,7 @@ To wait for a held screen instead of failing, set `E2E_LOCK_WAIT` to the seconds
 
 An interrupted run, one that gets SIGINT (Ctrl-C) or SIGTERM, starts no further phase and skips pull. During execute it first ends the project command on the worker and frees the lock only then: execute records its run ID and process group in the worker's `/tmp/e2e-lock-<uid>/` directory, and a second ssh connection sends that process group SIGTERM, then SIGKILL if it still runs 10 seconds later. The run prints `[e2e] SIGINT received, ending the project command on the worker...` and `[e2e] project command ended`, then `error: interrupted by SIGINT`, and exits `130` (`143` for SIGTERM). Further signals meanwhile are ignored. When the project command has not ended 5 seconds after SIGKILL, for example because the worker became unreachable, the run prints `[e2e] project command did not end and may still run on the worker` and frees the lock anyway. A host process that cannot react, because it was killed with SIGKILL or the host went down, leaves a project command already running on the worker; it may still write worker out while the next run starts, and the next run neither waits for it nor ends it.
 
-Host out is staging. Each pull makes it a copy of worker out, deleting what worker out no longer has. After the pull, every run that got that far copies host out into its own run folder in the history, `E2E_HISTORY_DIR/runs/<UTC start>-<id>/`, and prints its path. Nothing else writes to host out, and nothing overwrites the history. You can prune it yourself. When the run folder cannot be saved, the run says so and identifies where to find files from a successful pull. Ordinary `exec` exits `1` if the project command and pull succeeded, and keeps their exit code otherwise. When host out or the history lies inside the host root, sync leaves it out, so it never reaches the worker and the previous pull is not uploaded again. The history and host out must not lie inside each other, since every pull would overwrite the history. Such a config exits `1`.
+Host out is staging. Each pull makes it a copy of worker out, deleting what worker out no longer has. After the pull, every run that got that far copies host out into its own run folder in the history, `E2E_HISTORY_DIR/runs/<UTC start>-<id>/`, and prints its path. Nothing else writes to host out, and nothing overwrites the history. You can prune it yourself. When the run folder cannot be saved, the run says so and identifies where to find files from a successful pull. Ordinary `exec` exits `1` if the project command and pull succeeded, and keeps their exit code otherwise. When host out or the history lies inside the host root, sync leaves it out, so it never reaches the worker and the previous pull is not uploaded again. Sync also always leaves out `e2e/local.env` and, in a project with a project file, `e2e/history/` and an older `e2e-history/`, whatever the exclude file says. The rest of `e2e/` is copied, so the project can keep scripts for the worker there. The history and host out must not lie inside each other, since every pull would overwrite the history. Such a config exits `1`.
 
 Status lines go to stderr:
 
@@ -197,7 +198,7 @@ Status lines go to stderr:
 [e2e] execute completed in 0.02s
 [e2e] pull...
 [e2e] pull completed in 0.02s
-[e2e] run folder: /Users/me/project/e2e-history/runs/20261127T162500.123Z-487edce1
+[e2e] run folder: /Users/me/project/e2e/history/runs/20261127T162500.123Z-487edce1
 [e2e] total runtime 0.47s
 ```
 
@@ -222,7 +223,7 @@ e2e exec -- make smoke
 e2e exec --no-clear-out --verbose -- make xctest
 e2e exec --json -- make smoke
 e2e exec -n -- make smoke
-e2e exec --env-file .e2e.local --connect-timeout 10 -- make smoke
+e2e exec --env-file ci.env --connect-timeout 10 -- make smoke
 ```
 
 #### JSON results
@@ -368,20 +369,35 @@ Ordinary `exec` and `provision` forward the project command's exit code. Retry o
 
 1. Flags (`-t`/`--connect-timeout`, `--no-clear-out`, `-v`)
 2. Process environment
-3. The env file: `.e2e.env`, or the path given with `-e`/`--env-file`
-4. The worker file: `~/.config/e2e/worker.env`, if it exists
-5. The key's default
+3. The env file: `e2e/local.env`, or the path given with `-e`/`--env-file` instead
+4. The project file: `e2e/project.env`
+5. The worker file: `~/.config/e2e/worker.env`
+6. The key's default
 
-The env file uses dotenv syntax: `KEY=value` lines, optional `export`, single or double quotes, `#` comments. `${VAR}` is not expanded, and its keys configure e2e only: they never reach the project command's environment.
+Each file has one owner, and none has to exist:
 
-The worker file is an env file for this host that every project reads, so the ssh keys (`E2E_SSH_HOST`, `E2E_SSH_USER`, `E2E_SSH_PORT`, `E2E_SSH_OPTS`) need to be set only there. It is found through `HOME`. Write it with `config set`:
+| File | Owner | Holds |
+|---|---|---|
+| `~/.config/e2e/worker.env` | the host | the ssh keys |
+| `e2e/project.env` | the project, committed | `E2E_VERSION`, `E2E_WORKER_ROOT`, exceptions from the defaults |
+| `e2e/local.env` | one clone, ignored by Git | overrides |
+
+All use dotenv syntax: `KEY=value` lines, optional `export`, single or double quotes, `#` comments. `${VAR}` is not expanded, and the keys configure e2e only: they never reach the project command's environment.
+
+The project directory is the nearest directory, from the current one upward, that has an `e2e/project.env`. Its `e2e/local.env` is read, and relative paths in config values resolve against it, wherever `e2e` runs in the project and whichever file or variable sets them. A path given as an argument, such as `-e` or `--script`, is relative to the current directory. Without a project file, the current directory takes the project directory's place.
+
+The project file is committed, so an ssh key in it is a config error that names the worker file as its place. `E2E_VERSION` is the release that the project's scripts and agent instructions were last checked against. It is read from the project file only.
+
+`.e2e.env` is what `e2e/local.env` replaces. It is still read where there is no `e2e/local.env`, and one line on stderr then names the new files. To move a project, run `e2e init`, move its keys to their files and delete `.e2e.env`. With a project file, new runs and sessions go to `e2e/history/`; an existing `e2e-history/` stays where it is.
+
+Every project on the host reads the worker file, so the ssh keys (`E2E_SSH_HOST`, `E2E_SSH_USER`, `E2E_SSH_PORT`, `E2E_SSH_OPTS`) need to be set only there. It is found through `HOME`. Write it with `config set`:
 
 ```bash
 e2e config set --env-file ~/.config/e2e/worker.env E2E_SSH_HOST vm.local
 e2e config set --env-file ~/.config/e2e/worker.env E2E_SSH_USER builder
 ```
 
-A project that uses the worker file leaves the ssh keys out of its env file, because a value there wins.
+Leave the ssh keys out of `e2e/local.env` and `.e2e.env` then, because a value there wins.
 
 **Required keys:**
 
@@ -396,8 +412,8 @@ A project that uses the worker file leaves the ssh keys out of its env file, bec
 
 | Key                      | Default                                                | Description                                                                         |
 |--------------------------|--------------------------------------------------------|-------------------------------------------------------------------------------------|
-| `E2E_HOST_ROOT`          | `.`                                                    | host root: project directory to sync, relative to the current directory             |
-| `E2E_HOST_OUT`           | `./e2e-out`                                            | host out: staging copy of worker out, relative to the current directory             |
+| `E2E_HOST_ROOT`          | `.`                                                    | host root: directory to sync, relative to the project directory                     |
+| `E2E_HOST_OUT`           | `./e2e-out`                                            | host out: staging copy of worker out, relative to the project directory             |
 | `E2E_WORKER_ROOT`        | —                                                      | worker root, which `exec` and `provision` need                                      |
 | `E2E_WORKER_OUT`         | `e2e-out` in the worker root                           | worker out                                                                          |
 | `E2E_SSH_PORT`           | `22`                                                   | SSH port                                                                            |
@@ -409,8 +425,9 @@ A project that uses the worker file leaves the ssh keys out of its env file, bec
 | `E2E_CONNECT_TIMEOUT`    | `5`                                                    | seconds ssh may take to connect                                                     |
 | `E2E_LOCK_WAIT`          | `0`                                                    | seconds a run waits for a held lock before it fails as busy                         |
 | `E2E_PRINT_COMMAND`      | `0`                                                    | print SSH commands being executed (`0`/`1`)                                         |
-| `E2E_HISTORY_DIR`        | `e2e-history` in the host root                         | history: run folders and session folders, kept across runs                          |
+| `E2E_HISTORY_DIR`        | `e2e/history` in the project directory; without a project file, `e2e-history` in the host root | history: run folders and session folders, kept across runs                          |
 | `E2E_TRACE_FILE`         | —                                                      | path to JSONL trace file                                                            |
+| `E2E_VERSION`            | —                                                      | release the project's usages were last checked against; `e2e/project.env` only      |
 
 `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS` are split into words the way a shell splits them, without expanding anything, so quote a value that contains spaces: `E2E_SSH_OPTS="-o 'ProxyCommand=ssh -W %h:%p jump'"`. Each word reaches ssh unchanged, in the rsync phases too.
 

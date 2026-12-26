@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `~/.config/e2e/worker.env`, if it exists, is read below the env file, so the ssh keys can be set once per host. `e2e config` names it as the source of the values it supplies. Projects need no change; to use it, set the ssh keys there and remove them from the env files, where they still win. A retired key in it is refused like one in an env file. (#45)
+- `e2e/project.env`, committed, holds the project's config between the worker file and the env file. The nearest directory upward that has one is the project directory: relative paths in the config resolve against it, so `e2e` works from any subdirectory. An ssh key in it is a config error. Projects need no change; without the file, paths resolve against the current directory as before. (#46)
+- `E2E_VERSION` in `e2e/project.env` records the release that the project's scripts and agent instructions were last checked against. `e2e config` shows it. It has no effect anywhere else. (#46)
 
 ### Changed
 
@@ -17,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `E2E_WORKER_OUT` defaults to `e2e-out` in the worker root. Only `exec` and `provision` need `E2E_WORKER_ROOT`: `ui`, `lock` and `config` work without it, and `config` shows it as `(not set)`. Without it, `doctor` checks the connection and skips the worker tool and Xcode parity checks. Projects that set both need no change. (#44)
 - The error for a missing `E2E_SSH_HOST` or `E2E_SSH_USER` names the worker file: `set E2E_SSH_HOST in <home>/.config/e2e/worker.env, the environment or --env-file`. Scripts that match `set E2E_SSH_HOST in env or --env-file` need updating. (#45)
 - `config set` creates the missing folder of the file it writes. (#45)
+- `e2e/local.env` replaces `.e2e.env`, and `config set` writes to it. `.e2e.env` is still read where there is no `e2e/local.env`, with a line on stderr that names the new files. To move a project, run `e2e init`, put `E2E_WORKER_ROOT` and other project config into `e2e/project.env`, one clone's overrides into `e2e/local.env` and the ssh keys into `~/.config/e2e/worker.env`, then delete `.e2e.env`. (#46)
+- In a project with `e2e/project.env`, the history defaults to `e2e/history/`. An existing `e2e-history/` stays where it is and is still not synced; delete it, or move its contents, when you like. (#46)
+- Sync never copies `e2e/local.env`, `e2e/history/`, the history or host out, whatever the exclude file or `E2E_RSYNC_OPTS` include: their patterns now come first in the rsync command. Scripts that match the `[sync]` line of `exec --dry-run` need updating. (#46)
+- `e2e init` writes `e2e/project.env` and an `e2e/.gitignore` for `local.env` and `history/`, instead of a `.e2e.env` with ssh values that look real, and names the next command to run. (#46, #4)
 
 ## [0.13.0] - 2026-12-26
 
