@@ -74,13 +74,13 @@ Runs a checklist that validates your setup end-to-end:
 | 3 | `host rsync supports --mkpath`           | runs `rsync --mkpath --version` to verify support                                    |
 | 4 | `ssh reaches the worker`                 | `ssh <opts> user@host "echo ok"`                                                     |
 | 5 | `worker tool reachable: X`               | checks `rsync`, `xcodebuild`, `mise` over SSH                                        |
-| 6 | `host xcodebuild version readable`       | runs `xcodebuild -version` locally; listed only when it fails                        |
-| 7 | `host/worker xcodebuild -version parity` | compares `xcodebuild -version` output; fails on mismatch                             |
-| 8 | `worker disk space`                      | reads the free space on the worker root's disk; never fails                          |
-| 9 | `worker bash: PATH VERSION`              | names the `bash` that project commands get over SSH; never fails                     |
+| 6 | `worker bash: PATH VERSION`              | names the `bash` that project commands get over SSH; never fails                     |
+| 7 | `host xcodebuild version readable`       | runs `xcodebuild -version` locally; listed only when it fails                        |
+| 8 | `host/worker xcodebuild -version parity` | compares `xcodebuild -version` output; fails on mismatch                             |
+| 9 | `worker disk space`                      | reads the free space on the worker root's disk; never fails                          |
 | 10 | `worker desktop ready for UI tests`     | looks for a signed-in user, a locked screen, UI automation that asks for a password, and missing automatic login; never fails |
 
-Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint), `[-]` (skipped) or `[!]` (worth knowing, without failing `doctor`: a problem of the worker's desktop followed by a hint, or low disk space followed by the largest folders next to the worker root and Derived Data, with the date the folder itself, not a file in it, last changed). Checks 5 and 7 to 9 are for runs: without `E2E_WORKER_ROOT` they are skipped with `(skipped: E2E_WORKER_ROOT not set)`, and `doctor` still checks the connection. When SSH is unreachable, the worker checks are skipped rather than reported as missing tools:
+Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint), `[-]` (skipped) or `[!]` (worth knowing, without failing `doctor`: a problem of the worker's desktop followed by a hint, or low disk space followed by the largest folders next to the worker root and Derived Data, with the date the folder itself, not a file in it, last changed). Checks 5, 6, 8 and 9 are for runs: without `E2E_WORKER_ROOT` they are skipped with `(skipped: E2E_WORKER_ROOT not set)`, and `doctor` still checks the connection. When SSH is unreachable, the worker checks are skipped rather than reported as missing tools:
 
 ```
 [x] config loaded
