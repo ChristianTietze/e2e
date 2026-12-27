@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-27
+
 ### Added
 
 - `exec` and `provision` give the project command an empty scratch folder on the worker as `TMPDIR` and delete it when the command ends. Projects need no change, unless a command leaves files in `TMPDIR` for a later run: keep those in the worker root. Scripts that create folders next to the worker root should create them in `$TMPDIR`; `e2e usage` says how. `exec --keep-tmp` keeps the folder until the next run. (#51)
