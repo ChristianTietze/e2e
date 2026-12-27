@@ -808,6 +808,16 @@ class SessionTests(unittest.TestCase):
                                  "password after sleep or screen saver in System Settings > Lock Screen")
         self.assertEqual(json.loads(self.ui("status", env=env).stdout), {"session": None})
 
+    def test_check_passes_when_the_screen_state_cannot_be_read(self):
+        env = self.start_environment()
+        for answer in (b"", b'<?xml version="1.0"?><plist><dict>', plistlib.dumps({"IOConsoleUsers": 1}),
+                       plistlib.dumps({"IOConsoleUsers": ["someone"]})):
+            with self.subTest(answer=answer):
+                (self.root / "ioreg.plist").write_bytes(answer)
+                checked = self.ui("check", env=env)
+                self.assertEqual((checked.returncode, checked.stderr), (0, ""))
+                self.assertEqual(json.loads(checked.stdout), {"xcode": "Fake Xcode"})
+
     def test_check_warns_about_settings_that_a_session_can_start_with(self):
         env = self.start_environment()
         self.assertEqual(json.loads(self.ui("check", env=env).stdout), {"xcode": "Fake Xcode"})
@@ -815,7 +825,8 @@ class SessionTests(unittest.TestCase):
         automation = ("UI automation on the worker asks for a password; run `automationmodetool "
                       "enable-automationmode-without-authentication` on the worker as an administrator")
         autologin = (f"The worker does not sign in {user} automatically, so UI tests fail after a restart until someone "
-                     f"signs in; choose {user} for automatic login in System Settings > Users & Groups")
+                     f"signs in; choose {user} for automatic login in System Settings > Users & Groups; "
+                     "FileVault must be off for it")
         for settings, warnings in [
             ({"FAKE_AUTOMATION": "requires"}, [automation]),
             ({"FAKE_AUTOLOGIN": ""}, [autologin]),

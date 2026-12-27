@@ -3,6 +3,7 @@ import json
 import os
 import plistlib
 import subprocess
+from xml.parsers.expat import ExpatError
 
 
 def desktop_problems():
@@ -27,9 +28,10 @@ def desktop_problems():
     else:
         try:
             console = plistlib.loads(output("ioreg", "-n", "Root", "-d1", "-a"))["IOConsoleUsers"]
-        except (plistlib.InvalidFileException, ValueError, KeyError, TypeError):
-            console = []
-        if any(login.get("kCGSSessionOnConsoleKey") and login.get("CGSSessionScreenIsLocked") for login in console):
+            locked = any(login.get("kCGSSessionOnConsoleKey") and login.get("CGSSessionScreenIsLocked") for login in console)
+        except (plistlib.InvalidFileException, ExpatError, ValueError, KeyError, TypeError, AttributeError):
+            locked = False
+        if locked:
             add("The worker's screen is locked",
                 "unlock it, and turn off the password after sleep or screen saver in System Settings > Lock Screen",
                 stops_sessions=True)
@@ -38,5 +40,5 @@ def desktop_problems():
             "run `automationmodetool enable-automationmode-without-authentication` on the worker as an administrator")
     if text("defaults", "read", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser") != user:
         add("The worker does not sign in %s automatically, so UI tests fail after a restart until someone signs in" % user,
-            "choose %s for automatic login in System Settings > Users & Groups" % user)
+            "choose %s for automatic login in System Settings > Users & Groups; FileVault must be off for it" % user)
     return problems
