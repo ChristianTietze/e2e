@@ -77,8 +77,9 @@ Runs a checklist that validates your setup end-to-end:
 | 6 | `host xcodebuild version readable`       | runs `xcodebuild -version` locally; listed only when it fails                        |
 | 7 | `host/worker xcodebuild -version parity` | compares `xcodebuild -version` output; fails on mismatch                             |
 | 8 | `worker disk space`                      | reads the free space on the worker root's disk; never fails                          |
+| 9 | `worker bash: PATH VERSION`              | names the `bash` that project commands get over SSH; never fails                     |
 
-Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint), `[-]` (skipped) or `[!]` (low disk space, followed by the largest folders next to the worker root and Derived Data, with the date the folder itself, not a file in it, last changed). Checks 5, 7 and 8 are for runs: without `E2E_WORKER_ROOT` they are skipped with `(skipped: E2E_WORKER_ROOT not set)`, and `doctor` still checks the connection. When SSH is unreachable, the worker checks are skipped rather than reported as missing tools:
+Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint), `[-]` (skipped) or `[!]` (low disk space, followed by the largest folders next to the worker root and Derived Data, with the date the folder itself, not a file in it, last changed). Checks 5 and 7 to 9 are for runs: without `E2E_WORKER_ROOT` they are skipped with `(skipped: E2E_WORKER_ROOT not set)`, and `doctor` still checks the connection. When SSH is unreachable, the worker checks are skipped rather than reported as missing tools:
 
 ```
 [x] config loaded
@@ -91,11 +92,14 @@ Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint), `[-]
 [-] worker tool reachable: rsync (skipped: no SSH connection)
 [-] worker tool reachable: xcodebuild (skipped: no SSH connection)
 [-] worker tool reachable: mise (skipped: no SSH connection)
+[-] worker bash (skipped: no SSH connection)
 [-] host/worker xcodebuild -version parity (skipped: no SSH connection)
 [-] worker disk space (skipped: no SSH connection)
 ```
 
 Exits `0` when all checks pass, `1` if any check fails.
+
+macOS ships bash 3.2 as `/bin/bash`, and a script that starts with `#!/usr/bin/env bash` gets it unless another `bash` comes first on the `PATH` of a non-interactive SSH session. Bash 3.2 rejects, for example, `"${ARR[@]}"` of an empty array under `set -u`. Install a newer `bash` on that `PATH`, or write scripts for 3.2.
 
 ### `e2e config`
 

@@ -23,6 +23,7 @@ struct DoctorIntegrationTests {
             [x] worker tool reachable: rsync
             [x] worker tool reachable: xcodebuild
             [x] worker tool reachable: mise
+            [x] worker bash: /bin/bash 3.2.57(1)-release
             [x] host/worker xcodebuild -version parity
             [x] worker disk space: 400 GB free of 500 GB
 
@@ -66,6 +67,7 @@ struct DoctorIntegrationTests {
         #expect(result.stderr.contains("[-] worker tool reachable: xcodebuild (skipped: no SSH connection)"))
         #expect(result.stderr.contains("[-] worker tool reachable: mise (skipped: no SSH connection)"))
         #expect(result.stderr.contains("[-] host/worker xcodebuild -version parity (skipped: no SSH connection)"))
+        #expect(result.stderr.contains("[-] worker bash (skipped: no SSH connection)"))
         #expect(!result.stderr.contains("on the worker"))
     }
 }

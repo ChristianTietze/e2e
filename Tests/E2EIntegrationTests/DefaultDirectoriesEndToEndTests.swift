@@ -228,6 +228,7 @@ struct DefaultDirectoriesEndToEndTests {
             [-] worker tool reachable: rsync (skipped: E2E_WORKER_ROOT not set)
             [-] worker tool reachable: xcodebuild (skipped: E2E_WORKER_ROOT not set)
             [-] worker tool reachable: mise (skipped: E2E_WORKER_ROOT not set)
+            [-] worker bash (skipped: E2E_WORKER_ROOT not set)
             [-] host/worker xcodebuild -version parity (skipped: E2E_WORKER_ROOT not set)
             [-] worker disk space (skipped: E2E_WORKER_ROOT not set)
 

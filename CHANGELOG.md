@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `doctor` names the worker's `bash` and its version. (#43)
+
 ## [0.17.0] - 2026-12-27
 
 ### Added

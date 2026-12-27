@@ -86,6 +86,17 @@ enum DoctorCommand {
             }
         }
 
+        if let skipped {
+            statusWriter("[-] worker bash \(skipped)")
+        } else {
+            let bash = await safeRunOutput(
+                SSHRsync.sshArgs(config: config, remoteCommand: "command -v bash && bash -c 'echo $BASH_VERSION'"), outputRunner: outputRunner
+            )
+            let lines = bash.stdout.split(whereSeparator: \.isNewline)
+            statusWriter(bash.exitCode == 0 && lines.count == 2
+                ? "[x] worker bash: \(lines[0]) \(lines[1])" : "[-] worker bash (unknown: no answer)")
+        }
+
         // f) host/worker Xcode version parity
         let hostXcode = await safeRunOutput(["xcodebuild", "-version"], outputRunner: outputRunner)
         if hostXcode.exitCode != 0 {
