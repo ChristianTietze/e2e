@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import e2e
 
 @Suite("Worker cleanup End-to-End")
 struct WorkerCleanupEndToEndTests {
@@ -229,5 +230,40 @@ struct WorkerCleanupEndToEndTests {
 
         #expect(result.stderr.components(separatedBy: "GB free of").count - 1 == lines)
         #expect(doctor.stderr.contains((lines == 1 ? "[!] worker disk space is low" : "[x] worker disk space") + ": 49 GB free of \(total) GB\n"))
+    }
+
+    @Test
+    func `a volume left mounted in TMPDIR keeps its files, and a hard link's file its mode`() async throws {
+        let image = base.appendingPathComponent("image.dmg").path
+        let outside = base.appendingPathComponent("outside").path
+        let result = try await run("""
+            set -e
+            hdiutil create -quiet -size 5m -fs HFS+ -volname E2ETest '\(image)'
+            hdiutil attach -quiet -nobrowse -mountpoint "$TMPDIR/mnt" '\(image)'
+            echo precious > "$TMPDIR/mnt/file"; echo "$TMPDIR" > dir
+            echo linked > '\(outside)'; chmod 440 '\(outside)'
+            mkdir "$TMPDIR/ro"; ln '\(outside)' "$TMPDIR/ro/link"; chmod 500 "$TMPDIR/ro"
+            """)
+        let folder = try written("dir")
+        let kept = try? String(contentsOfFile: folder + "mnt/file", encoding: .utf8)
+        _ = try await ProcessRunner.runCapturingOutput(["hdiutil", "detach", "-force", folder + "mnt"])
+        let next = try await run("true")
+
+        #expect(result.exitCode == 0)
+        #expect(kept == "precious\n")
+        #expect(result.stderr.contains("[e2e] could not delete \(folder.dropLast()) on the worker\n"))
+        #expect(try FileManager.default.attributesOfItem(atPath: outside)[.posixPermissions] as? Int == 0o440)
+        #expect(!next.stderr.contains("could not delete"))
+        #expect(scratchFolders == [])
+    }
+
+    @Test
+    func `leftovers are found also when ls is forced to use colors`() async throws {
+        try FileManager.default.createDirectory(at: scratchParent.appendingPathComponent("dead.99999"), withIntermediateDirectories: true)
+
+        let result = try await run("true", environment: ["CLICOLOR": "1", "CLICOLOR_FORCE": "1", "TERM": "xterm"])
+
+        #expect(result.exitCode == 0)
+        #expect(scratchFolders == [])
     }
 }

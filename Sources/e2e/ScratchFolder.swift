@@ -10,8 +10,8 @@ enum ScratchFolder {
             define(runID: runID, processGroup: "$$"),
             "if { mkdir -p -m 700 \"$e2e_locks\" && [ ! -L \"$e2e_locks\" ] && [ -O \"$e2e_locks\" ]; } 2>/dev/null",
             "then if [ -L \"$e2e_locks/tmp\" ]; then rm -f \"$e2e_locks/tmp\"; fi",
-            "command ls \"$e2e_locks/tmp\" 2>/dev/null | while IFS= read -r e2e_old; do "
-                + "case \"$e2e_old\" in ''|.|..) ;; *) kill -s 0 -- -\"${e2e_old##*.}\" 2>/dev/null || e2e_remove \"$e2e_locks/tmp/$e2e_old\";; esac; done",
+            "find \"$e2e_locks/tmp\" -mindepth 1 -maxdepth 1 2>/dev/null | while IFS= read -r e2e_old; do "
+                + "case \"$e2e_old\" in \"$e2e_locks/tmp/\"?*) kill -s 0 -- -\"${e2e_old##*.}\" 2>/dev/null || e2e_remove \"$e2e_old\";; esac; done",
             "(umask 077; mkdir -p \"$e2e_tmp\") 2>/dev/null || :",
             "fi",
             "if [ -d \"$e2e_tmp\" ]; then export TMPDIR=\"$e2e_tmp/\"; else echo \"[e2e] could not create $e2e_tmp on the worker; TMPDIR is $TMPDIR\" >&2; fi",
@@ -30,9 +30,11 @@ enum ScratchFolder {
             + define(runID: runID, processGroup: "$p") + "; " + tearDown(keeping: keeping)
     }
 
-    /// Removal makes folders writable for a second attempt, since `rm -rf` cannot empty a read-only one.
+    /// Removal stays on the folder's file system, so a volume left mounted in it keeps its files. It makes folders, and only
+    /// those, writable for a second attempt: a file may be a hard link to one outside. What remains is named on stderr.
     private static func define(runID: String, processGroup: String) -> String {
-        "e2e_remove() { { rm -rf \"$1\" || { chmod -R u+rwx \"$1\"; rm -rf \"$1\"; } || :; } 2>/dev/null; }; "
+        "e2e_remove() { { rm -rfx \"$1\" || { find -x \"$1\" -type d -exec chmod u+rwx {} \\; ; rm -rfx \"$1\"; } || :; } 2>/dev/null; "
+            + "if [ -e \"$1\" ]; then echo \"[e2e] could not delete $1 on the worker\" >&2; fi; }; "
             + "e2e_locks=\(WorkerLock.directory); e2e_tmp=\"$e2e_locks/tmp/\"\(SSHRsync.shellQuote(runID)).\(processGroup)"
     }
 }
