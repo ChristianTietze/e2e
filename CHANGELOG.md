@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-27
+
 ### Added
 
 - `e2e ui --session ID abort --quit` force-quits the app that the session launched. Scripts and agent instructions that abort sessions of test apps should add `--quit`. (#53)
