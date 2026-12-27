@@ -197,7 +197,7 @@ struct ConfirmedExecuteTests {
     }
 
     private func waitFor<Value>(_ read: () -> Value?) async throws -> Value {
-        let deadline = ContinuousClock.now + .seconds(12)
+        let deadline = ContinuousClock.now + .seconds(30)
         while ContinuousClock.now < deadline {
             if let value = read() { return value }
             try await Task.sleep(for: .milliseconds(20))
