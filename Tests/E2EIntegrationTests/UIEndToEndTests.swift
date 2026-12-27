@@ -188,7 +188,7 @@ struct UIEndToEndTests {
         #expect(result.stderr == "")
         let prefix = ["e2e", "ui", "--env-file", envPath, "--connect-timeout", "12", "--session", Self.session]
         let stop: [String: Any] = [
-            "kind": "command", "argv": prefix + ["stop"], "purpose": "Collect evidence from the ended test runner",
+            "kind": "command", "argv": prefix + ["stop"], "purpose": "Collect evidence from the ended test runner; the app may still be running",
             "destructive": false, "when": "same_request_ended",
         ]
         var actions: [[String: Any]] = []

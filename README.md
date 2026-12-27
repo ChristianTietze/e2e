@@ -286,7 +286,7 @@ Drives a native app on the worker's desktop through a resumable XCTest session. 
 
 A driver error receipt exits 1 and includes an `error` key on stdout. No input reached the app, so the request is safe to retry. Worker refusals also exit 1 and by default print plain text on stderr with empty stdout. Two refusals guard against sending more input to a session in doubt:
 
-- `Test runner ended; run e2e ui --session ID stop to collect evidence`
+- `Test runner ended; run e2e ui --session ID stop to collect evidence; the app may still be running`
 - `Request N has no receipt and its input may have reached the app; run e2e ui --session ID status before retry, and if the outcome stays unknown, verify the app's state, then run e2e ui --session ID abort`
 
 Put `--json-refusals` before the action, as in `e2e ui --json-refusals --session ID observe --tree-only`. A supported refusal exits 1 and prints one JSON object on stdout. Its `refusal.code` is `runner_ended` when the test runner has ended or `missing_receipt` when a request has no receipt and the test runner is still alive. The reply identifies the `session` and `request` in doubt, or the last request when the test runner has ended. Before the first request, `request` is 0 and `outcome` is absent. Otherwise `outcome` is `answered` or `unknown`. The invocation that published a request can time out with `submitted: true`. A later refusal for the same request has `submitted: false`.

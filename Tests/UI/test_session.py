@@ -279,12 +279,13 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(refused.returncode, 1, refused.stderr)
         self.assertEqual(refused.stdout, "")
         self.assertEqual(refused.stderr.strip(),
-                         f"Test runner ended; run e2e ui --session {CURRENT} stop to collect evidence")
+                         f"Test runner ended; run e2e ui --session {CURRENT} stop to collect evidence; "
+                         "the app may still be running")
 
     def test_structured_ended_refusal_preserves_requests_and_recovers_the_archive(self):
         prefix = ["e2e", "ui", "--session", CURRENT]
         stop = {"kind": "command", "argv": [*prefix, "stop"],
-                "purpose": "Collect evidence from the ended test runner", "destructive": False,
+                "purpose": "Collect evidence from the ended test runner; the app may still be running", "destructive": False,
                 "when": "same_request_ended"}
         for outcome in (None, "answered", "unknown"):
             with self.subTest(outcome=outcome):
@@ -369,7 +370,7 @@ class SessionTests(unittest.TestCase):
         (session / "cache").write_text(str(self.worker / "cache"))
         return session
 
-    def assert_unknown_refusal(self, result, *, submitted, ended=False, session_id=CURRENT):
+    def assert_unknown_refusal(self, result, *, submitted, ended=False, session_id=CURRENT, stop=("stop",)):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(result.stderr, "")
         prefix = ["e2e", "ui", "--session", session_id]
@@ -383,8 +384,8 @@ class SessionTests(unittest.TestCase):
             actions.append({"kind": "command", "argv": [*prefix, "abort"],
                             "purpose": "End the test runner and collect evidence after inspection",
                             "destructive": True, "when": "same_request_unknown_and_alive"})
-        actions.append({"kind": "command", "argv": [*prefix, "stop"],
-                        "purpose": "Collect evidence from the ended test runner",
+        actions.append({"kind": "command", "argv": [*prefix, *stop],
+                        "purpose": "Collect evidence from the ended test runner; the app may still be running",
                         "destructive": False, "when": "same_request_ended"})
         reply = json.loads(result.stdout)
         self.assertEqual(reply, {
@@ -989,7 +990,8 @@ class SessionTests(unittest.TestCase):
                 self.assertEqual(observe.returncode, 1, observe.stderr)
                 self.assertEqual(observe.stdout, "")
                 self.assertEqual(observe.stderr.strip(),
-                                 f"Test runner ended; run e2e ui --session {session.name} stop to collect evidence")
+                                 f"Test runner ended; run e2e ui --session {session.name} stop to collect evidence; "
+                         "the app may still be running")
                 (session / "request-1").write_text('["type", "a"]')
                 blocked = self.ui("--json-refusals", "[]", "--session", session.name, "observe", "--tree-only", env=env)
                 self.assert_unknown_refusal(blocked, submitted=False, session_id=session.name)

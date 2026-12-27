@@ -62,8 +62,8 @@ def ssh(remote, hint=None, **kwargs):
 def refusal_actions(reply, recovery_options):
     prefix = ["e2e", "ui", *recovery_options, "--session", reply["session"]]
 
-    def command_action(action, purpose, when, *, destructive=False):
-        return dict(kind="command", argv=[*prefix, action], purpose=purpose, destructive=destructive, when=when)
+    def command_action(action, purpose, when, *operands, destructive=False):
+        return dict(kind="command", argv=[*prefix, action, *operands], purpose=purpose, destructive=destructive, when=when)
 
     actions = []
     if reply.get("outcome") == "unknown":
@@ -74,7 +74,8 @@ def refusal_actions(reply, recovery_options):
         if reply["refusal"]["code"] == "missing_receipt":
             actions.append(command_action("abort", "End the test runner and collect evidence after inspection",
                                           "same_request_unknown_and_alive", destructive=True))
-    actions.append(command_action("stop", "Collect evidence from the ended test runner", "same_request_ended"))
+    actions.append(command_action("stop", "Collect evidence from the ended test runner; the app may still be running",
+                                  "same_request_ended", *(args[1:] if args[0] == "stop" else [])))
     return actions
 
 

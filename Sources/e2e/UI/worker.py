@@ -352,7 +352,8 @@ def run(lock_fd):
         if unknown or not effective_alive:
             return request_refusal(session, number, last, alive=effective_alive, submitted=False)
     if not alive:
-        raise ValueError("Test runner ended; run e2e ui --session " + session.name + " stop to collect evidence")
+        raise ValueError("Test runner ended; run e2e ui --session " + session.name + " stop to collect evidence; "
+                         "the app may still be running")
     if unknown:
         raise ValueError(f"{missing_receipt_message(number)}; "
                          f"run e2e ui --session {session.name} status before retry, and if the outcome stays unknown, "

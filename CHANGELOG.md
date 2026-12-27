@@ -9,7 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `e2e ui --session ID stop --quit` quits the app that the session launched; its unsaved changes are lost. Plain `stop` leaves the app running on the worker, as before. Scripts and agent instructions that stop sessions of test apps should add `--quit`. A session started by an older `e2e` refuses it. (#52)
+- `e2e ui --session ID stop --quit` force-quits the app that the session launched; its unsaved changes are lost. The reply has `quitError` when the app may still be running. Plain `stop` leaves the app running on the worker, as before. Scripts and agent instructions that stop sessions of test apps should add `--quit`. A running session started by an older `e2e` refuses it. (#52)
+
+### Changed
+
+- When a session's test runner has ended, the refusal and the `purpose` of its `stop` action say that the app may still be running. (#52)
 
 ## [0.15.0] - 2026-12-27
 
