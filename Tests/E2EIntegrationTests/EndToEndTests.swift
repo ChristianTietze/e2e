@@ -32,13 +32,12 @@ struct EndToEndTests {
 
         let runID = try #require(result.runID)
         #expect(result.exitCode == 0)
-        #expect(result.stderr.contains(#"""
-            [e2e] execute...
-            [e2e] $ ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new \#
-            runner@vm.local 'cd '\''/worker/work'\'' && { echo '\''\#(runID)'\'' $$ > "/tmp/e2e-lock-$(id -u)/69a23e9f82b6325b.execute" \#
-            || :; } 2>/dev/null && '\''echo'\'' '\''ok'\'''
-
+        let execute = try #require(result.stderr.firstMatch(of: /\[e2e\] execute\.\.\.\n\[e2e\] \$ (?<command>.*)\n/)).command
+        #expect(execute.hasPrefix(#"""
+            ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new \#
+            runner@vm.local 'cd '\''/worker/work'\'' && { echo '\''\#(runID)'\'' $$ >
             """#))
+        #expect(execute.contains(#"; '\''echo'\'' '\''ok'\'')"#))
     }
 
     @Test
@@ -108,10 +107,9 @@ struct EndToEndTests {
         #expect(result.exitCode == 0)
         #expect(result.phases == ["preflight", "lock", "sync", "execute", "pull"])
         let runID = try #require(result.runID)
-        #expect(result.fakeCalls[3].argv.last == #"""
-            cd '/worker/work' && { echo '\#(runID)' $$ > "/tmp/e2e-lock-$(id -u)/69a23e9f82b6325b.execute" || :; } 2>/dev/null \#
-            && 'bash' 'e2e/setup-worker.sh'
-            """#)
+        let execute = try #require(result.fakeCalls[3].argv.last)
+        #expect(execute.hasPrefix("cd '/worker/work' && { echo '\(runID)' $$ > \"/tmp/e2e-lock-$(id -u)/69a23e9f82b6325b.execute\" || :; } 2>/dev/null && "))
+        #expect(execute.contains("; 'bash' 'e2e/setup-worker.sh')"))
     }
 
     @Test(arguments: [

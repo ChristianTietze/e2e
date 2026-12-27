@@ -161,7 +161,7 @@ struct ConfirmedExecuteTests {
         let runner = fixture.runner
         let running = Task {
             await ExecCommand.run(
-                project, config: config, runID: runID, runner: runner, execute: invocation,
+                project, config: config, runID: runID, keepTmp: false, runner: runner, execute: invocation,
                 lock: { try WorkerLock.acquire(lockArgs, interruption: $0) },
                 interruption: interruption, statusWriter: { _ in }
             )
@@ -250,7 +250,7 @@ struct ConfirmedExecuteTests {
                 "FAKE_EXEC_CONTROL=\(control)", "FAKE_EXEC_SHELL=\(shell)", "FAKE_EXEC_ERREXIT=\(errexit ? 1 : 0)",
                 "sh", "-c", "exec \"$@\" 2>\"$FAKE_EXEC_LOG\"", "capture-project-log",
             ]
-            return SSHRsync.confirmedExecute(config: config, projectCommand: project, runID: runID) {
+            return SSHRsync.confirmedExecute(config: config, projectCommand: project, runID: runID, keepTmp: false) {
                 try await ProcessRunner.runCapturingControl(prefix + $0)
             }
         }

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Fake `df` of the worker: `FAKE_FREE_GB` free (default 400) of `FAKE_TOTAL_GB` (default 500), on `FAKE_DISK`.
+free=$((${FAKE_FREE_GB:-400} * 1048576))
+total=$((${FAKE_TOTAL_GB:-500} * 1048576))
+echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'
+echo "${FAKE_DISK:-/dev/disk1s5} $total $((total - free)) $free 50% /"

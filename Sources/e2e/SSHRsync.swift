@@ -31,12 +31,15 @@ enum SSHRsync {
         ]
     }
 
-    /// The ssh command that runs `projectCommand` in the worker root, recording its process group for `runID` first.
-    static func executeArgs(config: RunConfig, projectCommand: [String], runID: String) -> [String] {
+    /// The ssh command that runs `projectCommand` in the worker root with a scratch folder, recording its process group for `runID` first.
+    static func executeArgs(config: RunConfig, projectCommand: [String], runID: String, keepTmp: Bool) -> [String] {
+        // The shells survive the TERM that ends an interrupted project command, so the outer one can still delete the scratch folder.
         let renderedCommand = projectCommand.map(shellQuote).joined(separator: " ")
         let remote = renderedCommand.isEmpty
             ? "cd \(shellQuote(config.workerRoot.path))"
-            : "cd \(shellQuote(config.workerRoot.path)) && \(ProjectCommandGroup.recording(config: config, runID: runID)) && \(renderedCommand)"
+            : "cd \(shellQuote(config.workerRoot.path)) && \(ProjectCommandGroup.recording(config: config, runID: runID)) && "
+                + "{ \(ScratchFolder.setUp(runID: runID)); trap ':' TERM; (trap ':' TERM; \(renderedCommand)) && e2e_status=0 || e2e_status=$?; "
+                + "\(ScratchFolder.tearDown(keeping: keepTmp)); \(WorkerDisk.warning); exit $e2e_status; }"
         return sshPrefix(config.base) + [config.ssh.login, remote]
     }
 
@@ -61,16 +64,19 @@ enum SSHRsync {
         config: RunConfig,
         projectCommand: [String],
         runID: String,
+        keepTmp: Bool,
         runner: @escaping @Sendable ([String]) async throws -> ProcessRunner.ControlResult = ProcessRunner.runCapturingControl
     ) -> ExecCommand.ExecuteInvocation {
         let token = UUID().uuidString.lowercased()
         let command = projectCommand.map(shellQuote).joined(separator: " ")
         // Both supervising shells handle TERM while the project runs. A project ignoring TERM then
         // keeps SSH open until the host escalates to KILL, even if it has closed its own streams.
+        // PIPE is ignored, not trapped, once the project has ended: with a trap, zsh retries a write to a lost connection forever.
         // The parent must report a failing child, which keeps the worker shell's errexit mode.
         let wrapper = """
             if cd \(shellQuote(config.workerRoot.path)) >&2; then
               \(ProjectCommandGroup.recording(config: config, runID: runID))
+              \(ScratchFolder.setUp(runID: runID))
               trap ':' TERM
               e2e_exec_shell_flags=$-
               set +e
@@ -79,7 +85,11 @@ enum SSHRsync {
                 case $e2e_exec_shell_flags in *e*) set -e ;; esac
                 \(command.isEmpty ? ":" : command)
               ) >&2
-              printf '\(completionVersion) project %s %s\\n' '\(token)' "$?"
+              e2e_status=$?
+              trap '' PIPE
+              printf '\(completionVersion) project %s %s\\n' '\(token)' "$e2e_status"
+              \(ScratchFolder.tearDown(keeping: keepTmp))
+              \(WorkerDisk.warning)
             else
               printf '\(completionVersion) setup %s %s\\n' '\(token)' "$?"
             fi

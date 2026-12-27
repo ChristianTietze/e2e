@@ -49,7 +49,7 @@ struct ExecCommandSuite {
 
     private let ssh = "ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
 
-    private static let execute = "cd '/worker/project' && { echo 'r1' $$ > \"/tmp/e2e-lock-$(id -u)/db69646f0ab2741e.execute\" || :; } 2>/dev/null && 'run-tests'"
+    private static let execute = SSHRsync.executeArgs(config: try! loadedRunConfig(), projectCommand: ["run-tests"], runID: "r1", keepTmp: false).last!
     private static let endTerm = "{ read r p < \"/tmp/e2e-lock-$(id -u)/db69646f0ab2741e.execute\" && [ \"$r\" = 'r1' ] && kill -s TERM -- -\"$p\"; } 2>/dev/null"
 
     /// Runs `run-tests` where every command exits 0 except execute and pull, which answer `project` and `pull`.
@@ -97,6 +97,7 @@ struct ExecCommandSuite {
             ["run-tests"],
             config: config,
             runID: "r1",
+            keepTmp: false,
             runner: runner,
             execute: execute,
             interruption: interruption,
@@ -228,7 +229,7 @@ struct ExecCommandSuite {
             "[e2e] clear...",
             "[e2e] $ \(ssh) builder@vm.local \"rm -rf '/worker/project/out' && mkdir -p '/worker/project/out'\"",
             "[e2e] execute...",
-            "[e2e] $ \(ssh) builder@vm.local 'cd '\\''/worker/project'\\'' && { echo '\\''r1'\\'' $$ > \"/tmp/e2e-lock-$(id -u)/db69646f0ab2741e.execute\" || :; } 2>/dev/null && '\\''run-tests'\\'''",
+            "[e2e] $ \(ssh) builder@vm.local \(singleQuoted(Self.execute))",
             "[e2e] pull...",
             "[e2e] $ rsync -az --delete --mkpath -e '\(ssh)' builder@vm.local:/worker/project/out/ /host/out/",
         ])

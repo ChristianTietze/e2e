@@ -24,6 +24,7 @@ struct DoctorIntegrationTests {
             [x] worker tool reachable: xcodebuild
             [x] worker tool reachable: mise
             [x] host/worker xcodebuild -version parity
+            [x] worker disk space: 400 GB free of 500 GB
 
             """)
     }

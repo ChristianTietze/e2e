@@ -29,3 +29,8 @@ extension ConfigLoader {
         try load(ConfigSources.read(environment: environment, envFilePath: envFilePath, workingDirectory: workingDirectory))
     }
 }
+
+/// `line` as one word in single quotes, the way printed commands show it.
+func singleQuoted(_ line: String) -> String {
+    "'" + line.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+}

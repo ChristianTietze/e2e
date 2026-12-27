@@ -76,8 +76,9 @@ Runs a checklist that validates your setup end-to-end:
 | 5 | `worker tool reachable: X`               | checks `rsync`, `xcodebuild`, `mise` over SSH                                        |
 | 6 | `host xcodebuild version readable`       | runs `xcodebuild -version` locally; listed only when it fails                        |
 | 7 | `host/worker xcodebuild -version parity` | compares `xcodebuild -version` output; fails on mismatch                             |
+| 8 | `worker disk space`                      | reads the free space on the worker root's disk; never fails                          |
 
-Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint) or `[-]` (skipped). Checks 5 and 7 are for runs: without `E2E_WORKER_ROOT` they are skipped with `(skipped: E2E_WORKER_ROOT not set)`, and `doctor` still checks the connection. When SSH is unreachable, the worker checks are skipped rather than reported as missing tools:
+Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint) `[-]` (skipped) or `[!]` (low disk space, followed by the largest folders next to the worker root and Derived Data, with the date the folder itself, not a file in it, last changed). Checks 5, 7 and 8 are for runs: without `E2E_WORKER_ROOT` they are skipped with `(skipped: E2E_WORKER_ROOT not set)`, and `doctor` still checks the connection. When SSH is unreachable, the worker checks are skipped rather than reported as missing tools:
 
 ```
 [x] config loaded
@@ -91,6 +92,7 @@ Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint) or `[
 [-] worker tool reachable: xcodebuild (skipped: no SSH connection)
 [-] worker tool reachable: mise (skipped: no SSH connection)
 [-] host/worker xcodebuild -version parity (skipped: no SSH connection)
+[-] worker disk space (skipped: no SSH connection)
 ```
 
 Exits `0` when all checks pass, `1` if any check fails.
@@ -154,6 +156,7 @@ The main command. Syncs your project to the worker, runs a command there, and pu
 | Flag                                       | Default    | Description                                     |
 |--------------------------------------------|------------|-------------------------------------------------|
 | `--no-clear-out`                           | clears     | skip clearing `E2E_WORKER_OUT` before execution |
+| `--keep-tmp`                               | deletes    | keep the command's `TMPDIR` on the worker until the next run |
 | `-v`, `-p`, `--verbose`, `--print-command` | off        | print each ssh/rsync command before running it  |
 | `-n`, `--dry-run`                          | off        | print the commands of every phase, run nothing  |
 | `--json`                                  | off        | write one JSON result to stdout. Incompatible with `--dry-run` |
@@ -182,6 +185,10 @@ To wait for a held screen instead of failing, set `E2E_LOCK_WAIT` to the seconds
 
 An interrupted run, one that gets SIGINT (Ctrl-C) or SIGTERM, starts no further phase and skips pull. During execute it first ends the project command on the worker and frees the lock only then: execute records its run ID and process group in the worker's `/tmp/e2e-lock-<uid>/` directory, and a second ssh connection sends that process group SIGTERM, then SIGKILL if it still runs 10 seconds later. The run prints `[e2e] SIGINT received, ending the project command on the worker...` and `[e2e] project command ended`, then `error: interrupted by SIGINT`, and exits `130` (`143` for SIGTERM). Further signals meanwhile are ignored. When the project command has not ended 5 seconds after SIGKILL, for example because the worker became unreachable, the run prints `[e2e] project command did not end and may still run on the worker` and frees the lock anyway. A host process that cannot react, because it was killed with SIGKILL or the host went down, leaves a project command already running on the worker; it may still write worker out while the next run starts, and the next run neither waits for it nor ends it.
 
+The project command gets an empty scratch folder on the worker as `TMPDIR`, inside `/tmp/e2e-lock-<uid>/tmp` and readable only by the worker login. It is deleted when the command ends, also when the command fails or is interrupted. What a lost connection or a crash leaves behind, the next run on this worker login deletes, unless processes of that earlier command are still alive, or its process group's number has been taken by another. `--keep-tmp` keeps the folder until the next run and prints its path. When the folder cannot be created, the run says so and goes on with the login's own `TMPDIR`. Python and most Unix tools put temporary files in `TMPDIR`; on macOS a plain `mktemp -d` and Foundation's `temporaryDirectory` do not, so write `mktemp -d "$TMPDIR/name.XXXXXX"`.
+
+When less than 50 GB and less than a fifth of the worker's disk is free after the command, the run says so in one line on stderr. `e2e` deletes nothing outside the scratch folder and worker out, because it cannot know who owns it; `e2e doctor` lists the largest folders.
+
 Host out is staging. Each pull makes it a copy of worker out, deleting what worker out no longer has. After the pull, every run that got that far copies host out, or the folder it leads to when it is a symlink, into its own run folder in the history, `E2E_HISTORY_DIR/runs/<UTC start>-<id>/`, and prints its path. Nothing else writes to host out, and nothing overwrites the history. You can prune it yourself. When the run folder cannot be saved, the run says so and identifies where to find files from a successful pull. Ordinary `exec` exits `1` if the project command and pull succeeded, and keeps their exit code otherwise. When host out or the history lies inside the host root, sync leaves it out, with the folder it leads to when it is a symlink, so it never reaches the worker and the previous pull is not uploaded again. When worker out lies inside the worker root, sync leaves it alone too: rsync's `--delete` does not remove it, so `--no-clear-out` and `provision` keep what it held, and what the host root has at that path is not copied. This also holds when either side has a symlink at that path. It does not hold when a parent folder of worker out inside the worker root is a symlink on either side: sync then replaces the link on the worker with what the host root has there, or fails, so worker out may no longer lead to what it held. To keep worker out on another disk, set `E2E_WORKER_OUT` to its path there, outside the worker root. This compares the two paths as written, so write worker out with the worker root's own spelling and without `..` after it. Sync also always leaves out `e2e/local.env`, `e2e/history/` and, in a project with a project file, an older `e2e-history/`, whatever the exclude file includes. A lone `!`, which makes rsync forget every pattern before it, is therefore a config error in the exclude file and in `E2E_RSYNC_EXCLUDES`. The only way to copy these files is a `!` in `E2E_RSYNC_OPTS` followed by an include there. The rest of `e2e/` is copied, so the project can keep scripts for the worker there. The history and host out must not lie inside each other, since every pull would overwrite the history. That includes one that lies inside the other through a symlink. Such a config exits `1`.
 
 Status lines go to stderr:
@@ -204,7 +211,7 @@ Status lines go to stderr:
 
 The execute line reads `completed` whatever the command's exit code. A failed preflight, sync, clear or pull prints `failed after` and stops with `error: preflight failed (exit 255)`.
 
-`--dry-run` prints one line per command, ready to paste into a shell. Pasted, the `[lock]` line takes the screen lock and holds it until its stdin closes (Ctrl-D) or stays silent for 30 seconds (press Return to keep it), so later runs fail as busy meanwhile:
+`--dry-run` prints one line per command, ready to paste into a shell. Pasted, the `[lock]` line takes the screen lock and holds it until its stdin closes (Ctrl-D) or stays silent for 30 seconds (press Return to keep it), so later runs fail as busy meanwhile. The `[execute]` line is shortened here at each `…`, where it sets up and deletes the scratch folder:
 
 ```
 [e2e] dry run: nothing executed. These commands would run, in order:
@@ -212,7 +219,7 @@ The execute line reads `completed` whatever the command's exit code. A failed pr
 [lock] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local 'umask 077; d=/tmp/e2e-lock-$(id -u); mkdir -p "$d" || exit 1; f="$d/screen"; /usr/bin/lockf -k -s -t 0 "$f.lock" /bin/bash -c '\''printf "%s\n" "$1" > "$0.holder"; echo locked; while IFS= read -r -t 30 _; do :; done'\'' "$f" '\''run on /Users/runner/work/project since 2026-11-27T16:25:00.123Z from host mymac'\''; s=$?; if [ $s -eq 75 ]; then cat "$f.holder" 2>/dev/null; fi; exit $s'
 [sync] rsync --exclude /e2e/local.env --exclude /e2e/history --exclude /e2e-out --exclude /e2e-history -az --delete --mkpath --exclude /e2e/local.env --exclude /e2e/history --exclude /e2e-out --exclude /e2e-history -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' /Users/me/project/ runner@vm.local:/Users/runner/work/project/
 [clear] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local "rm -rf '/Users/runner/work/project/e2e-out' && mkdir -p '/Users/runner/work/project/e2e-out'"
-[execute] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local 'cd '\''/Users/runner/work/project'\'' && { echo '\''487edce1'\'' $$ > "/tmp/e2e-lock-$(id -u)/2ab71d1e1f381b99.execute" || :; } 2>/dev/null && '\''make'\'' '\''smoke'\''\'
+[execute] ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new runner@vm.local 'cd '\''/Users/runner/work/project'\'' && { echo '\''487edce1'\'' $$ > "/tmp/e2e-lock-$(id -u)/2ab71d1e1f381b99.execute" || :; } 2>/dev/null && { …; (trap '\'':'\'' TERM; '\''make'\'' '\''smoke'\'') …; exit $e2e_status; }'
 [pull] rsync -az --delete --mkpath -e 'ssh -p 22 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new' runner@vm.local:/Users/runner/work/project/e2e-out/ /Users/me/project/e2e-out/
 ```
 

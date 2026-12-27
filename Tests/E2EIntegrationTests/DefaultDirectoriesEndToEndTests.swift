@@ -140,7 +140,7 @@ struct DefaultDirectoriesEndToEndTests {
         #expect(result.stderr.contains("[e2e] execute completed"))
         #expect(result.exitCode == 0)
         let execute = try #require(result.fakeCalls.first { $0.phase == "execute" })
-        #expect(execute.argv.last?.hasSuffix("&& 'bash' 'e2e/setup.sh'") == true)
+        #expect(execute.argv.last?.contains("; 'bash' 'e2e/setup.sh')") == true)
     }
 
     @Test
@@ -229,6 +229,7 @@ struct DefaultDirectoriesEndToEndTests {
             [-] worker tool reachable: xcodebuild (skipped: E2E_WORKER_ROOT not set)
             [-] worker tool reachable: mise (skipped: E2E_WORKER_ROOT not set)
             [-] host/worker xcodebuild -version parity (skipped: E2E_WORKER_ROOT not set)
+            [-] worker disk space (skipped: E2E_WORKER_ROOT not set)
 
             """)
         #expect(result.fakeCalls.filter { $0.tool == "ssh" }.map(\.phase) == ["preflight"])

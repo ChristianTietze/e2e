@@ -10,14 +10,19 @@ enum ProjectCommandGroup {
     }
 
     /// The ssh command that sends `signal` (a name such as `TERM`) to the group the run with `runID` recorded.
-    /// It does nothing when the record belongs to another run or is missing.
-    static func endArgs(config: RunConfig, runID: String, signal: String) -> [String] {
+    /// It does nothing when the record belongs to another run or is missing. `KILL` also ends the shell that would delete
+    /// the run's scratch folder, so it is deleted here, or named when `keepTmp`.
+    static func endArgs(config: RunConfig, runID: String, signal: String, keepTmp: Bool) -> [String] {
         let script = [
             "read r p < \(file(config))",
             "[ \"$r\" = \(SSHRsync.shellQuote(runID)) ]",
             "kill -s \(signal) -- -\"$p\"",
         ].joined(separator: " && ")
-        return SSHRsync.sshArgs(config: config.base, remoteCommand: "{ \(script); } 2>/dev/null")
+        let end = "{ \(script); } 2>/dev/null"
+        return SSHRsync.sshArgs(
+            config: config.base,
+            remoteCommand: signal == "KILL" ? "\(end) && { \(ScratchFolder.tearDownKilled(runID: runID, keeping: keepTmp)); }" : end
+        )
     }
 
     private static func file(_ config: RunConfig) -> String {

@@ -114,7 +114,38 @@ enum DoctorCommand {
             statusWriter("    hint: fix xcodebuild reachability on both host and worker, then rerun doctor")
         }
 
+        // g) worker disk space, which never fails the check
+        if let skipped {
+            statusWriter("[-] worker disk space \(skipped)")
+        } else if let workerRoot = config.workerRoot {
+            await reportDiskSpace(config: config, workerRoot: workerRoot, outputRunner: outputRunner, statusWriter: statusWriter)
+        }
+
         return hasFailure ? 1 : 0
+    }
+
+    private static func reportDiskSpace(
+        config: E2EConfig, workerRoot: WorkerPath, outputRunner: OutputRunner, statusWriter: StatusWriter
+    ) async {
+        let df = await safeRunOutput(
+            SSHRsync.sshArgs(config: config, remoteCommand: WorkerDisk.dfCommand(workerRoot: workerRoot)), outputRunner: outputRunner
+        )
+        guard let disk = WorkerDisk(dfOutput: df.stdout) else {
+            statusWriter("[-] worker disk space (unknown: df gave no answer)")
+            return
+        }
+        guard disk.isLow else {
+            statusWriter("[x] worker disk space: \(disk.summary)")
+            return
+        }
+        statusWriter("[!] worker disk space is low: \(disk.summary)")
+        statusWriter("    hint: delete what its owner no longer needs; the largest folders, with the date the folder itself, not a file in it, last changed (files that share blocks count in full):")
+        let folders = await safeRunOutput(
+            SSHRsync.sshArgs(config: config, remoteCommand: WorkerDisk.largestFoldersCommand(workerRoot: workerRoot)), outputRunner: outputRunner
+        )
+        for line in WorkerDisk.folderLines(folders.stdout) {
+            statusWriter("    \(line)")
+        }
     }
 
     static func reportConfigLoadFailure(_ error: Error, statusWriter: StatusWriter = defaultStatusWriter) {

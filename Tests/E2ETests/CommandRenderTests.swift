@@ -129,19 +129,15 @@ struct CommandRenderSuite {
 
     @Test
     func `it renders execute ssh command with single quote escaping`() {
-        #expect(SSHRsync.executeArgs(config: inlineExcludeConfig, projectCommand: ["echo", "it's", "done"], runID: "487edce1") == [
-            "ssh",
-            "-p",
-            "2202",
-            "-o",
-            "ConnectTimeout=5",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "StrictHostKeyChecking=no",
-            "builder@vm.local",
-            "cd '/Users/builder/project'\\''s' && { echo '487edce1' $$ > \"/tmp/e2e-lock-$(id -u)/c4d6575fb3d1e856.execute\" || :; } 2>/dev/null && 'echo' 'it'\\''s' 'done'"
+        let argv = SSHRsync.executeArgs(config: inlineExcludeConfig, projectCommand: ["echo", "it's", "done"], runID: "487edce1", keepTmp: false)
+
+        #expect(argv.dropLast() == [
+            "ssh", "-p", "2202", "-o", "ConnectTimeout=5", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "builder@vm.local",
         ])
+        #expect(argv.last?.hasPrefix(
+            "cd '/Users/builder/project'\\''s' && { echo '487edce1' $$ > \"/tmp/e2e-lock-$(id -u)/c4d6575fb3d1e856.execute\" || :; } 2>/dev/null && { "
+        ) == true)
+        #expect(argv.last?.contains("(trap ':' TERM; 'echo' 'it'\\''s' 'done')") == true)
     }
 
     @Test(arguments: [
@@ -298,7 +294,7 @@ struct CommandRenderSuite {
         let words = ["it's", "a b", "=ls", "$HOME", "`x`", "semi;colon", "*", ""]
         let config = try Self.runConfig(["E2E_WORKER_ROOT": root.path])
         let command = try #require(SSHRsync.executeArgs(
-            config: config, projectCommand: ["sh", "-c", #"printf '%s\0' "$(basename "$PWD")" "$@""#, "sh"] + words, runID: "487edce1"
+            config: config, projectCommand: ["sh", "-c", #"printf '%s\0' "$(basename "$PWD")" "$@""#, "sh"] + words, runID: "487edce1", keepTmp: false
         ).last).replacingOccurrences(of: WorkerLock.directory, with: "/nonexistent")
 
         #expect(try output(of: shell + ["-c", command]) == [root.lastPathComponent] + words)

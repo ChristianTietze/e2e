@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `exec` and `provision` give the project command an empty scratch folder on the worker as `TMPDIR` and delete it when the command ends. Projects need no change, unless a command leaves files in `TMPDIR` for a later run: keep those in the worker root. Scripts that create folders next to the worker root should create them in `$TMPDIR`; `e2e usage` says how. `exec --keep-tmp` keeps the folder until the next run. (#51)
+- A run says on stderr when the worker's disk is nearly full, and `doctor` shows the free space and then lists the largest folders next to the worker root and Derived Data. Neither changes an exit code. (#51)
+
+### Changed
+
+- The test recipe in `e2e usage` keeps Derived Data in `TMPDIR`, so repeated runs no longer fill the worker with a Derived Data folder each. Projects that copied the recipe should add `-derivedDataPath "$TMPDIR/DerivedData"` to its `test-without-building` line. (#51)
+- A project command that a signal ends makes `exec` exit with 128 plus the signal, such as `137`, instead of ssh's `255`. (#51)
+- The shell line of the execute phase, as `exec --dry-run` and `--verbose` print it, sets up and deletes the scratch folder. Scripts that match it need updating. (#51)
+
 ## [0.14.1] - 2026-12-26
 
 ### Changed

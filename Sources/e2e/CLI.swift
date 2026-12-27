@@ -36,6 +36,7 @@ struct CLI {
         }
 
         var noClearOut: Bool = false
+        var keepTmp: Bool = false
         var printCommand: Bool = false
         var mode: Mode = .ordinary
         var envFile: String?
@@ -129,6 +130,7 @@ struct CLI {
           -n, --dry-run                    print commands without executing
           --json                           write one JSON result to stdout and stream logs to stderr
           --no-clear-out                   skip clearing worker out
+          --keep-tmp                       keep the command's TMPDIR on the worker until the next run
           -e, --env-file <path>            env file, dotenv syntax (default: e2e/local.env)
           -t, --connect-timeout <seconds>  seconds ssh may take to connect (default: 5)
 
@@ -263,10 +265,12 @@ struct CLI {
                 }
                 let config = try RunConfig(loadConfig(for: invocation.options))
                 if invocation.options.mode == .dryRun {
-                    Self.dryRun(projectCommand: invocation.projectCommand, config: config)
+                    Self.dryRun(projectCommand: invocation.projectCommand, config: config, keepTmp: invocation.options.keepTmp)
                     return 0
                 }
-                return try await runOrdinaryExec(invocation.projectCommand, config: config, clearWorkerOut: config.clearWorkerOut)
+                return try await runOrdinaryExec(
+                    invocation.projectCommand, config: config, clearWorkerOut: config.clearWorkerOut, keepTmp: invocation.options.keepTmp
+                )
             case .initCommand:
                 try InitCommand(directory: FileManager.default.currentDirectoryPath).run()
                 return 0
@@ -278,7 +282,7 @@ struct CLI {
                     connectTimeout: invocation.options.connectTimeout
                 )))
                 let projectCommand = try provisionProjectCommand(scriptPath: invocation.scriptPath, hostRoot: config.hostRoot)
-                return try await runOrdinaryExec(projectCommand, config: config, clearWorkerOut: false)
+                return try await runOrdinaryExec(projectCommand, config: config, clearWorkerOut: false, keepTmp: false)
             case let .doctor(invocation):
                 let config: E2EConfig
                 do {
@@ -476,6 +480,9 @@ struct CLI {
             switch arg {
             case "--no-clear-out":
                 options.noClearOut = true
+                index += 1
+            case "--keep-tmp":
+                options.keepTmp = true
                 index += 1
             case "--verbose", "-v", "-p", "--print-command":
                 options.printCommand = true
@@ -786,6 +793,7 @@ struct CLI {
         projectCommand: [String],
         config: RunConfig,
         runID: String = RunHistory.newRunID(),
+        keepTmp: Bool = false,
         writer: (String) -> Void = { fputs($0 + "\n", stderr) }
     ) {
         writer("[e2e] dry run: nothing executed. These commands would run, in order:")
@@ -795,7 +803,7 @@ struct CLI {
         if config.clearWorkerOut {
             writer("[clear] \(ShellWords(SSHRsync.clearArgs(config: config)).line)")
         }
-        writer("[execute] \(ShellWords(SSHRsync.executeArgs(config: config, projectCommand: projectCommand, runID: runID)).line)")
+        writer("[execute] \(ShellWords(SSHRsync.executeArgs(config: config, projectCommand: projectCommand, runID: runID, keepTmp: keepTmp)).line)")
         writer("[pull] \(ShellWords(SSHRsync.pullArgs(config: config)).line)")
     }
 
@@ -830,8 +838,11 @@ struct CLI {
                 config: config,
                 clearWorkerOut: config.clearWorkerOut,
                 runID: runID,
+                keepTmp: invocation.options.keepTmp,
                 runner: ProcessRunner.runInOwnProcessGroupToStderr,
-                execute: SSHRsync.confirmedExecute(config: config, projectCommand: invocation.projectCommand, runID: runID),
+                execute: SSHRsync.confirmedExecute(
+                    config: config, projectCommand: invocation.projectCommand, runID: runID, keepTmp: invocation.options.keepTmp
+                ),
                 lock: lock(config: config),
                 history: RunHistory(config: config.base),
                 interruption: interruption,
@@ -851,7 +862,9 @@ struct CLI {
         }
     }
 
-    private func runOrdinaryExec(_ projectCommand: [String], config: RunConfig, clearWorkerOut: Bool) async throws -> Int32 {
+    private func runOrdinaryExec(
+        _ projectCommand: [String], config: RunConfig, clearWorkerOut: Bool, keepTmp: Bool
+    ) async throws -> Int32 {
         let traceSink = makeTraceSink(config: config.base)
         let lock = lock(config: config)
         return try await Self.runInterruptibly { interruption in
@@ -860,6 +873,7 @@ struct CLI {
                 projectCommand,
                 config: config,
                 clearWorkerOut: clearWorkerOut,
+                keepTmp: keepTmp,
                 lock: lock,
                 history: RunHistory(config: config.base),
                 interruption: interruption,

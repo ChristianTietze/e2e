@@ -73,6 +73,7 @@ enum ExecCommand {
         config: RunConfig,
         clearWorkerOut: Bool = true,
         runID: String = RunHistory.newRunID(),
+        keepTmp: Bool,
         runner: @escaping Runner = ProcessRunner.runInOwnProcessGroup,
         execute: ExecuteInvocation? = nil,
         lock: ((Interruption) throws -> WorkerLock.Holder)? = nil,
@@ -149,7 +150,7 @@ enum ExecCommand {
             if let execute {
                 invocation = execute
             } else {
-                let argv = SSHRsync.executeArgs(config: config, projectCommand: projectCommand, runID: runID)
+                let argv = SSHRsync.executeArgs(config: config, projectCommand: projectCommand, runID: runID, keepTmp: keepTmp)
                 invocation = ExecuteInvocation(argv: argv) { .exited(try await runner(argv)) }
             }
             let progress = PhaseProgress(.execute, invocation.argv, verbose: config.printCommand, traceSink: traceSink, statusWriter: statusWriter)
@@ -157,7 +158,7 @@ enum ExecCommand {
             do {
                 executeOutcome = try await runExecute(
                     invocation.run,
-                    endArgs: { ProjectCommandGroup.endArgs(config: config, runID: runID, signal: $0) },
+                    endArgs: { ProjectCommandGroup.endArgs(config: config, runID: runID, signal: $0, keepTmp: keepTmp) },
                     runner: runner,
                     interruption: interruption,
                     statusWriter: statusWriter

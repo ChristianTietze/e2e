@@ -52,6 +52,8 @@ Source map:
 | `Sources/e2e/LockCommand.swift`                                          | `e2e lock status` and `e2e lock hold`                                                                                |
 | `Sources/e2e/Interruption.swift`                                         | SIGINT and SIGTERM taken over for a run or `ui`; `Interrupted` with its exit code                                    |
 | `Sources/e2e/ProjectCommandGroup.swift`                                  | the project command's process group on the worker: recorded by execute, ended for an interrupted run                 |
+| `Sources/e2e/ScratchFolder.swift`                                        | the project command's `TMPDIR` on the worker: set up and deleted by execute's shell line                             |
+| `Sources/e2e/WorkerDisk.swift`                                           | free space on the worker, for a run's warning and `doctor`                                                           |
 | `Sources/e2e/SSHRsync.swift`                                             | deterministic ssh/rsync argv rendering                                                                               |
 | `Sources/e2e/ProcessRunner.swift`                                        | subprocess execution                                                                                                 |
 | `Sources/e2e/Trace.swift`                                                | `TraceEvent` and its `Note`, `TraceSink`, JSONL file sink                                                            |
@@ -103,12 +105,12 @@ To release X.Y.Z, add its `## [X.Y.Z] - date` heading to CHANGELOG.md, set `Vers
 Swift test layers:
 
 1. Unit tests: config parsing, defaults and precedence; command rendering and quoting; pipeline order and exit semantics; trace emission; CLI parsing; doctor checks.
-2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a worker (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`, `HistoryEndToEndTests`, `RetiredNameEndToEndTests`, `WorkerLockEndToEndTests`, `VersionEndToEndTests`, `InterruptEndToEndTests`, `DefaultDirectoriesEndToEndTests`, `WorkerFileEndToEndTests`, `ProjectFileEndToEndTests`, `OldEnvFileEndToEndTests`, `InitEndToEndTests`, `ChangelogEndToEndTests`, `UsagesNoticeEndToEndTests`, `UsageEndToEndTests`). The harness gives the binary a `HOME` inside its sandbox, so no test reads the developer's worker file. `EndToEndHarness.start` returns a running binary that a test can signal. In a debug build, `E2E_TEST_LOCK_TIMEOUT` sets the screen lock's heartbeat timeout in whole seconds, instead of 30, and the heartbeat interval to a third of it.
+2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a worker (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`, `HistoryEndToEndTests`, `RetiredNameEndToEndTests`, `WorkerLockEndToEndTests`, `WorkerCleanupEndToEndTests`, `VersionEndToEndTests`, `InterruptEndToEndTests`, `DefaultDirectoriesEndToEndTests`, `WorkerFileEndToEndTests`, `ProjectFileEndToEndTests`, `OldEnvFileEndToEndTests`, `InitEndToEndTests`, `ChangelogEndToEndTests`, `UsagesNoticeEndToEndTests`, `UsageEndToEndTests`). The harness gives the binary a `HOME` inside its sandbox, so no test reads the developer's worker file. `EndToEndHarness.start` returns a running binary that a test can signal. In a debug build, `E2E_TEST_LOCK_TIMEOUT` sets the screen lock's heartbeat timeout in whole seconds, instead of 30, and the heartbeat interval to a third of it.
 3. Golden trace tests: stable JSONL event sequences for success and failure flows, ignoring timestamps (`TraceGoldenTests`).
 
 ### Fixture scripts
 
-`Tests/E2EIntegrationTests/Fixtures/fake-bin/ssh`, `rsync` and `xcodebuild`:
+`Tests/E2EIntegrationTests/Fixtures/fake-bin/ssh`, `rsync` and `xcodebuild`, and `df`, which reports `FAKE_FREE_GB` (default 400) of `FAKE_TOTAL_GB` (default 500) free on the worker's disk `FAKE_DISK`:
 
 - log each invocation to `FAKE_CALLS_FILE` as JSONL with the fake's pid, including the request `e2e ui` sends to the worker,
 - infer the phase from the argv shape (see each script's docstring),

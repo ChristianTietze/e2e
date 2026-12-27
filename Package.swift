@@ -33,6 +33,7 @@ let package = Package(
                 "e2e",
             ],
             resources: [
+                .copy("Fixtures/fake-bin/df"),
                 .copy("Fixtures/fake-bin/ssh"),
                 .copy("Fixtures/fake-bin/rsync"),
                 .copy("Fixtures/fake-bin/xcodebuild"),

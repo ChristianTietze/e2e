@@ -203,7 +203,9 @@ struct CLISuite {
             "[preflight] \(ssh) builder@vm.local 'echo ok'",
             "[sync] rsync --exclude /e2e-history --exclude /out -az --delete --mkpath --exclude /e2e-history --exclude /out -e '\(ssh)' /host/project/ builder@vm.local:/worker/project/",
         ] + (clearWorkerOut ? [clear] : []) + [
-            #"[execute] \#(ssh) builder@vm.local 'cd '\''/worker/project'\'' && { echo '\''487edce1'\'' $$ > "/tmp/e2e-lock-$(id -u)/db69646f0ab2741e.execute" || :; } 2>/dev/null && '\''echo'\'' '\''ok'\'''"#,
+            "[execute] \(ssh) builder@vm.local " + singleQuoted(
+                try #require(SSHRsync.executeArgs(config: config, projectCommand: ["echo", "ok"], runID: "487edce1", keepTmp: false).last)
+            ),
             "[pull] rsync -az --delete --mkpath -e '\(ssh)' builder@vm.local:/worker/project/out/ /host/out/",
         ])
     }
