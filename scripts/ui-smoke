@@ -48,8 +48,11 @@ try:
         sys.exit("Status did not report the observe request as answered")
     print(screenshot)
 finally:
-    archive = ui("--session", session, "stop", "--quit")["evidence"]
+    stopped = ui("--session", session, "stop", "--quit")
+    archive = stopped["evidence"]
     print(archive)
+if "quitError" in stopped:
+    sys.exit(stopped["quitError"])
 with tarfile.open(archive) as published:
     names = {Path(name).name: name for name in published.getnames()}
     receipt = "receipt-%d" % typed["request"]

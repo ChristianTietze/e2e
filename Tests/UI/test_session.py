@@ -707,27 +707,56 @@ class SessionTests(unittest.TestCase):
                          "quit the app; stop it without --quit.")
         self.assertFalse((session / "request-1").exists())
 
-    def test_a_session_whose_app_did_not_quit_goes_on(self):
-        session = self.live_session("5")
-        output = self.worker / "test-output"
-        (output / "receipt-1").write_text('{"error": "The app is still running"}')
-        refused = self.ui("--session", CURRENT, "stop", "--quit")
-        self.assertEqual(refused.returncode, 1, refused.stderr)
-        self.assertEqual(json.loads(refused.stdout),
-                         {"error": "The app is still running", "session": CURRENT, "request": 1})
-        self.assertEqual(json.loads((session / "request-1").read_text()), ["stop", "--quit"])
-        (output / "receipt-2").write_text('{"error": "The app is still running"}')
-        again = self.ui("--session", CURRENT, "stop", "--quit")
-        self.assertEqual(json.loads(again.stdout)["request"], 2, again.stderr)
-        self.assertEqual(json.loads(self.ui("status").stdout), {"session": CURRENT})
+    def test_stop_quit_ends_the_session_and_reports_an_app_that_did_not_quit(self):
+        for index, (receipt, expected) in enumerate([
+            ({"ok": "ok"}, {"ok": "ok", "request": 1}),
+            (None, {"quitError": "The test runner ended without confirming that the app quit, so it may still be running"}),
+        ]):
+            with self.subTest(receipt=receipt):
+                session = self.session_waiting_for_its_first_request(name=f"worker-{index}")
+                (session / "driver").write_text("5")
+                output = self.worker / "test-output"
+                output.mkdir()
+                (session / "log").write_text(f"E2E_TEST_OUTPUT {output}\n")
+                with self.running_ui("--session", CURRENT, "stop", "--quit") as stop:
+                    wait_for((session / "request-1").exists, "the stop request")
+                    self.assertEqual(json.loads((session / "request-1").read_text()), ["stop", "--quit"])
+                    if receipt:
+                        pending = output / "pending"
+                        pending.write_text(json.dumps(receipt))
+                        pending.replace(output / "receipt-1")
+                    (session / "ended").touch()
+                    stopped = self.finish_ui(stop)
+                self.assertEqual(stopped.returncode, 0, stopped.stderr)
+                archive = self.root / "output/sessions" / CURRENT / "session.tar.gz"
+                self.assertEqual(json.loads(stopped.stdout),
+                                 {"session": CURRENT, "evidence": str(archive), **expected})
+                self.assertTrue(archive.is_file())
+                self.assertEqual(json.loads(self.ui("status").stdout), {"session": None})
 
-    def test_stop_quit_after_the_test_runner_ended_says_whether_the_app_was_quit(self):
-        runner_ended = "The test runner had already ended, so the app was not quit and may still be running"
+    def test_stop_waits_for_a_test_runner_that_already_answered_a_stop(self):
+        for index, request in enumerate((["stop"], ["stop", "--quit"])):
+            with self.subTest(request=request):
+                session = self.live_session("5", name=f"worker-{index}")
+                (session / "request-1").write_text(json.dumps(request))
+                refused = self.ui("--session", CURRENT, "stop", "--quit")
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertEqual(refused.stderr.strip(), "Test runner is shutting down; retry stop")
+                self.assertFalse((session / "request-2").exists())
+
+    def test_structured_refusal_of_stop_quit_repeats_quit_in_its_recovery(self):
+        session = self.session_waiting_for_its_first_request()
+        (session / "driver").write_text("5")
+        (session / "request-1").write_text('["type", "a"]')
+        refused = self.ui("--json-refusals", "[]", "--session", CURRENT, "stop", "--quit")
+        self.assert_unknown_refusal(refused, submitted=False, stop=("stop", "--quit"))
+
+    def test_stop_after_the_test_runner_ended_says_when_the_app_may_still_be_running(self):
+        unconfirmed = "The test runner ended without confirming that the app quit, so it may still be running"
         for index, (request, receipt, args, quit_error) in enumerate([
             (["stop", "--quit"], '{"ok": "ok"}', ["--quit"], None),
-            (["stop"], '{"ok": "ok"}', ["--quit"], runner_ended),
-            (["stop", "--quit"], '{"error": "The app is still running"}', ["--quit"], runner_ended),
-            (["stop", "--quit"], None, ["--quit"], runner_ended),
+            (["stop"], '{"ok": "ok"}', ["--quit"], unconfirmed),
+            (["stop", "--quit"], None, ["--quit"], unconfirmed),
             (["key", "a"], '{"ok": "ok"}', [], None),
         ]):
             with self.subTest(request=request, receipt=receipt, args=args):
@@ -991,7 +1020,7 @@ class SessionTests(unittest.TestCase):
                 self.assertEqual(observe.stdout, "")
                 self.assertEqual(observe.stderr.strip(),
                                  f"Test runner ended; run e2e ui --session {session.name} stop to collect evidence; "
-                         "the app may still be running")
+                                 "the app may still be running")
                 (session / "request-1").write_text('["type", "a"]')
                 blocked = self.ui("--json-refusals", "[]", "--session", session.name, "observe", "--tree-only", env=env)
                 self.assert_unknown_refusal(blocked, submitted=False, session_id=session.name)

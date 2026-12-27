@@ -334,16 +334,17 @@ def run(lock_fd):
         return dict(session=session.name, request=number, receipt=last, **outcome, evidence=str(session), testOutput=str(output) if output else None)
     if abort_requested:
         raise ValueError("Abort requested; retry e2e ui --session " + session.name + " abort to collect evidence")
+    previous = json.loads((session / f"request-{number}").read_text()) if last else []
+    def ended_session(quit_unconfirmed):
+        reply = {"evidence": str(session), "session": session.name, "testOutput": str(output) if output else None}
+        if quit_unconfirmed:
+            reply["quitError"] = "The test runner ended without confirming that the app quit, so it may still be running"
+        return reply
     if action == "stop" and not alive:
         if not test_runner_gone(session):
             raise ValueError(f"The session's test runner is still active; run e2e ui --session {session.name} abort")
-        reply = {"evidence": str(session), "session": session.name, "testOutput": str(output) if output else None}
-        quit_done = last and "ok" in last and json.loads((session / f"request-{number}").read_text()) == ["stop", "--quit"]
-        if args == ["--quit"] and not quit_done:
-            reply["quitError"] = "The test runner had already ended, so the app was not quit and may still be running"
-        return reply
-    previous = json.loads((session / f"request-{number}").read_text()) if last else []
-    if action == "stop" and previous[:1] == ["stop"] and "ok" in last:
+        return ended_session(quit_unconfirmed=args == ["--quit"] and previous != ["stop", "--quit"])
+    if action == "stop" and previous[:1] == ["stop"]:
         raise ValueError("Test runner is shutting down; retry stop")
     json_refusals = payload.get("json_refusals") is True
     unknown = number > 0 and last is None
@@ -390,11 +391,12 @@ def run(lock_fd):
             break
         time.sleep(.1)
     if reply is None:
-        if json_refusals:
-            effective_alive = runner_alive(session) or not test_runner_gone(session)
+        effective_alive = runner_alive(session) or not test_runner_gone(session)
         # A receipt can arrive on the final sleep or during the liveness check.
         reply = receipt(number)
         if reply is None:
+            if request == ["stop", "--quit"] and not effective_alive:
+                return ended_session(quit_unconfirmed=True)
             if json_refusals:
                 return request_refusal(session, number, reply, alive=effective_alive, submitted=True)
             raise ValueError("Action outcome unknown; inspect status for this session before issuing another action")
@@ -406,7 +408,7 @@ def run(lock_fd):
         png = output / ("window-%d.png" % number)
         if png.exists():
             reply.update(screenshot_png(png))
-    if action == "stop" and "ok" in reply:
+    if action == "stop":
         for _ in range(300):
             if not runner_alive(session) and test_runner_gone(session):
                 reply["evidence"] = str(session)

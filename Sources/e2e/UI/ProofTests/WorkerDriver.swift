@@ -41,12 +41,8 @@ final class WorkerDriver: XCTestCase {
             var reply = ["ok": "ok"]
             switch args[0] {
             case "stop":
-                if args.contains("--quit") {
-                    app.terminate()
-                    if app.state != .notRunning {
-                        reply = ["error": "The app is still running, so the session goes on. Quit it another way, or stop without --quit."]
-                    }
-                }
+                // A failed termination interrupts the test, so the receipt confirms that the app quit.
+                if args.contains("--quit") { app.terminate() }
             case "relaunch": app.terminate(); app.launch()
             case "observe":
                 reply["ok"] = app.debugDescription
@@ -109,7 +105,7 @@ final class WorkerDriver: XCTestCase {
             if captureScreenshot, reply["ok"] != nil {
                 try Self.publishScreenshot(app: app, output: output, request: request)
             }
-            if args[0] == "stop", reply["ok"] != nil { return }
+            if args[0] == "stop" { return }
             request += 1
         }
     }

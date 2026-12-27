@@ -72,8 +72,8 @@ private enum UIAction: String, CaseIterable {
         case .stop:
             return synopsis + "\n\n"
                 + "Ends the session and brings its archive back. The app keeps running on the worker, unless --quit\n"
-                + "quits it first; its unsaved changes are lost. When the test runner has already ended, the reply has\n"
-                + "quitError, because the app may still be running."
+                + "force-quits it first; its unsaved changes are lost. When the test runner ends without confirming that,\n"
+                + "the session still ends and the reply has quitError: the app may still be running."
         default:
             return supportsScreenshot ? synopsis + "\n\n" + Self.screenshotHelp : synopsis
         }
