@@ -37,9 +37,9 @@ else:
 """)
         self.client = [sys.executable, CLIENT, root, sys.executable, ssh]
 
-    def stop(self, fetch_exit, release_exit=0):
+    def stop(self, fetch_exit, release_exit=0, args=()):
         return subprocess.run(
-            [*self.client, str(fetch_exit), str(release_exit), "--", "--session", "session", "stop"],
+            [*self.client, str(fetch_exit), str(release_exit), "--", "--session", "session", "stop", *args],
             capture_output=True, text=True,
         )
 
@@ -63,6 +63,9 @@ else:
             "Worker unreachable. Verify the worker is running and reachable at E2E_SSH_HOST.\n"
             "Session archive not fetched; the worker keeps the evidence. Retry with: e2e ui --session session stop\n"
         )))
+
+    def test_the_retry_command_repeats_quit(self):
+        self.assertTrue(self.stop(2, args=["--quit"]).stderr.endswith("Retry with: e2e ui --session session stop --quit\n"))
 
     def test_failed_fetch_forwards_the_remote_exit_code(self):
         proc = self.stop(2)

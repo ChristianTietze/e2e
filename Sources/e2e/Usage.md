@@ -70,7 +70,7 @@ After a disconnect or a structured refusal, use a fresh `e2e ui --session ID sta
 
 For an unresolved request, first inspect the worker desktop or the app's saved state to verify its effect. Use destructive `abort` (`e2e ui --session ID abort`) only after inspection and an explicit caller choice, with fresh status showing the same request is still unknown and the test runner is alive. Use `stop` after the test runner ends and fresh status shows the same request, with inspection first if the request remains unresolved. That `stop` collects evidence and releases the session. Make a separate caller decision before replaying any request.
 
-Run `e2e ui --session ID stop` when you finish a live session with no unresolved requests. It ends the session and collects evidence. The reply's `evidence` names the session archive.
+Run `e2e ui --session ID stop --quit` when you finish a live session with no unresolved requests. It quits the app, ends the session and collects evidence. The app's unsaved changes are lost; leave out `--quit` to keep the app running, for example when a person takes over. Otherwise quit it, because leftover apps get in the way of the next run on the shared worker. A reply with `quitError` or `error` means that the app may still be running. The reply's `evidence` names the session archive.
 
 ## Where results are kept
 

@@ -42,6 +42,8 @@ struct UIEndToEndTests {
         (["--session", session, "drag", "--from", "12", "30", "--to", "inf", "30"], Int32(2), "error: expected e2e ui --session ID drag"),
         (["--session", session, "drag", "--to", "12", "30", "--from", "45", "30"], Int32(2), "error: expected e2e ui --session ID drag"),
         (["--session", session, "key", "command+q"], Int32(2), "error: expected e2e ui --session ID key CHORD"),
+        (["--session", session, "stop", "--force"], Int32(2), "error: expected e2e ui --session ID stop [--quit]\n"),
+        (["stop", "--help"], Int32(0), "The app keeps running on the worker, unless --quit"),
         (["--session", session, "type", "--help"], Int32(1), "set E2E_SSH_HOST"),
         (["--session", session, "type", "--screenshot", "text"], Int32(2), "error: expected e2e ui --session ID type TEXT"),
         (["--session", session, "type", "text", "--screenshot", "--screenshot"], Int32(2), "error: expected e2e ui --session ID type TEXT"),

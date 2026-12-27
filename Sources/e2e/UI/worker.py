@@ -21,7 +21,8 @@ if root.is_symlink() or root.stat().st_uid != os.getuid() or root.stat().st_mode
 active = root / "active"
 # Recorded in each session this worker script starts; e2e 0.7 recorded none, e2e 0.8 recorded 2.
 SCREENSHOT_DRIVER = 4
-DRIVER = str(SCREENSHOT_DRIVER)
+QUIT_DRIVER = 5
+DRIVER = str(QUIT_DRIVER)
 SCREENSHOT = "--screenshot"
 payload = json.load(sys.stdin)
 action, *args = payload["args"]
@@ -244,8 +245,10 @@ def start(expected, lock_fd):
 def numbered_request(action, operands):
     if action == "observe":
         valid = operands in ([], ["--tree-only"])
-    elif action in ("relaunch", "stop"):
+    elif action == "relaunch":
         valid = not operands
+    elif action == "stop":
+        valid = operands in ([], ["--quit"])
     elif action == "type":
         valid = len(operands) == 1
     elif action == "key":
@@ -334,9 +337,13 @@ def run(lock_fd):
     if action == "stop" and not alive:
         if not test_runner_gone(session):
             raise ValueError(f"The session's test runner is still active; run e2e ui --session {session.name} abort")
-        return {"evidence": str(session), "session": session.name, "testOutput": str(output) if output else None}
+        reply = {"evidence": str(session), "session": session.name, "testOutput": str(output) if output else None}
+        quit_done = last and "ok" in last and json.loads((session / f"request-{number}").read_text()) == ["stop", "--quit"]
+        if args == ["--quit"] and not quit_done:
+            reply["quitError"] = "The test runner had already ended, so the app was not quit and may still be running"
+        return reply
     previous = json.loads((session / f"request-{number}").read_text()) if last else []
-    if action == "stop" and previous == ["stop"]:
+    if action == "stop" and previous[:1] == ["stop"] and "ok" in last:
         raise ValueError("Test runner is shutting down; retry stop")
     json_refusals = payload.get("json_refusals") is True
     unknown = number > 0 and last is None
@@ -366,6 +373,9 @@ def run(lock_fd):
                              "stop it, then start a new session.")
         # A leading marker in the numbered request is distinct from any literal operand.
         request = [SCREENSHOT, *request]
+    elif request == ["stop", "--quit"] and int((session / "driver").read_text()) < QUIT_DRIVER:
+        raise ValueError(f"Session {session.name} was started by an older e2e, whose driver cannot quit the app; "
+                         "stop it without --quit.")
     elif request[:2] == ["click", "--secondary"] and (session / "driver").read_text() == "2":
         raise ValueError(f"Session {session.name} was started by e2e 0.8, whose driver has no secondary click; "
                          "stop it, then start a new session.")
@@ -395,7 +405,7 @@ def run(lock_fd):
         png = output / ("window-%d.png" % number)
         if png.exists():
             reply.update(screenshot_png(png))
-    if action == "stop":
+    if action == "stop" and "ok" in reply:
         for _ in range(300):
             if not runner_alive(session) and test_runner_gone(session):
                 reply["evidence"] = str(session)

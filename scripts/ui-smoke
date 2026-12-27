@@ -48,7 +48,7 @@ try:
         sys.exit("Status did not report the observe request as answered")
     print(screenshot)
 finally:
-    archive = ui("--session", session, "stop")["evidence"]
+    archive = ui("--session", session, "stop", "--quit")["evidence"]
     print(archive)
 with tarfile.open(archive) as published:
     names = {Path(name).name: name for name in published.getnames()}

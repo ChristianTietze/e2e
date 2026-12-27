@@ -698,6 +698,51 @@ class SessionTests(unittest.TestCase):
                          "secondary click; stop it, then start a new session.")
         self.assertFalse((session / "request-1").exists())
 
+    def test_a_session_started_by_an_older_driver_refuses_to_quit_the_app(self):
+        session = self.live_session("4")
+        refused = self.ui("--session", CURRENT, "stop", "--quit")
+        self.assertEqual(refused.returncode, 1, refused.stderr)
+        self.assertEqual(refused.stderr.strip(), f"Session {CURRENT} was started by an older e2e, whose driver cannot "
+                         "quit the app; stop it without --quit.")
+        self.assertFalse((session / "request-1").exists())
+
+    def test_a_session_whose_app_did_not_quit_goes_on(self):
+        session = self.live_session("5")
+        output = self.worker / "test-output"
+        (output / "receipt-1").write_text('{"error": "The app is still running"}')
+        refused = self.ui("--session", CURRENT, "stop", "--quit")
+        self.assertEqual(refused.returncode, 1, refused.stderr)
+        self.assertEqual(json.loads(refused.stdout),
+                         {"error": "The app is still running", "session": CURRENT, "request": 1})
+        self.assertEqual(json.loads((session / "request-1").read_text()), ["stop", "--quit"])
+        (output / "receipt-2").write_text('{"error": "The app is still running"}')
+        again = self.ui("--session", CURRENT, "stop", "--quit")
+        self.assertEqual(json.loads(again.stdout)["request"], 2, again.stderr)
+        self.assertEqual(json.loads(self.ui("status").stdout), {"session": CURRENT})
+
+    def test_stop_quit_after_the_test_runner_ended_says_whether_the_app_was_quit(self):
+        runner_ended = "The test runner had already ended, so the app was not quit and may still be running"
+        for index, (request, receipt, args, quit_error) in enumerate([
+            (["stop", "--quit"], '{"ok": "ok"}', ["--quit"], None),
+            (["stop"], '{"ok": "ok"}', ["--quit"], runner_ended),
+            (["stop", "--quit"], '{"error": "The app is still running"}', ["--quit"], runner_ended),
+            (["stop", "--quit"], None, ["--quit"], runner_ended),
+            (["key", "a"], '{"ok": "ok"}', [], None),
+        ]):
+            with self.subTest(request=request, receipt=receipt, args=args):
+                session = self.live_session("5", name=f"worker-{index}")
+                (session / "cache").write_text(str(self.worker / "cache"))
+                (session / "ended").touch()
+                (session / "request-1").write_text(json.dumps(request))
+                written = self.worker / "test-output/receipt-1"
+                written.write_text(receipt) if receipt else written.unlink()
+                stopped = self.ui("--session", CURRENT, "stop", *args)
+                self.assertEqual(stopped.returncode, 0, stopped.stderr)
+                reply = json.loads(stopped.stdout)
+                self.assertEqual(reply.get("quitError"), quit_error)
+                self.assertTrue(Path(reply["evidence"]).is_file())
+                self.assertEqual(json.loads(self.ui("status").stdout), {"session": None})
+
     def start_environment(self):
         tools = self.root / "bin"
         tools.mkdir()

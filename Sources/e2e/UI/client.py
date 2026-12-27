@@ -103,7 +103,7 @@ if args[0] in ("stop", "abort") and "evidence" in reply:
     folder = Path(sys.argv[1]) / "sessions" / reply["session"]
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "session.tar.gz"
-    retry = "Retry with: e2e ui --session %s %s" % (reply["session"], args[0])
+    retry = "Retry with: e2e ui --session %s %s" % (reply["session"], " ".join(args))
     with tempfile.TemporaryDirectory(dir=folder) as staging:
         pending = Path(staging) / path.name
         fetch = "tar czf - -C " + shlex.quote(reply["evidence"]) + " ."

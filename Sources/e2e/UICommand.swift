@@ -27,6 +27,7 @@ private enum UIAction: String, CaseIterable {
         case .drag: return "drag --from X Y --to X Y [--screenshot] (points from the first window’s top-left)"
         case .read: return "read (--id IDENTIFIER | --text TEXT)"
         case .type: return "type TEXT [--screenshot]"
+        case .stop: return "stop [--quit]"
         case .key: return "key CHORD [--screenshot]  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)"
         default: return rawValue
         }
@@ -68,6 +69,11 @@ private enum UIAction: String, CaseIterable {
         case .read:
             return synopsis + "\n\n" + selectors + "\n" + several
                 + "\nread returns the first non-empty of the element's value, title and label."
+        case .stop:
+            return synopsis + "\n\n"
+                + "Ends the session and brings its archive back. The app keeps running on the worker, unless --quit\n"
+                + "quits it first; its unsaved changes are lost. When the test runner has already ended, the reply has\n"
+                + "quitError, because the app may still be running."
         default:
             return supportsScreenshot ? synopsis + "\n\n" + Self.screenshotHelp : synopsis
         }
@@ -76,7 +82,8 @@ private enum UIAction: String, CaseIterable {
     func accepts(_ operands: [String]) throws(CLI.UsageError) -> Bool {
         switch self {
         case .observe: return operands.isEmpty || operands == ["--tree-only"]
-        case .check, .status, .relaunch, .stop, .abort: return operands.isEmpty
+        case .check, .status, .relaunch, .abort: return operands.isEmpty
+        case .stop: return operands.isEmpty || operands == ["--quit"]
         case .type: return operands.count == 1
         case .key:
             return operands.count == 1 && operands[0].range(
@@ -150,8 +157,8 @@ extension CLI {
                 driver wrote back for it; an error receipt means no input reached the app. Scoped status returns the
                 last request, its receipt and outcome: answered, or unknown when it has no receipt.
                 Inspect it after a disconnect before repeating input.
-                Stop is a request that ends the session and brings its archive back. Abort ends the
-                test runner without a request, for when stop cannot finish.
+                Stop is a request that ends the session and brings its archive back. The app keeps running
+                unless stop has --quit. Abort ends the test runner without a request, for when stop cannot finish.
 
                 \(UIAction.screenshotHelp)
                 """)
