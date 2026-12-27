@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -123,9 +124,32 @@ def test_runner_gone(session):
             return False
     return True
 
+def quit_app(output):
+    """Force-quits the process recorded for the session's app; why the app may still be running, or None when it is gone."""
+    record = output / "app" if output else None
+    if not record or not record.exists():
+        return "The session has no record of the app's process, so the app may still be running"
+    app = json.loads(record.read_text())
+    def running():
+        # The process ID may belong to another program by now.
+        command = subprocess.run(["ps", "-p", str(app["pid"]), "-o", "comm="], capture_output=True, text=True).stdout.strip()
+        return command != "" and Path(command).resolve() == Path(app["executable"]).resolve()
+    if running():
+        try:
+            os.kill(app["pid"], signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except PermissionError:
+            return f"Not permitted to quit the app, so process {app['pid']} is still running"
+    for _ in range(50):
+        if not running():
+            return None
+        time.sleep(0.1)
+    return f"The app did not quit, so process {app['pid']} is still running"
+
 def abort(session):
-    if args:
-        raise ValueError("Abort takes no action arguments; use e2e ui --session ID abort")
+    if args not in ([], ["--quit"]):
+        raise ValueError("Expected e2e ui --session ID abort [--quit]")
     if not (session / "cache").exists() and not test_runner_gone(session):
         raise ValueError("Test runner from an older e2e has no abort supervisor. End its process group on the worker, then retry abort. Evidence: " + str(session))
     (session / "abort").touch(exist_ok=True)
@@ -330,20 +354,21 @@ def run(lock_fd):
         if abort_requested or not alive:
             alive = not test_runner_gone(session)
         return dict(session=session.name, alive=alive, request=number, receipt=last, **outcome, log=str(session / "log"))
+    def ended_session(**fields):
+        reply = dict(session=session.name, **fields, evidence=str(session), testOutput=str(output) if output else None)
+        quit_error = quit_app(output) if args == ["--quit"] else None
+        if quit_error:
+            reply["quitError"] = quit_error
+        return reply
     if action == "abort":
-        return dict(session=session.name, request=number, receipt=last, **outcome, evidence=str(session), testOutput=str(output) if output else None)
+        return ended_session(request=number, receipt=last, **outcome)
     if abort_requested:
         raise ValueError("Abort requested; retry e2e ui --session " + session.name + " abort to collect evidence")
-    previous = json.loads((session / f"request-{number}").read_text()) if last else []
-    def ended_session(quit_unconfirmed):
-        reply = {"evidence": str(session), "session": session.name, "testOutput": str(output) if output else None}
-        if quit_unconfirmed:
-            reply["quitError"] = "The test runner ended without confirming that the app quit, so it may still be running"
-        return reply
     if action == "stop" and not alive:
         if not test_runner_gone(session):
             raise ValueError(f"The session's test runner is still active; run e2e ui --session {session.name} abort")
-        return ended_session(quit_unconfirmed=args == ["--quit"] and previous != ["stop", "--quit"])
+        return ended_session()
+    previous = json.loads((session / f"request-{number}").read_text()) if last else []
     if action == "stop" and previous[:1] == ["stop"]:
         raise ValueError("Test runner is shutting down; retry stop")
     json_refusals = payload.get("json_refusals") is True
@@ -354,7 +379,7 @@ def run(lock_fd):
             return request_refusal(session, number, last, alive=effective_alive, submitted=False)
     if not alive:
         raise ValueError("Test runner ended; run e2e ui --session " + session.name + " stop to collect evidence; "
-                         "the app may still be running")
+                         "add --quit to quit the app, which may still be running")
     if unknown:
         raise ValueError(f"{missing_receipt_message(number)}; "
                          f"run e2e ui --session {session.name} status before retry, and if the outcome stays unknown, "
@@ -396,7 +421,7 @@ def run(lock_fd):
         reply = receipt(number)
         if reply is None:
             if request == ["stop", "--quit"] and not effective_alive:
-                return ended_session(quit_unconfirmed=True)
+                return ended_session()
             if json_refusals:
                 return request_refusal(session, number, reply, alive=effective_alive, submitted=True)
             raise ValueError("Action outcome unknown; inspect status for this session before issuing another action")

@@ -65,6 +65,7 @@ def refusal_actions(reply, recovery_options):
     def command_action(action, purpose, when, *operands, destructive=False):
         return dict(kind="command", argv=[*prefix, action, *operands], purpose=purpose, destructive=destructive, when=when)
 
+    quit_flag = args[1:] if args[0] == "stop" else []
     actions = []
     if reply.get("outcome") == "unknown":
         request = reply["request"]
@@ -73,9 +74,9 @@ def refusal_actions(reply, recovery_options):
                             destructive=False, when="request_unresolved"))
         if reply["refusal"]["code"] == "missing_receipt":
             actions.append(command_action("abort", "End the test runner and collect evidence after inspection",
-                                          "same_request_unknown_and_alive", destructive=True))
-    actions.append(command_action("stop", "Collect evidence from the ended test runner; the app may still be running",
-                                  "same_request_ended", *(args[1:] if args[0] == "stop" else [])))
+                                          "same_request_unknown_and_alive", *quit_flag, destructive=True))
+    actions.append(command_action("stop", "Collect evidence from the ended test runner; "
+                                  "add --quit to quit the app, which may still be running", "same_request_ended", *quit_flag))
     return actions
 
 

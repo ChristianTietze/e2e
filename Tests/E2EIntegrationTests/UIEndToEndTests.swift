@@ -43,6 +43,7 @@ struct UIEndToEndTests {
         (["--session", session, "drag", "--to", "12", "30", "--from", "45", "30"], Int32(2), "error: expected e2e ui --session ID drag"),
         (["--session", session, "key", "command+q"], Int32(2), "error: expected e2e ui --session ID key CHORD"),
         (["--session", session, "stop", "--force"], Int32(2), "error: expected e2e ui --session ID stop [--quit]\n"),
+        (["--session", session, "abort", "--force"], Int32(2), "error: expected e2e ui --session ID abort [--quit]\n"),
         (["stop", "--help"], Int32(0), "The app keeps running on the worker, unless --quit"),
         (["--session", session, "type", "--help"], Int32(1), "set E2E_SSH_HOST"),
         (["--session", session, "type", "--screenshot", "text"], Int32(2), "error: expected e2e ui --session ID type TEXT"),
@@ -188,7 +189,7 @@ struct UIEndToEndTests {
         #expect(result.stderr == "")
         let prefix = ["e2e", "ui", "--env-file", envPath, "--connect-timeout", "12", "--session", Self.session]
         let stop: [String: Any] = [
-            "kind": "command", "argv": prefix + ["stop"], "purpose": "Collect evidence from the ended test runner; the app may still be running",
+            "kind": "command", "argv": prefix + ["stop"], "purpose": "Collect evidence from the ended test runner; add --quit to quit the app, which may still be running",
             "destructive": false, "when": "same_request_ended",
         ]
         var actions: [[String: Any]] = []

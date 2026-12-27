@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `e2e ui --session ID abort --quit` force-quits the app that the session launched. Scripts and agent instructions that abort sessions of test apps should add `--quit`. (#53)
+
+### Changed
+
+- `stop --quit` also quits the app when the session's test runner has already ended, for example at the idle timeout, instead of only adding `quitError`. In a session started by an older `e2e`, whose app process is not recorded, it still adds `quitError`. (#53)
+- The refusal after a test runner ended, and the `purpose` of its `stop` action, name `--quit`. (#53)
+
 ## [0.16.0] - 2026-12-27
 
 ### Added

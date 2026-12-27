@@ -1,17 +1,19 @@
+import AppKit
 import XCTest
 
 final class WorkerDriver: XCTestCase {
+    private struct Config: Decodable {
+        let appPath: String?
+        let bundle: String?
+        let args: [String]
+        let idle: Int
+    }
+
     @MainActor func testDriveWorkerDesktop() throws {
         let fm = FileManager.default
         let active = URL(fileURLWithPath: "/tmp/e2e-ui-\(getuid())/active")
         let directory = active.resolvingSymlinksInPath().standardizedFileURL
         let data = try Data(contentsOf: directory.appendingPathComponent("config"))
-        struct Config: Decodable {
-            let appPath: String?
-            let bundle: String?
-            let args: [String]
-            let idle: Int
-        }
         let config = try JSONDecoder().decode(Config.self, from: data)
         let abort = directory.appendingPathComponent("abort")
         if fm.fileExists(atPath: abort.path) { return }
@@ -22,9 +24,9 @@ final class WorkerDriver: XCTestCase {
             app = XCUIApplication(bundleIdentifier: try XCTUnwrap(config.bundle))
         }
         app.launchArguments = config.args
-        app.launch()
         let output = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: output, withIntermediateDirectories: true)
+        try Self.launch(app, config: config, output: output)
         print("E2E_TEST_OUTPUT " + output.path)
         var request = 1
         while true {
@@ -43,7 +45,7 @@ final class WorkerDriver: XCTestCase {
             case "stop":
                 // A failed termination interrupts the test, so the receipt confirms that the app quit.
                 if args.contains("--quit") { app.terminate() }
-            case "relaunch": app.terminate(); app.launch()
+            case "relaunch": try Self.launch(app, config: config, output: output)
             case "observe":
                 reply["ok"] = app.debugDescription
                 if !args.contains("--tree-only"), let png = Self.windowScreenshot(app: app) {
@@ -108,6 +110,25 @@ final class WorkerDriver: XCTestCase {
             if args[0] == "stop" { return }
             request += 1
         }
+    }
+
+    /// Launches the app anew and records its process in `output/app`, where the worker finds it once the test runner is gone.
+    /// Without a record, the process is unknown.
+    @MainActor private static func launch(_ app: XCUIApplication, config: Config, output: URL) throws {
+        struct AppProcess: Encodable {
+            let pid: Int32
+            let executable: String
+        }
+        let record = output.appendingPathComponent("app")
+        try? FileManager.default.removeItem(at: record)
+        app.launch()
+        let path = config.appPath.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
+        let launched = NSWorkspace.shared.runningApplications
+            .filter { path == nil ? $0.bundleIdentifier == config.bundle : $0.bundleURL?.resolvingSymlinksInPath().path == path }
+            .max { ($0.launchDate ?? .distantPast) < ($1.launchDate ?? .distantPast) }
+        guard let launched, let executable = launched.executableURL else { return }
+        try JSONEncoder().encode(AppProcess(pid: launched.processIdentifier, executable: executable.path))
+            .write(to: record, options: .atomic)
     }
 
     private static func windowScreenshot(app: XCUIApplication) -> Data? {

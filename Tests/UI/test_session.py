@@ -19,6 +19,7 @@ CLIENT = Path(__file__).resolve().parents[2] / "Sources/e2e/UI/client.py"
 OLD = "a" * 32
 CURRENT = "b" * 32
 KEYED_START = ("start", "--request-id", "TextEdit", "--bundle-id", "com.apple.TextEdit")
+NO_APP_RECORD = "The session has no record of the app's process, so the app may still be running"
 WINDOW_PNG = b"\x89PNG\r\n\x1a\nfixture window bytes"
 
 
@@ -280,12 +281,12 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(refused.stdout, "")
         self.assertEqual(refused.stderr.strip(),
                          f"Test runner ended; run e2e ui --session {CURRENT} stop to collect evidence; "
-                         "the app may still be running")
+                         "add --quit to quit the app, which may still be running")
 
     def test_structured_ended_refusal_preserves_requests_and_recovers_the_archive(self):
         prefix = ["e2e", "ui", "--session", CURRENT]
         stop = {"kind": "command", "argv": [*prefix, "stop"],
-                "purpose": "Collect evidence from the ended test runner; the app may still be running", "destructive": False,
+                "purpose": "Collect evidence from the ended test runner; add --quit to quit the app, which may still be running", "destructive": False,
                 "when": "same_request_ended"}
         for outcome in (None, "answered", "unknown"):
             with self.subTest(outcome=outcome):
@@ -381,11 +382,11 @@ class SessionTests(unittest.TestCase):
              "destructive": False, "when": "request_unresolved"},
         ]
         if not ended:
-            actions.append({"kind": "command", "argv": [*prefix, "abort"],
+            actions.append({"kind": "command", "argv": [*prefix, "abort", *stop[1:]],
                             "purpose": "End the test runner and collect evidence after inspection",
                             "destructive": True, "when": "same_request_unknown_and_alive"})
         actions.append({"kind": "command", "argv": [*prefix, *stop],
-                        "purpose": "Collect evidence from the ended test runner; the app may still be running",
+                        "purpose": "Collect evidence from the ended test runner; add --quit to quit the app, which may still be running",
                         "destructive": False, "when": "same_request_ended"})
         reply = json.loads(result.stdout)
         self.assertEqual(reply, {
@@ -710,7 +711,7 @@ class SessionTests(unittest.TestCase):
     def test_stop_quit_ends_the_session_and_reports_an_app_that_did_not_quit(self):
         for index, (receipt, expected) in enumerate([
             ({"ok": "ok"}, {"ok": "ok", "request": 1}),
-            (None, {"quitError": "The test runner ended without confirming that the app quit, so it may still be running"}),
+            (None, {"quitError": NO_APP_RECORD}),
         ]):
             with self.subTest(receipt=receipt):
                 session = self.session_waiting_for_its_first_request(name=f"worker-{index}")
@@ -751,26 +752,47 @@ class SessionTests(unittest.TestCase):
         refused = self.ui("--json-refusals", "[]", "--session", CURRENT, "stop", "--quit")
         self.assert_unknown_refusal(refused, submitted=False, stop=("stop", "--quit"))
 
-    def test_stop_after_the_test_runner_ended_says_when_the_app_may_still_be_running(self):
-        unconfirmed = "The test runner ended without confirming that the app quit, so it may still be running"
-        for index, (request, receipt, args, quit_error) in enumerate([
-            (["stop", "--quit"], '{"ok": "ok"}', ["--quit"], None),
-            (["stop"], '{"ok": "ok"}', ["--quit"], unconfirmed),
-            (["stop", "--quit"], None, ["--quit"], unconfirmed),
-            (["key", "a"], '{"ok": "ok"}', [], None),
-        ]):
-            with self.subTest(request=request, receipt=receipt, args=args):
-                session = self.live_session("5", name=f"worker-{index}")
-                (session / "cache").write_text(str(self.worker / "cache"))
-                (session / "ended").touch()
-                (session / "request-1").write_text(json.dumps(request))
-                written = self.worker / "test-output/receipt-1"
-                written.write_text(receipt) if receipt else written.unlink()
-                stopped = self.ui("--session", CURRENT, "stop", *args)
-                self.assertEqual(stopped.returncode, 0, stopped.stderr)
-                reply = json.loads(stopped.stdout)
-                self.assertEqual(reply.get("quitError"), quit_error)
-                self.assertTrue(Path(reply["evidence"]).is_file())
+    def ended_session_of_an_app(self, name, app):
+        """A session whose test runner has ended after launching `app`, a dict with its pid and executable."""
+        session = self.live_session("5", name=name)
+        (session / "cache").write_text(str(self.worker / "cache"))
+        (session / "request-1").write_text('["type", "a"]')
+        (session / "ended").touch()
+        if app:
+            (self.worker / "test-output/app").write_text(json.dumps(app))
+
+    def test_quit_after_the_test_runner_ended_ends_only_the_process_the_session_launched(self):
+        for action in ("stop", "abort"):
+            for flags, executable, quits in [
+                (["--quit"], "/bin/sleep", True),
+                ([], "/bin/sleep", False),
+                (["--quit"], "/bin/cat", False),
+            ]:
+                with self.subTest(action=action, flags=flags, executable=executable), \
+                        subprocess.Popen(["/bin/sleep", "60"]) as app:
+                    try:
+                        self.ended_session_of_an_app(f"{action}-{len(flags)}-{Path(executable).name}",
+                                                     {"pid": app.pid, "executable": executable})
+                        ended = self.ui("--session", CURRENT, action, *flags)
+                        self.assertEqual(ended.returncode, 0, ended.stderr)
+                        reply = json.loads(ended.stdout)
+                        self.assertNotIn("quitError", reply)
+                        self.assertTrue(Path(reply["evidence"]).is_file())
+                        self.assertEqual(json.loads(self.ui("status").stdout), {"session": None})
+                        if quits:
+                            self.assertEqual(app.wait(timeout=5), -signal.SIGKILL)
+                        else:
+                            self.assertIsNone(app.poll())
+                    finally:
+                        app.kill()
+
+    def test_quit_of_an_unknown_process_ends_the_session_with_a_quit_error(self):
+        for action in ("stop", "abort"):
+            with self.subTest(action=action):
+                self.ended_session_of_an_app(action, None)
+                ended = self.ui("--session", CURRENT, action, "--quit")
+                self.assertEqual(ended.returncode, 0, ended.stderr)
+                self.assertEqual(json.loads(ended.stdout)["quitError"], NO_APP_RECORD)
                 self.assertEqual(json.loads(self.ui("status").stdout), {"session": None})
 
     def start_environment(self):
@@ -1020,7 +1042,7 @@ class SessionTests(unittest.TestCase):
                 self.assertEqual(observe.stdout, "")
                 self.assertEqual(observe.stderr.strip(),
                                  f"Test runner ended; run e2e ui --session {session.name} stop to collect evidence; "
-                                 "the app may still be running")
+                                 "add --quit to quit the app, which may still be running")
                 (session / "request-1").write_text('["type", "a"]')
                 blocked = self.ui("--json-refusals", "[]", "--session", session.name, "observe", "--tree-only", env=env)
                 self.assert_unknown_refusal(blocked, submitted=False, session_id=session.name)

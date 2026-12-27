@@ -12,6 +12,11 @@ private enum UIAction: String, CaseIterable {
         still in progress, retry observe once it finishes or use abort if capture stays stuck.
         """
 
+    static let quitHelp = """
+        force-quits it: its unsaved changes are lost. It works even after the test runner has ended. When the app
+        may still be running, the session ends all the same and the reply has quitError.
+        """
+
     var supportsScreenshot: Bool {
         switch self {
         case .click, .type, .key, .drag: return true
@@ -27,7 +32,7 @@ private enum UIAction: String, CaseIterable {
         case .drag: return "drag --from X Y --to X Y [--screenshot] (points from the first window’s top-left)"
         case .read: return "read (--id IDENTIFIER | --text TEXT)"
         case .type: return "type TEXT [--screenshot]"
-        case .stop: return "stop [--quit]"
+        case .stop, .abort: return "\(rawValue) [--quit]"
         case .key: return "key CHORD [--screenshot]  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)"
         default: return rawValue
         }
@@ -72,8 +77,11 @@ private enum UIAction: String, CaseIterable {
         case .stop:
             return synopsis + "\n\n"
                 + "Ends the session and brings its archive back. The app keeps running on the worker, unless --quit\n"
-                + "force-quits it first; its unsaved changes are lost. When the test runner ends without confirming that,\n"
-                + "the session still ends and the reply has quitError: the app may still be running."
+                + Self.quitHelp
+        case .abort:
+            return synopsis + "\n\n"
+                + "Ends the test runner without a request, then the session, and brings its archive back. The app keeps\n"
+                + "running on the worker, unless --quit\n" + Self.quitHelp
         default:
             return supportsScreenshot ? synopsis + "\n\n" + Self.screenshotHelp : synopsis
         }
@@ -82,8 +90,8 @@ private enum UIAction: String, CaseIterable {
     func accepts(_ operands: [String]) throws(CLI.UsageError) -> Bool {
         switch self {
         case .observe: return operands.isEmpty || operands == ["--tree-only"]
-        case .check, .status, .relaunch, .abort: return operands.isEmpty
-        case .stop: return operands.isEmpty || operands == ["--quit"]
+        case .check, .status, .relaunch: return operands.isEmpty
+        case .stop, .abort: return operands.isEmpty || operands == ["--quit"]
         case .type: return operands.count == 1
         case .key:
             return operands.count == 1 && operands[0].range(
@@ -158,7 +166,7 @@ extension CLI {
                 last request, its receipt and outcome: answered, or unknown when it has no receipt.
                 Inspect it after a disconnect before repeating input.
                 Stop is a request that ends the session and brings its archive back. The app keeps running
-                unless stop has --quit. Abort ends the test runner without a request, for when stop cannot finish.
+                unless --quit is given. Abort ends the test runner without a request, for when stop cannot finish.
 
                 \(UIAction.screenshotHelp)
                 """)
