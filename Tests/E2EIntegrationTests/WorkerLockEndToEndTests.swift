@@ -13,10 +13,7 @@ struct WorkerLockEndToEndTests {
 
         let release = lockBase.appendingPathComponent("release-first-run")
         async let firstResult = first.run(["exec", "--", "make"], environment: ["FAKE_LOCK_BASE": lockBase.path, "FAKE_EXEC_WAIT_FILE": release.path])
-        let deadline = Date().addingTimeInterval(10)
-        while try !Self.holderRecorded(in: lockBase), Date() < deadline {
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        try await Self.waitForHolder(in: lockBase)
         let secondResult = try await second.run(["exec", "--", "make"], environment: ["FAKE_LOCK_BASE": lockBase.path])
         FileManager.default.createFile(atPath: release.path, contents: nil)
         let firstFinished = try await firstResult
