@@ -131,9 +131,13 @@ def quit_app(output):
         return "The session has no record of the app's process, so the app may still be running"
     app = json.loads(record.read_text())
     def running():
-        # The process ID may belong to another program by now.
-        command = subprocess.run(["ps", "-p", str(app["pid"]), "-o", "comm="], capture_output=True, text=True).stdout.strip()
-        return command != "" and Path(command).resolve() == Path(app["executable"]).resolve()
+        found = subprocess.run(["ps", "-p", str(app["pid"]), "-o", "lstart=,comm="], capture_output=True, text=True,
+                               env=dict(os.environ, LC_ALL="C")).stdout.split(None, 5)
+        if len(found) < 6:
+            return False
+        # The process ID may belong to another program or a newer instance of the app by now.
+        started = time.mktime(time.strptime(" ".join(found[:5]), "%a %b %d %H:%M:%S %Y"))
+        return started <= record.stat().st_mtime and Path(found[5].strip()).resolve() == Path(app["executable"]).resolve()
     if running():
         try:
             os.kill(app["pid"], signal.SIGKILL)

@@ -763,16 +763,18 @@ class SessionTests(unittest.TestCase):
 
     def test_quit_after_the_test_runner_ended_ends_only_the_process_the_session_launched(self):
         for action in ("stop", "abort"):
-            for flags, executable, quits in [
-                (["--quit"], "/bin/sleep", True),
-                ([], "/bin/sleep", False),
-                (["--quit"], "/bin/cat", False),
-            ]:
-                with self.subTest(action=action, flags=flags, executable=executable), \
+            for index, (flags, executable, recorded, quits) in enumerate([
+                (["--quit"], "/bin/sleep", "after launch", True),
+                ([], "/bin/sleep", "after launch", False),
+                (["--quit"], "/bin/cat", "after launch", False),
+                (["--quit"], "/bin/sleep", "before launch", False),
+            ]):
+                with self.subTest(action=action, flags=flags, executable=executable, recorded=recorded), \
                         subprocess.Popen(["/bin/sleep", "60"]) as app:
                     try:
-                        self.ended_session_of_an_app(f"{action}-{len(flags)}-{Path(executable).name}",
-                                                     {"pid": app.pid, "executable": executable})
+                        self.ended_session_of_an_app(f"{action}-{index}", {"pid": app.pid, "executable": executable})
+                        if recorded == "before launch":
+                            os.utime(self.worker / "test-output/app", (time.time() - 60,) * 2)
                         ended = self.ui("--session", CURRENT, action, *flags)
                         self.assertEqual(ended.returncode, 0, ended.stderr)
                         reply = json.loads(ended.stdout)
