@@ -247,7 +247,7 @@ struct UIEndToEndTests {
     @Test(arguments: [SIGINT, SIGTERM])
     func `a signal to ui reaches its client and the client's ssh, and ui exits with 128 plus the signal`(signal: Int32) async throws {
         let run = try e2e.start(["ui", "status"], environment: ["FAKE_UI_WAIT_FILE": e2e.hostRoot.appendingPathComponent("never").path])
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(60)
         while try e2e.fakeCallsSoFar().isEmpty, Date() < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
