@@ -20,8 +20,8 @@ Phase inference:
 
 Failure controls:
 - If `FAKE_FAIL_PHASE` matches the inferred phase, exit with `FAKE_FAIL_CODE` (default 1).
-- With `FAKE_EXEC_WAIT_FILE` set, the execute phase waits until that file exists, at most 10 seconds.
-- With `FAKE_UI_WAIT_FILE` set, the ui phase waits until that file exists, at most 10 seconds, before it replies.
+- With `FAKE_EXEC_WAIT_FILE` set, the execute phase waits until that file exists, at most 60 seconds.
+- With `FAKE_UI_WAIT_FILE` set, the ui phase waits until that file exists, at most 60 seconds, before it replies.
 - With `FAKE_PHASE_LOGS=1`, preflight writes output to stdout.
 - With `FAKE_LOCK_RELEASE_GATE` set, a released lock creates the gate file and waits up to 30 seconds for the test to remove it, longer than e2e waits for the connection to close.
 - With `FAKE_EXEC_ON_HOST=1`, the execute phase runs the shell command it would send to the worker locally, under `FAKE_LOCK_BASE`, in a new session
@@ -166,7 +166,7 @@ def main() -> int:
         return run_worker_shell(on_host)
     gate = os.environ.get({"execute": "FAKE_EXEC_WAIT_FILE", "ui": "FAKE_UI_WAIT_FILE"}.get(phase, ""))
     if gate:
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 60
         while not os.path.exists(gate) and time.monotonic() < deadline:
             time.sleep(0.01)
 

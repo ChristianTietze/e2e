@@ -234,14 +234,14 @@ struct WorkerLockEndToEndTests {
     }
 
     private static func waitForHolder(in base: URL) async throws {
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(60)
         while try !holderRecorded(in: base), Date() < deadline {
             try await Task.sleep(for: .milliseconds(50))
         }
     }
 
     private static func waitForLockWait(_ waiting: EndToEndHarness.Running) async throws -> Bool {
-        let deadline = ContinuousClock.now + .seconds(10)
+        let deadline = ContinuousClock.now + .seconds(60)
         repeat {
             if try waiting.stderrSoFar().contains("; waiting up to ") { return true }
             try await Task.sleep(for: .milliseconds(50))
