@@ -120,7 +120,7 @@ struct UsageEndToEndTests {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = [e2e.hostRoot.appendingPathComponent("e2e/test.sh").path]
-        process.environment = ["PATH": "\(e2e.hostRoot.appendingPathComponent("tools").path):/usr/bin:/bin"]
+        process.environment = ["PATH": "\(e2e.hostRoot.appendingPathComponent("tools").path):/usr/bin:/bin", "TMPDIR": e2e.home.path]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()

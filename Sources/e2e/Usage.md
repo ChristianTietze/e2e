@@ -10,6 +10,12 @@ Ask once whether to start or use the worker when the desktop choice is open. A s
 
 `e2e exec -- CMD` syncs the host root to the worker root, runs CMD there, and pulls worker out (`e2e-out/` by default) back to host out, also when CMD fails. It exits with CMD's exit code. Leave in worker out whatever has to come back. Each argument after `--` is quoted on its own, so wrap shell syntax in `sh -c`. `e2e exec -n -- CMD` prints the commands of each phase without running them, `e2e exec --json -- CMD` prints one JSON result, and `e2e exec --no-clear-out -- CMD` keeps what worker out held. `e2e provision --script SCRIPT` runs a setup script from the host root on the worker.
 
+### Leave nothing behind on the worker
+
+CMD gets an empty folder on the worker as `TMPDIR`, which is deleted when CMD ends, also when it fails or is interrupted. Put everything temporary there: `mktemp -d "$TMPDIR/name.XXXXXX"`, since a plain `mktemp -d` and Swift's `temporaryDirectory` ignore `TMPDIR` on macOS, and `-derivedDataPath "$TMPDIR/DerivedData"` for an `xcodebuild` that needs no warm cache. For fast rebuilds on the worker, use one fixed Derived Data path in the worker root instead and exclude it from sync. What a later command needs, such as an app that CMD builds for `e2e ui start --app WORKER_PATH`, goes in the worker root without an exclude: the next run's sync deletes it. Never create folders next to the worker root: nobody deletes them, and the worker is shared. Delete what you copy there over plain ssh yourself.
+
+`e2e exec --keep-tmp -- CMD` keeps the folder for a look until the next run of any project, and prints its path. When a run says that the worker's disk is nearly full, `e2e doctor` lists its largest folders; ask their owner before deleting any.
+
 ### Build on the host, test on the worker
 
 Save this as `e2e/test.sh`, set `scheme`, add `e2e-build/` and `e2e-out/` to `.gitignore` and run `sh e2e/test.sh` on the host. It exits nonzero when a test fails, when the app crashes and when no test passed. It assumes the default host root and worker out. The host and the worker need the same Xcode, which `e2e doctor` checks. Do not pipe `xcodebuild` into a log filter: the pipeline would exit with the filter's code.
@@ -30,7 +36,7 @@ fi
 
 report=e2e-out/tests.xcresult
 rm -rf "$report"
-xcodebuild test-without-building -testProductsPath "$products" -destination 'platform=macOS' -resultBundlePath "$report"
+xcodebuild test-without-building -testProductsPath "$products" -destination 'platform=macOS' -resultBundlePath "$report" -derivedDataPath "$TMPDIR/DerivedData"
 # xcodebuild also exits 0 when it ran no test.
 passed=$(xcrun xcresulttool get test-results summary --path "$report" | plutil -extract passedTests raw -o - -)
 [ "$passed" -gt 0 ] || { echo "error: no test passed" >&2; exit 1; }
