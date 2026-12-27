@@ -14,7 +14,7 @@ Phase inference:
 - clear: last argv item starts with "rm -rf " and contains " && mkdir -p "
 - execute: last argv item starts with "if cd ", or starts with "cd " and contains " && "
 - end: last argv item ends a project command's process group with `kill`; the script runs locally for real, under `FAKE_LOCK_BASE`
-- doctor: last argv item is one of "rsync --version", "xcodebuild -version", "mise --version", doctor's bash script, or its disk space script, which runs locally for real
+- doctor: last argv item is one of "rsync --version", "xcodebuild -version", "mise --version", doctor's bash or desktop script (`FAKE_WORKER_DESKTOP`, default "[]"), or its disk space script, which runs locally for real
 - ui: last argv item starts with "python3 -c " (the `e2e ui` worker script); prints `FAKE_UI_REPLY` (default "{}")
 - otherwise: "unknown"
 
@@ -42,6 +42,9 @@ import sys
 import time
 
 
+DESKTOP_CALL = "print(json.dumps(desktop_problems()))'"
+
+
 def infer_phase(argv: list[str]) -> str:
     last_arg = argv[-1] if argv else ""
     if last_arg == "echo ok":
@@ -56,7 +59,7 @@ def infer_phase(argv: list[str]) -> str:
         return "end"
     if last_arg in {"rsync --version", "xcodebuild -version", "mise --version"} or last_arg.startswith(("df -Pk ", "p=$(dirname ")):
         return "doctor"
-    if last_arg.startswith("command -v bash"):
+    if last_arg.startswith("command -v bash") or last_arg.endswith(DESKTOP_CALL):
         return "doctor"
     if last_arg.startswith("python3 -c "):
         return "ui"
@@ -188,6 +191,8 @@ def main() -> int:
         )
     elif remote_command.startswith("command -v bash"):
         sys.stdout.write("/bin/bash\n3.2.57(1)-release\n")
+    elif remote_command.endswith(DESKTOP_CALL):
+        sys.stdout.write(os.environ.get("FAKE_WORKER_DESKTOP", "[]") + "\n")
     elif remote_command == "mise --version":
         sys.stdout.write(os.environ.get("FAKE_WORKER_MISE_VERSION", "mise 2026.1.0") + "\n")
 

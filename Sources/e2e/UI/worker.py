@@ -32,13 +32,16 @@ def capture(*cmd):
     return subprocess.check_output(cmd, text=True).strip()
 
 def check():
-    if capture("stat", "-f", "%Su", "/dev/console") != capture("id", "-un"):
-        raise ValueError("SSH user must be signed in at the worker console")
+    """The Xcode version and the desktop problems that leave a session possible."""
+    problems = desktop_problems()
+    for found in problems:
+        if found["stopsSessions"]:
+            raise ValueError(found["problem"] + "; " + found["hint"])
     runners = [p for p in capture("ps", "-axo", "comm=").splitlines()
                if re.search(r"-Runner\.app/Contents/MacOS/.*-Runner$", p)]
     if runners:
         raise ValueError("Test runner active on the worker: " + runners[0])
-    return capture("xcodebuild", "-version")
+    return capture("xcodebuild", "-version"), problems
 
 def runner_alive(session):
     pidfile = session / "pid"
@@ -233,7 +236,7 @@ def start(expected, lock_fd):
                 return wait_for_start(session)
         raise ValueError("Existing session " + session.name + ": use status and coordinate with its owner")
     screen = take_screen(expected)
-    version = check()
+    version, _ = check()
     config = launch.copy()
     if "appPath" in config:
         app = Path(config["appPath"]).resolve(strict=True)
@@ -312,7 +315,11 @@ def run(lock_fd):
     if action == "check":
         if expected is not None or args:
             raise ValueError("check takes no arguments")
-        return {"xcode": check()}
+        version, problems = check()
+        reply = {"xcode": version}
+        if problems:
+            reply["warnings"] = [found["problem"] + "; " + found["hint"] for found in problems]
+        return reply
     if action == "status" and args:
         raise ValueError("Use e2e ui [--session ID] status")
     if expected is None:

@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import plistlib
 import shlex
 import signal
 import subprocess
@@ -797,12 +798,49 @@ class SessionTests(unittest.TestCase):
                 self.assertEqual(json.loads(ended.stdout)["quitError"], NO_APP_RECORD)
                 self.assertEqual(json.loads(self.ui("status").stdout), {"session": None})
 
-    def start_environment(self):
+    def test_check_and_start_refuse_a_locked_screen(self):
+        env = self.start_environment(screen_locked=True)
+        for arguments in (("check",), KEYED_START):
+            with self.subTest(arguments=arguments):
+                refused = self.ui(*arguments, env=env)
+                self.assertEqual((refused.returncode, refused.stdout), (1, ""))
+                self.assertEqual(refused.stderr.splitlines()[-1], "The worker's screen is locked; unlock it, and turn off the "
+                                 "password after sleep or screen saver in System Settings > Lock Screen")
+        self.assertEqual(json.loads(self.ui("status", env=env).stdout), {"session": None})
+
+    def test_check_warns_about_settings_that_a_session_can_start_with(self):
+        env = self.start_environment()
+        self.assertEqual(json.loads(self.ui("check", env=env).stdout), {"xcode": "Fake Xcode"})
+        user = subprocess.check_output(["id", "-un"], text=True).strip()
+        automation = ("UI automation on the worker asks for a password; run `automationmodetool "
+                      "enable-automationmode-without-authentication` on the worker as an administrator")
+        autologin = (f"The worker does not sign in {user} automatically, so UI tests fail after a restart until someone "
+                     f"signs in; choose {user} for automatic login in System Settings > Users & Groups")
+        for settings, warnings in [
+            ({"FAKE_AUTOMATION": "requires"}, [automation]),
+            ({"FAKE_AUTOLOGIN": ""}, [autologin]),
+            ({"FAKE_AUTOLOGIN": "someone-else"}, [autologin]),
+        ]:
+            with self.subTest(settings=settings):
+                checked = self.ui("check", env=dict(env, **settings))
+                self.assertEqual(checked.returncode, 0, checked.stderr)
+                self.assertEqual(json.loads(checked.stdout), {"xcode": "Fake Xcode", "warnings": warnings})
+        started = self.ui(*KEYED_START, env=dict(env, FAKE_AUTOMATION="requires", FAKE_AUTOLOGIN=""))
+        self.assertEqual(started.returncode, 0, started.stderr)
+
+    def start_environment(self, screen_locked=False):
+        login = {"kCGSSessionOnConsoleKey": True}
+        if screen_locked:
+            login["CGSSessionScreenIsLocked"] = True
+        (self.root / "ioreg.plist").write_bytes(plistlib.dumps({"IOConsoleUsers": [login]}))
         tools = self.root / "bin"
         tools.mkdir()
         stubs = {
             "stat": 'id -un',
             "ps": ':',
+            "ioreg": f"cat {shlex.quote(str(self.root / 'ioreg.plist'))}",
+            "automationmodetool": 'echo "This device ${FAKE_AUTOMATION:-DOES NOT REQUIRE} user authentication to enable Automation Mode."',
+            "defaults": 'echo "${FAKE_AUTOLOGIN-$(id -un)}"',
             "xcodebuild": f"exec {shlex.quote(sys.executable)} {shlex.quote(__file__)} --fake-xcodebuild \"$@\"",
         }
         for name, body in stubs.items():

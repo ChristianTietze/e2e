@@ -53,6 +53,7 @@ Source map:
 | `Sources/e2e/Interruption.swift`                                         | SIGINT and SIGTERM taken over for a run or `ui`; `Interrupted` with its exit code                                    |
 | `Sources/e2e/ProjectCommandGroup.swift`                                  | the project command's process group on the worker: recorded by execute, ended for an interrupted run                 |
 | `Sources/e2e/ScratchFolder.swift`                                        | the project command's `TMPDIR` on the worker: set up and deleted by execute's shell line                             |
+| `Sources/e2e/UI/desktop.py`                                              | what about the worker's desktop gets in the way of UI tests, for `doctor` and `ui check`                             |
 | `Sources/e2e/WorkerDisk.swift`                                           | free space on the worker, for a run's warning and `doctor`                                                           |
 | `Sources/e2e/SSHRsync.swift`                                             | deterministic ssh/rsync argv rendering                                                                               |
 | `Sources/e2e/ProcessRunner.swift`                                        | subprocess execution                                                                                                 |

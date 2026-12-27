@@ -80,7 +80,7 @@ def refusal_actions(reply, recovery_options):
     return actions
 
 
-command = "python3 -c " + shlex.quote((root / "worker.py").read_text())
+command = "python3 -c " + shlex.quote("\n".join((root / name).read_text() for name in ("desktop.py", "worker.py")))
 reply = json.loads(ssh(command, input=json.dumps(payload), stdout=subprocess.PIPE, text=True).stdout)
 if recovery_options is not None and "refusal" in reply:
     reply.update(cwd=cwd, actions=refusal_actions(reply, recovery_options))

@@ -132,7 +132,40 @@ enum DoctorCommand {
             await reportDiskSpace(config: config, workerRoot: workerRoot, outputRunner: outputRunner, statusWriter: statusWriter)
         }
 
+        // h) worker desktop, which only UI tests need, so it never fails the check
+        if sshPreflight != 0 {
+            statusWriter("[-] worker desktop (skipped: no SSH connection)")
+        } else {
+            await reportDesktop(config: config, outputRunner: outputRunner, statusWriter: statusWriter)
+        }
+
         return hasFailure ? 1 : 0
+    }
+
+    private struct DesktopProblem: Decodable {
+        let problem: String
+        let hint: String
+    }
+
+    private static func reportDesktop(config: E2EConfig, outputRunner: OutputRunner, statusWriter: StatusWriter) async {
+        let script = Bundle.module.resourceURL!.appendingPathComponent("UI/desktop.py")
+        guard let source = try? String(contentsOf: script, encoding: .utf8) else {
+            statusWriter("[-] worker desktop (unknown: \(script.path) is not readable)")
+            return
+        }
+        let command = "python3 -c \(SSHRsync.shellQuote(source + "\nprint(json.dumps(desktop_problems()))"))"
+        let result = await safeRunOutput(SSHRsync.sshArgs(config: config, remoteCommand: command), outputRunner: outputRunner)
+        guard result.exitCode == 0, let problems = try? JSONDecoder().decode([DesktopProblem].self, from: Data(result.stdout.utf8)) else {
+            statusWriter("[-] worker desktop (unknown: no answer from python3 on the worker)")
+            return
+        }
+        if problems.isEmpty {
+            statusWriter("[x] worker desktop ready for UI tests")
+        }
+        for found in problems {
+            statusWriter("[!] \(found.problem)")
+            statusWriter("    hint: \(found.hint)")
+        }
     }
 
     private static func reportDiskSpace(

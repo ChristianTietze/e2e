@@ -44,7 +44,7 @@ passed=$(xcrun xcresulttool get test-results summary --path "$report" | plutil -
 
 ## Driving the UI
 
-`e2e ui` drives a native app on the worker's desktop through one session. Replies are JSON on stdout. Run `e2e ui --help` for the actions, `e2e ui click -h` for one action, and `e2e ui check` to verify that a session can start. To use another env file, put it before the action, as in `e2e ui --env-file PATH check`.
+`e2e ui` drives a native app on the worker's desktop through one session. Replies are JSON on stdout. Run `e2e ui --help` for the actions, `e2e ui click -h` for one action, and `e2e ui check` to verify that a session can start; its reply may have `warnings` about the worker's settings, for the person who runs the worker. To use another env file, put it before the action, as in `e2e ui --env-file PATH check`.
 
 ### Start
 

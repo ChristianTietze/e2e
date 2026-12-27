@@ -26,8 +26,27 @@ struct DoctorIntegrationTests {
             [x] worker bash: /bin/bash 3.2.57(1)-release
             [x] host/worker xcodebuild -version parity
             [x] worker disk space: 400 GB free of 500 GB
+            [x] worker desktop ready for UI tests
 
             """)
+    }
+
+    @Test
+    func `doctor names desktop problems with their hints and still passes`() async throws {
+        let result = try await e2e.run(["doctor"], environment: [
+            "FAKE_WORKER_DESKTOP": #"[{"problem": "The worker's screen is locked", "hint": "unlock it", "stopsSessions": true}]"#
+        ])
+
+        #expect(result.exitCode == 0)
+        #expect(result.stderr.hasSuffix("[!] The worker's screen is locked\n    hint: unlock it\n"))
+    }
+
+    @Test
+    func `doctor passes when the worker gives no answer about its desktop`() async throws {
+        let result = try await e2e.run(["doctor"], environment: ["FAKE_WORKER_DESKTOP": "xcode-select: note: no developer tools"])
+
+        #expect(result.exitCode == 0)
+        #expect(result.stderr.hasSuffix("[-] worker desktop (unknown: no answer from python3 on the worker)\n"))
     }
 
     @Test
@@ -68,6 +87,7 @@ struct DoctorIntegrationTests {
         #expect(result.stderr.contains("[-] worker tool reachable: mise (skipped: no SSH connection)"))
         #expect(result.stderr.contains("[-] host/worker xcodebuild -version parity (skipped: no SSH connection)"))
         #expect(result.stderr.contains("[-] worker bash (skipped: no SSH connection)"))
+        #expect(result.stderr.contains("[-] worker desktop (skipped: no SSH connection)"))
         #expect(!result.stderr.contains("on the worker"))
     }
 }

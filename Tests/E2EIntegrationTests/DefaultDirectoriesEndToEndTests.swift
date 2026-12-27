@@ -231,9 +231,10 @@ struct DefaultDirectoriesEndToEndTests {
             [-] worker bash (skipped: E2E_WORKER_ROOT not set)
             [-] host/worker xcodebuild -version parity (skipped: E2E_WORKER_ROOT not set)
             [-] worker disk space (skipped: E2E_WORKER_ROOT not set)
+            [x] worker desktop ready for UI tests
 
             """)
-        #expect(result.fakeCalls.filter { $0.tool == "ssh" }.map(\.phase) == ["preflight"])
+        #expect(result.fakeCalls.filter { $0.tool == "ssh" }.map(\.phase) == ["preflight", "doctor"])
     }
 
     @Test

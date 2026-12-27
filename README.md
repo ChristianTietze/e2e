@@ -78,8 +78,9 @@ Runs a checklist that validates your setup end-to-end:
 | 7 | `host/worker xcodebuild -version parity` | compares `xcodebuild -version` output; fails on mismatch                             |
 | 8 | `worker disk space`                      | reads the free space on the worker root's disk; never fails                          |
 | 9 | `worker bash: PATH VERSION`              | names the `bash` that project commands get over SSH; never fails                     |
+| 10 | `worker desktop ready for UI tests`     | looks for a signed-in user, a locked screen, UI automation that asks for a password, and missing automatic login; never fails |
 
-Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint), `[-]` (skipped) or `[!]` (low disk space, followed by the largest folders next to the worker root and Derived Data, with the date the folder itself, not a file in it, last changed). Checks 5 and 7 to 9 are for runs: without `E2E_WORKER_ROOT` they are skipped with `(skipped: E2E_WORKER_ROOT not set)`, and `doctor` still checks the connection. When SSH is unreachable, the worker checks are skipped rather than reported as missing tools:
+Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint), `[-]` (skipped) or `[!]` (worth knowing, without failing `doctor`: a problem of the worker's desktop followed by a hint, or low disk space followed by the largest folders next to the worker root and Derived Data, with the date the folder itself, not a file in it, last changed). Checks 5 and 7 to 9 are for runs: without `E2E_WORKER_ROOT` they are skipped with `(skipped: E2E_WORKER_ROOT not set)`, and `doctor` still checks the connection. When SSH is unreachable, the worker checks are skipped rather than reported as missing tools:
 
 ```
 [x] config loaded
@@ -95,6 +96,7 @@ Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint), `[-]
 [-] worker bash (skipped: no SSH connection)
 [-] host/worker xcodebuild -version parity (skipped: no SSH connection)
 [-] worker disk space (skipped: no SSH connection)
+[-] worker desktop (skipped: no SSH connection)
 ```
 
 Exits `0` when all checks pass, `1` if any check fails.
@@ -300,6 +302,8 @@ Each entry in the ordered `actions` array has a `purpose`, a `destructive` flag,
 While the request stays unresolved, use `inspect_app` to check the worker desktop or the app's saved state before cleanup. Use destructive `abort` only after inspection and an explicit caller choice while fresh status shows the same request is unknown and the test runner is alive. Use `stop` when fresh status shows the same request and an ended test runner, after inspection if the request remains unresolved. In that case `stop` collects the session archive and releases the session. Replaying a request always requires a separate caller decision.
 
 `stop` leaves the app running on the worker. `stop --quit` force-quits it first, whether `start` got `--app` or `--bundle-id`: its unsaved changes are lost, and it cannot clean up after itself. It also works after the test runner has ended, for example at the idle timeout: the session records the process it launched, and only that process is quit. `abort` leaves the app running too, and `abort --quit` force-quits it once the test runner is gone. The session ends and the archive comes back in any case. When the app may still be running, for example because its process is unknown, the reply still exits 0 but has `quitError`.
+
+`e2e ui check` and `start` refuse a worker whose screen is locked or whose SSH user is not signed in at the console. The reply of `check` has a `warnings` array when UI automation asks for a password or the worker does not sign in the user automatically; a session may still start.
 
 From a configured project run `e2e ui check`, then `e2e ui start --bundle-id com.apple.TextEdit`. Save the session ID returned by start. With that ID in `SID`, run `e2e ui --session "$SID" key cmd+n`, `e2e ui --session "$SID" type "e2e smoke text"`, then `e2e ui --session "$SID" observe` to retrieve the tree and screenshot. Run `e2e ui --session "$SID" stop --quit` to quit TextEdit and collect the session archive. Use `observe --tree-only` to return the accessibility tree without capturing or transferring a PNG. `click` and `read` select one element: `--id IDENTIFIER` by its accessibility identifier, `--text TEXT` by a title or label equal to the text, ignoring surrounding whitespace (observe prints both as `title:` and `label:`). A selector that matches several elements sends no input and lists up to five matches, each by identifier, title and label. When any match lies in a window, it lists only matches in windows, each with its window title, and counts the rest, such as menu bar items, in a last `(N more not shown)` line; matches outside windows are listed only when none lies in a window. `read` returns the first non-empty of the element's value, title and label. `click --secondary` sends a secondary click (right-click) to the element or point; choose an item of the context menu it opens with `click --text`. An item the menu bar also has, such as Cut or Copy, matches twice; pick the context menu's one by the identifier the error lists for it in a window, with `click --id`. Run `e2e ui click --help` for selector syntax or `e2e ui --help` for all actions. Set a session timeout with `start --idle SECONDS` (default 1800). Use `e2e ui --env-file PATH ACTION` when the project config lives elsewhere.
 

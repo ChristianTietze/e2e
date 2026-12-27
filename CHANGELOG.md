@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `doctor` names the worker's `bash` and its version. (#43)
+- `doctor` marks with `[!]` what gets in the way of UI tests on the worker: no signed-in user, a locked screen, UI automation that asks for a password, or no automatic login. None of them changes the exit code. (#34, #37)
+- The reply of `e2e ui check` has a `warnings` array when UI automation asks for a password or automatic login is missing. (#37)
+
+### Changed
+
+- `e2e ui check` and `start` refuse a worker whose screen is locked. (#34)
 
 ## [0.17.0] - 2026-12-27
 
