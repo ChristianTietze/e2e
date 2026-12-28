@@ -605,7 +605,7 @@ class SessionTests(unittest.TestCase):
              ["--screenshot", "click", "--secondary", "--point", "10.0", "20.5"]),
             (("key", "cmd+x", "--screenshot"), ["--screenshot", "key", "cmd+x"]),
             (("drag", "--from", "12", "30", "--to", "45", "30", "--screenshot"),
-             ["--screenshot", "drag", "--from", "12", "30", "--to", "45", "30"]),
+             ["--screenshot", "drag", "--from", "12.0", "30.0", "--to", "45.0", "30.0"]),
         ]
         for index, (action, request) in enumerate(requests):
             with self.subTest(action=action):
@@ -720,6 +720,51 @@ class SessionTests(unittest.TestCase):
                                  f"cannot press {action[1]}; stop it, then start a new session.")
                 self.assertFalse((session / "request-1").exists())
         self.assertEqual(self.ui("--session", CURRENT, "key", "cmd+d").returncode, 0)
+
+    def test_hover_writes_the_request_the_driver_reads(self):
+        line = ("--from", "12", "30.5", "--to", "45", "30")
+        sent = ("--from", "12.0", "30.5", "--to", "45.0", "30.0")
+        for number, (operands, request) in enumerate([
+            (("--id", "Row"), ["hover", "--id", "Row"]),
+            (("--text", "--screenshot"), ["hover", "--text", "--screenshot"]),
+            (("--point", "10", "20.50"), ["hover", "--point", "10.0", "20.5"]),
+            (("--point", "10", "20.50", "--screenshot"), ["--screenshot", "hover", "--point", "10.0", "20.5"]),
+            (line, ["hover", *sent, "--steps", "10"]),
+            ((*line, "--screenshot"), ["--screenshot", "hover", *sent, "--steps", "10"]),
+            (("--from", " 12", "3_0.5", "--to", "45", "3e1"), ["hover", *sent, "--steps", "10"]),
+            ((*line, "--steps", "1"), ["hover", *sent, "--steps", "1"]),
+            ((*line, "--steps", "100", "--screenshot"), ["--screenshot", "hover", *sent, "--steps", "100"]),
+        ]):
+            with self.subTest(operands=operands):
+                session = self.live_session("7", name="worker-%d" % number)
+                (self.worker / "test-output" / "window-1.png").write_bytes(WINDOW_PNG)
+                hovered = self.ui("--session", CURRENT, "hover", *operands)
+                self.assertEqual(hovered.returncode, 0, hovered.stderr)
+                self.assertEqual(json.loads((session / "request-1").read_text()), request)
+
+    def test_worker_refuses_malformed_hover_operands(self):
+        session = self.live_session("7")
+        line = ("--from", "12", "30.5", "--to", "45", "30")
+        for operands in [
+            (), ("--point", "10"), ("--point", "10", "inf"), ("--secondary", "--id", "Row"), line[:3], (*line[:5], "x"),
+            (*line, "--steps"), (*line, "--steps", "0"), (*line, "--steps", "101"), (*line, "--steps", "2.5"), (*line, "--steps", "05"),
+            (*line, "--pace", "2"), ("--steps", "2", *line), ("--id", "Row", "--steps", "2"),
+        ]:
+            with self.subTest(operands=operands):
+                refused = self.ui("--session", CURRENT, "hover", *operands)
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertEqual(refused.stderr.strip(), "Invalid action arguments; see e2e ui --help")
+                self.assertFalse((session / "request-1").exists())
+
+    def test_a_session_started_by_an_older_driver_refuses_to_hover(self):
+        session = self.live_session("6")
+        for operands in (("--id", "Row"), ("--point", "1", "2", "--screenshot"), ("--from", "1", "2", "--to", "3", "4")):
+            with self.subTest(operands=operands):
+                refused = self.ui("--session", CURRENT, "hover", *operands)
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertEqual(refused.stderr.strip(), f"Session {CURRENT} was started by an older e2e, whose driver "
+                                 "cannot hover; stop it, then start a new session.")
+                self.assertFalse((session / "request-1").exists())
 
     def test_a_session_started_by_an_older_driver_refuses_to_quit_the_app(self):
         session = self.live_session("4")

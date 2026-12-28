@@ -1,10 +1,10 @@
 import Foundation
 
 private enum UIAction: String, CaseIterable {
-    case check, start, status, observe, click, drag, read, type, key, relaunch, stop, abort
+    case check, start, status, observe, click, hover, drag, read, type, key, relaunch, stop, abort
 
     static let screenshotHelp = """
-        Add --screenshot after the operands of click, type, key or drag to capture the first available window
+        Add --screenshot after the operands of click, hover, drag, type or key to capture the first available window
         after input. A successful input reply includes ok, session, and request. When capture and transfer
         succeed, screenshot is the absolute PNG path. A capture or transfer failure after delivery adds
         screenshotError and still exits 0.
@@ -19,7 +19,7 @@ private enum UIAction: String, CaseIterable {
 
     var supportsScreenshot: Bool {
         switch self {
-        case .click, .type, .key, .drag: return true
+        case .click, .hover, .drag, .type, .key: return true
         default: return false
         }
     }
@@ -29,6 +29,7 @@ private enum UIAction: String, CaseIterable {
         case .start: return "start [--request-id KEY] (--bundle-id ID | --app WORKER_PATH) [--idle SECONDS] [-- ARGS...]"
         case .observe: return "observe [--tree-only]"
         case .click: return "click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y) [--screenshot]"
+        case .hover: return "hover (--id IDENTIFIER | --text TEXT | --point X Y | --from X Y --to X Y [--steps N]) [--screenshot]"
         case .drag: return "drag --from X Y --to X Y [--screenshot] (points from the first window’s top-left)"
         case .read: return "read (--id IDENTIFIER | --text TEXT)"
         case .type: return "type TEXT [--screenshot]"
@@ -71,6 +72,12 @@ private enum UIAction: String, CaseIterable {
                 + "Choose an item of the context menu it opens with click --text. An item the menu bar also has,\n"
                 + "such as Cut or Copy, matches twice; click the context menu's one with --id and the identifier\n"
                 + "the error lists for it in a window.\n" + several + "\n\n" + Self.screenshotHelp
+        case .hover:
+            return synopsis + "\n\nMoves the pointer without pressing a button.\n\n" + selectors
+                + "\n--point X Y, --from X Y and --to X Y count points from the top-left corner of the app's first window.\n"
+                + "--from X Y --to X Y moves to the first point and from there to the second in N equal steps, 1 to 100,\n"
+                + "10 without --steps. Every step takes about 0.15 seconds, so more steps move more slowly.\n"
+                + several + "\n\n" + Self.screenshotHelp
         case .read:
             return synopsis + "\n\n" + selectors + "\n" + several
                 + "\nread returns the first non-empty of the element's value, title and label."
@@ -99,26 +106,43 @@ private enum UIAction: String, CaseIterable {
                 options: .regularExpression
             ) != nil
         case .drag:
-            return operands.count == 6 && operands[0] == "--from" && operands[3] == "--to"
-                && [1, 2, 4, 5].allSatisfy { Double(operands[$0])?.isFinite == true }
+            return Self.isLine(operands[...])
+        case .hover:
+            guard operands.first == "--from" else { return try Self.isTarget(operands[...], allowsPoint: true) }
+            guard operands.count == 8 else { return Self.isLine(operands[...]) }
+            return Self.isLine(operands.prefix(6)) && operands[6] == "--steps"
+                && operands[7].range(of: #"^(?:[1-9][0-9]?|100)\z"#, options: .regularExpression) != nil
         case .click, .read:
             let secondary = operands.first == "--secondary"
             if secondary, self == .read {
                 throw CLI.UsageError(message: "read does not take --secondary")
             }
-            let selector = operands.dropFirst(secondary ? 1 : 0)
-            for index in stride(from: selector.startIndex, to: selector.endIndex, by: 2) {
-                try RetiredName.refuseFlag(selector[index], in: .uiSelector)
-            }
-            if self == .click, selector.first == "--point" {
-                return selector.count == 3 && selector.dropFirst().allSatisfy { Double($0)?.isFinite == true }
-            }
-            return selector.count == 2 && ["--id", "--text"].contains(selector.first)
+            return try Self.isTarget(operands.dropFirst(secondary ? 1 : 0), allowsPoint: self == .click)
         case .start:
             // argparse on the worker owns the launch options and fixture separator.
             return !operands.isEmpty
         }
     }
+
+    /// Whether the operands are `--id IDENTIFIER`, `--text TEXT` or, where allowed, `--point X Y`.
+    private static func isTarget(_ operands: ArraySlice<String>, allowsPoint: Bool) throws(CLI.UsageError) -> Bool {
+        for index in stride(from: operands.startIndex, to: operands.endIndex, by: 2) {
+            try RetiredName.refuseFlag(operands[index], in: .uiSelector)
+        }
+        if allowsPoint, operands.first == "--point" {
+            return operands.count == 3 && operands.dropFirst().allSatisfy(isCoordinate)
+        }
+        return operands.count == 2 && ["--id", "--text"].contains(operands.first)
+    }
+
+    /// Whether the operands are `--from X Y --to X Y`.
+    private static func isLine(_ operands: ArraySlice<String>) -> Bool {
+        let operands = Array(operands)
+        return operands.count == 6 && operands[0] == "--from" && operands[3] == "--to"
+            && [1, 2, 4, 5].allSatisfy { isCoordinate(operands[$0]) }
+    }
+
+    private static func isCoordinate(_ operand: String) -> Bool { Double(operand)?.isFinite == true }
 }
 
 extension CLI {

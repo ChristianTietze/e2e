@@ -1,6 +1,16 @@
 import AppKit
 import XCTest
 
+/// An element or a point that takes pointer input.
+@MainActor private protocol PointerTarget {
+    func click()
+    func rightClick()
+    func hover()
+}
+
+extension XCUIElement: PointerTarget {}
+extension XCUICoordinate: PointerTarget {}
+
 final class WorkerDriver: XCTestCase {
     private struct Config: Decodable {
         let appPath: String?
@@ -51,6 +61,19 @@ final class WorkerDriver: XCTestCase {
                 if !args.contains("--tree-only"), let png = Self.windowScreenshot(app: app) {
                     try png.write(to: output.appendingPathComponent("window-\(request).png"))
                 }
+            case "hover" where args[1] == "--from":
+                let window = app.windows.firstMatch
+                if window.exists {
+                    let origin = window.coordinate(withNormalizedOffset: .zero)
+                    let (startX, startY, endX, endY) = (Double(args[2])!, Double(args[3])!, Double(args[5])!, Double(args[6])!)
+                    let steps = Int(args[8])!
+                    for step in 0...steps {
+                        let part = Double(step) / Double(steps)
+                        origin.withOffset(CGVector(dx: startX + (endX - startX) * part, dy: startY + (endY - startY) * part)).hover()
+                    }
+                } else {
+                    reply = ["error": "No window to hover in"]
+                }
             case "drag":
                 let window = app.windows.firstMatch
                 if window.exists {
@@ -76,16 +99,22 @@ final class WorkerDriver: XCTestCase {
                 app.typeKey(named[key]?.rawValue ?? key, modifierFlags: flags)
             default:
                 let secondary = args[1] == "--secondary"
+                func point(at target: any PointerTarget) {
+                    switch args[0] {
+                    case "hover": target.hover()
+                    case _ where secondary: target.rightClick()
+                    default: target.click()
+                    }
+                }
                 switch Target(Array(args.dropFirst(secondary ? 2 : 1))) {
                 case nil:
                     reply = ["error": "Point coordinates must be finite numbers"]
                 case .point(let offset)?:
                     let window = app.windows.firstMatch
                     if window.exists {
-                        let point = window.coordinate(withNormalizedOffset: .zero).withOffset(offset)
-                        if secondary { point.rightClick() } else { point.click() }
+                        point(at: window.coordinate(withNormalizedOffset: .zero).withOffset(offset))
                     } else {
-                        reply = ["error": "No window to click in, and no input was sent. --point counts from the app's first window; select a menu bar item with --id or --text."]
+                        reply = ["error": "No window to \(args[0]) in, and no input was sent. --point counts from the app's first window; select a menu bar item with --id or --text."]
                     }
                 case .element(let flag, let value)?:
                     let predicate = Self.selectorPredicate(flag: flag, value: value)
@@ -96,15 +125,13 @@ final class WorkerDriver: XCTestCase {
                         if matches.isEmpty && flag == "--text" {
                             hint += " --text matches an element whose title: or label: in the tree equals the text, ignoring surrounding whitespace; value and placeholder are not compared."
                         } else if !matches.isEmpty {
-                            hint = "No input was sent. Select one by its identifier with --id, or click it with --point X Y from the window's top-left corner; observe --tree-only shows identifiers."
+                            hint = "No input was sent. Select one by its identifier with --id\(args[0] == "read" ? "" : ", or give --point X Y from the window's top-left corner"); observe --tree-only shows identifiers."
                         }
                         let samples = Self.matchSummaries(app: app, predicate: predicate, total: matches.count)
                         reply = ["error": (["Found \(matches.count) matches for \(selector). \(hint)"] + samples).joined(separator: "\n")]
                     } else if args[0] == "read" {
                         reply["ok"] = Self.readableText(matches[0])
-                    } else if secondary {
-                        matches[0].rightClick()
-                    } else { matches[0].click() }
+                    } else { point(at: matches[0]) }
                 }
             }
             try JSONEncoder().encode(reply).write(to: output.appendingPathComponent("receipt-\(request)"), options: .atomic)
@@ -166,7 +193,7 @@ final class WorkerDriver: XCTestCase {
         try Data(failure.utf8).write(to: output.appendingPathComponent("screenshot-error-\(request)"), options: .atomic)
     }
 
-    /// What a click or read request selects.
+    /// What a click, hover or read request selects.
     enum Target {
         /// Points from the top-left corner of the app's first window.
         case point(CGVector)

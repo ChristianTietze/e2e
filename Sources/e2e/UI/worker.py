@@ -24,7 +24,8 @@ active = root / "active"
 SCREENSHOT_DRIVER = 4
 QUIT_DRIVER = 5
 NAVIGATION_KEYS_DRIVER = 6
-DRIVER = str(NAVIGATION_KEYS_DRIVER)
+HOVER_DRIVER = 7
+DRIVER = str(HOVER_DRIVER)
 NAVIGATION_KEYS = ("up", "down", "left", "right", "home", "end", "pageup", "pagedown")
 SCREENSHOT = "--screenshot"
 payload = json.load(sys.stdin)
@@ -275,6 +276,28 @@ def start(expected, lock_fd):
         )
     return wait_for_start(session, proc)
 
+def finite_numbers(operands):
+    """The operands as finite numbers, or None when one is not."""
+    try:
+        numbers = [float(value) for value in operands]
+    except ValueError:
+        return None
+    return numbers if all(map(math.isfinite, numbers)) else None
+
+def line_request(operands):
+    """`--from X Y --to X Y` as the driver reads it, or None when the operands are something else."""
+    if len(operands) != 6 or operands[0] != "--from" or operands[3] != "--to":
+        return None
+    coordinates = finite_numbers(operands[1:3] + operands[4:])
+    return ["--from", *map(repr, coordinates[:2]), "--to", *map(repr, coordinates[2:])] if coordinates else None
+
+def target_request(operands, allows_point):
+    """The operands of an element or a point as the driver reads them, or None when they are neither."""
+    if allows_point and len(operands) == 3 and operands[0] == "--point":
+        coordinates = finite_numbers(operands[1:])
+        return ["--point", *map(repr, coordinates)] if coordinates else None
+    return operands if len(operands) == 2 and operands[0] in ("--id", "--text") else None
+
 def numbered_request(action, operands):
     if action == "observe":
         valid = operands in ([], ["--tree-only"])
@@ -288,24 +311,17 @@ def numbered_request(action, operands):
         valid = len(operands) == 1 and re.fullmatch(
             r"(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|%s|[^+])" % "|".join(NAVIGATION_KEYS), operands[0])
     elif action == "drag":
-        valid = len(operands) == 6 and operands[0] == "--from" and operands[3] == "--to"
-        if valid:
-            try:
-                valid = all(math.isfinite(float(operands[i])) for i in (1, 2, 4, 5))
-            except ValueError:
-                valid = False
-    elif action in ("read", "click"):
+        line = line_request(operands)
+        return [action, *line] if line else None
+    elif action == "hover" and operands[:1] == ["--from"]:
+        steps = operands[6:] or ["--steps", "10"]
+        line = line_request(operands[:6])
+        valid = line and len(steps) == 2 and steps[0] == "--steps" and re.fullmatch(r"[1-9][0-9]?|100", steps[1])
+        return [action, *line, *steps] if valid else None
+    elif action in ("read", "click", "hover"):
         button = operands[:1] if action == "click" and operands[:1] == ["--secondary"] else []
-        selector = operands[len(button):]
-        if action == "click" and len(selector) == 3 and selector[0] == "--point":
-            try:
-                coordinates = [float(value) for value in selector[1:]]
-            except ValueError:
-                return None
-            if all(map(math.isfinite, coordinates)):
-                return [action, *button, "--point", *map(repr, coordinates)]
-            return None
-        valid = len(selector) == 2 and selector[0] in ("--id", "--text")
+        target = target_request(operands[len(button):], allows_point=action != "read")
+        return [action, *button, *target] if target else None
     else:
         valid = False
     return [action, *operands] if valid else None
@@ -325,6 +341,9 @@ def refuse_older_driver(session, request, screenshot_requested):
     if request[0] == "key" and request[1].split("+")[-1] in NAVIGATION_KEYS and driver < NAVIGATION_KEYS_DRIVER:
         raise ValueError(f"Session {session.name} was started by an older e2e, whose driver cannot press "
                          f"{request[1]}; stop it, then start a new session.")
+    if request[0] == "hover" and driver < HOVER_DRIVER:
+        raise ValueError(f"Session {session.name} was started by an older e2e, whose driver cannot hover; "
+                         "stop it, then start a new session.")
 
 def run(lock_fd):
     expected = payload.get("session")
@@ -417,7 +436,7 @@ def run(lock_fd):
         raise ValueError(f"Screenshot capture for request {number} is still in progress; "
                          f"retry after it completes or run e2e ui --session {session.name} abort if it stays stuck")
     request = numbered_request(action, args)
-    screenshot_requested = (request is None and action in ("click", "type", "key", "drag")
+    screenshot_requested = (request is None and action in ("click", "hover", "drag", "type", "key")
                             and args[-1:] == [SCREENSHOT])
     if screenshot_requested:
         request = numbered_request(action, args[:-1])
