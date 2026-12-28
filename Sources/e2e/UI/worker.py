@@ -308,6 +308,19 @@ def numbered_request(action, operands):
         valid = False
     return [action, *operands] if valid else None
 
+def refuse_older_driver(session, request, screenshot_requested):
+    """Raises when the driver that the session started with cannot carry out the request."""
+    driver = int((session / "driver").read_text())
+    if screenshot_requested and driver < SCREENSHOT_DRIVER:
+        raise ValueError(f"Session {session.name} has no post-input screenshot support; "
+                         "stop it, then start a new session.")
+    if request == ["stop", "--quit"] and driver < QUIT_DRIVER:
+        raise ValueError(f"Session {session.name} was started by an older e2e, whose driver cannot quit the app; "
+                         "stop it without --quit.")
+    if request[:2] == ["click", "--secondary"] and driver == 2:
+        raise ValueError(f"Session {session.name} was started by e2e 0.8, whose driver has no secondary click; "
+                         "stop it, then start a new session.")
+
 def run(lock_fd):
     expected = payload.get("session")
     if action == "_release":
@@ -405,18 +418,10 @@ def run(lock_fd):
         request = numbered_request(action, args[:-1])
     if request is None:
         raise ValueError("Invalid action arguments; see e2e ui --help")
+    refuse_older_driver(session, request, screenshot_requested)
     if screenshot_requested:
-        if int((session / "driver").read_text()) < SCREENSHOT_DRIVER:
-            raise ValueError(f"Session {session.name} has no post-input screenshot support; "
-                             "stop it, then start a new session.")
         # A leading marker in the numbered request is distinct from any literal operand.
         request = [SCREENSHOT, *request]
-    elif request == ["stop", "--quit"] and int((session / "driver").read_text()) < QUIT_DRIVER:
-        raise ValueError(f"Session {session.name} was started by an older e2e, whose driver cannot quit the app; "
-                         "stop it without --quit.")
-    elif request[:2] == ["click", "--secondary"] and (session / "driver").read_text() == "2":
-        raise ValueError(f"Session {session.name} was started by e2e 0.8, whose driver has no secondary click; "
-                         "stop it, then start a new session.")
     number += 1
     temp = session / "pending"
     temp.write_text(json.dumps(request))
