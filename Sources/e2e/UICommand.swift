@@ -33,7 +33,7 @@ private enum UIAction: String, CaseIterable {
         case .read: return "read (--id IDENTIFIER | --text TEXT)"
         case .type: return "type TEXT [--screenshot]"
         case .stop, .abort: return "\(rawValue) [--quit]"
-        case .key: return "key CHORD [--screenshot]  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)"
+        case .key: return "key CHORD [--screenshot]  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape, delete, up, down, left, right, home, end, pageup or pagedown)"
         default: return rawValue
         }
     }
@@ -95,7 +95,7 @@ private enum UIAction: String, CaseIterable {
         case .type: return operands.count == 1
         case .key:
             return operands.count == 1 && operands[0].range(
-                of: #"^(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])\z"#,
+                of: #"^(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|up|down|left|right|home|end|pageup|pagedown|[^+])\z"#,
                 options: .regularExpression
             ) != nil
         case .drag:

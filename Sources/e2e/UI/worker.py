@@ -23,7 +23,9 @@ active = root / "active"
 # Recorded in each session this worker script starts; e2e 0.7 recorded none, e2e 0.8 recorded 2.
 SCREENSHOT_DRIVER = 4
 QUIT_DRIVER = 5
-DRIVER = str(QUIT_DRIVER)
+NAVIGATION_KEYS_DRIVER = 6
+DRIVER = str(NAVIGATION_KEYS_DRIVER)
+NAVIGATION_KEYS = ("up", "down", "left", "right", "home", "end", "pageup", "pagedown")
 SCREENSHOT = "--screenshot"
 payload = json.load(sys.stdin)
 action, *args = payload["args"]
@@ -284,7 +286,7 @@ def numbered_request(action, operands):
         valid = len(operands) == 1
     elif action == "key":
         valid = len(operands) == 1 and re.fullmatch(
-            r"(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|[^+])", operands[0])
+            r"(?:(?:cmd|shift|ctrl|opt)\+)*(?:return|tab|escape|delete|%s|[^+])" % "|".join(NAVIGATION_KEYS), operands[0])
     elif action == "drag":
         valid = len(operands) == 6 and operands[0] == "--from" and operands[3] == "--to"
         if valid:
@@ -320,6 +322,9 @@ def refuse_older_driver(session, request, screenshot_requested):
     if request[:2] == ["click", "--secondary"] and driver == 2:
         raise ValueError(f"Session {session.name} was started by e2e 0.8, whose driver has no secondary click; "
                          "stop it, then start a new session.")
+    if request[0] == "key" and request[1].split("+")[-1] in NAVIGATION_KEYS and driver < NAVIGATION_KEYS_DRIVER:
+        raise ValueError(f"Session {session.name} was started by an older e2e, whose driver cannot press "
+                         f"{request[1]}; stop it, then start a new session.")
 
 def run(lock_fd):
     expected = payload.get("session")

@@ -282,7 +282,7 @@ e2e ui --session ID click [--secondary] (--id IDENTIFIER | --text TEXT | --point
 e2e ui --session ID drag --from X Y --to X Y [--screenshot]
 e2e ui --session ID read (--id IDENTIFIER | --text TEXT)
 e2e ui --session ID type TEXT [--screenshot]
-e2e ui --session ID key CHORD [--screenshot]  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape or delete)
+e2e ui --session ID key CHORD [--screenshot]  (cmd+, shift+, ctrl+, opt+ with a character, return, tab, escape, delete, up, down, left, right, home, end, pageup or pagedown)
 e2e ui --session ID relaunch
 e2e ui --session ID stop [--quit]
 e2e ui --session ID abort [--quit]

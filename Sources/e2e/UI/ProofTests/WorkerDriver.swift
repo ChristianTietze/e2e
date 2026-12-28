@@ -67,7 +67,11 @@ final class WorkerDriver: XCTestCase {
                 var flags: XCUIElement.KeyModifierFlags = []
                 let modifiers: [String: XCUIElement.KeyModifierFlags] = ["cmd": .command, "shift": .shift, "opt": .option, "ctrl": .control]
                 for key in keys.dropLast() { flags.formUnion(modifiers[key]!) }
-                let named: [String: XCUIKeyboardKey] = ["return": .return, "escape": .escape, "tab": .tab, "delete": .delete]
+                let named: [String: XCUIKeyboardKey] = [
+                    "return": .return, "escape": .escape, "tab": .tab, "delete": .delete,
+                    "up": .upArrow, "down": .downArrow, "left": .leftArrow, "right": .rightArrow,
+                    "home": .home, "end": .end, "pageup": .pageUp, "pagedown": .pageDown,
+                ]
                 let key = keys.last!
                 app.typeKey(named[key]?.rawValue ?? key, modifierFlags: flags)
             default:

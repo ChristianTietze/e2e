@@ -701,6 +701,26 @@ class SessionTests(unittest.TestCase):
                          "secondary click; stop it, then start a new session.")
         self.assertFalse((session / "request-1").exists())
 
+    def test_key_presses_navigation_keys_with_and_without_modifiers(self):
+        for number, chord in enumerate(("up", "down", "left", "right", "home", "end", "pageup", "pagedown",
+                                        "cmd+opt+down", "cmd+ctrl+up")):
+            with self.subTest(chord=chord):
+                session = self.live_session("6", name="worker-%d" % number)
+                pressed = self.ui("--session", CURRENT, "key", chord)
+                self.assertEqual(pressed.returncode, 0, pressed.stderr)
+                self.assertEqual(json.loads((session / "request-1").read_text()), ["key", chord])
+
+    def test_a_session_started_by_an_older_driver_refuses_navigation_keys_and_still_presses_others(self):
+        session = self.live_session("5")
+        for action in (("key", "up"), ("key", "cmd+opt+down"), ("key", "cmd+opt+down", "--screenshot")):
+            with self.subTest(action=action):
+                refused = self.ui("--session", CURRENT, *action)
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertEqual(refused.stderr.strip(), f"Session {CURRENT} was started by an older e2e, whose driver "
+                                 f"cannot press {action[1]}; stop it, then start a new session.")
+                self.assertFalse((session / "request-1").exists())
+        self.assertEqual(self.ui("--session", CURRENT, "key", "cmd+d").returncode, 0)
+
     def test_a_session_started_by_an_older_driver_refuses_to_quit_the_app(self):
         session = self.live_session("4")
         refused = self.ui("--session", CURRENT, "stop", "--quit")
