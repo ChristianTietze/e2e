@@ -362,7 +362,7 @@ Prints the releases of `e2e` after the project's `E2E_VERSION`, oldest first, ea
 - `--since X.Y.Z` prints the releases after that one instead, whatever the project says.
 - `--done` sets `E2E_VERSION` in `e2e/project.env` to the installed release and leaves the rest of the file as it is. Run it once the project's scripts and agent instructions match that release. Without an `e2e/project.env` it exits `1`.
 
-In a project whose `E2E_VERSION` is older than the installed `e2e`, or missing, every command that loads the config (`config`, `doctor`, `exec`, `provision`, `lock`, `ui`) prints one line on stderr and then runs as usual:
+In a project whose `E2E_VERSION` is older than the installed `e2e`, or missing, every command that loads the config (`config`, `doctor`, `exec`, `provision`, `lock`, `ui`) prints one line on stderr and then runs as usual. `ui --session ID` calls leave it out, so a script that starts a session does not get it again with every call:
 
 ```
 [e2e] project usages are at 0.10.0, e2e is 0.13.0; run `e2e changelog`
@@ -441,7 +441,7 @@ The project directory is the nearest directory, from the current one upward, tha
 
 The project file is committed, so an ssh key in it is a config error that names the worker file as its place. `E2E_VERSION` is the release that the project's scripts and agent instructions were last checked against. It is read from the project file only, and a value that is not a release, such as `0.13`, is a config error. When it differs from the installed release, [`e2e` says so](#e2e-changelog).
 
-`.e2e.env` is what `e2e/local.env` replaces. It is still read where there is no `e2e/local.env`, and one line on stderr then names the new files. A `.e2e.env` in a subdirectory of a project is not read; from there, `e2e` says so and names `e2e init` as the way to keep that subdirectory a project of its own. To move a project, run `e2e init`, move its keys to their files and delete `.e2e.env`. With a project file, new runs and sessions go to `e2e/history/`; an existing `e2e-history/` stays where it is.
+`.e2e.env` is what `e2e/local.env` replaces. It is still read where there is no `e2e/local.env`, and one line on stderr then names the new files, except from `ui --session ID` calls. A `.e2e.env` in a subdirectory of a project is not read; from there, `e2e` says so and names `e2e init` as the way to keep that subdirectory a project of its own. To move a project, run `e2e init`, move its keys to their files and delete `.e2e.env`. With a project file, new runs and sessions go to `e2e/history/`; an existing `e2e-history/` stays where it is.
 
 Every project on the host reads the worker file, so the ssh keys (`E2E_SSH_HOST`, `E2E_SSH_USER`, `E2E_SSH_PORT`, `E2E_SSH_OPTS`) need to be set only there. It is found through `HOME`. Write it with `config set`:
 

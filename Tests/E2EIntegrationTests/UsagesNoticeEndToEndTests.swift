@@ -6,7 +6,7 @@ import Testing
 struct UsagesNoticeEndToEndTests {
     private static let atOldRelease = "[e2e] project usages are at 0.9.0, e2e is \(Version.current); run `e2e changelog`\n"
     private static let commands = [
-        ["config"], ["config", "E2E_SSH_HOST"], ["config", "NO_SUCH_KEY"], ["doctor"], ["lock", "status"], ["ui", "status"],
+        ["config"], ["config", "E2E_SSH_HOST"], ["config", "NO_SUCH_KEY"], ["doctor"], ["lock", "status"], ["ui", "status"], ["ui", "check"],
         ["exec", "--", "true"], ["exec", "--json", "--", "true"],
         ["provision", "--script", "missing.sh"],
     ]
@@ -108,6 +108,25 @@ struct UsagesNoticeEndToEndTests {
         #expect(result.exitCode == 1)
         #expect(result.stderr == Self.atOldRelease + "error: config: E2E_GUEST_ROOT was renamed to E2E_WORKER_ROOT in 0.8; "
             + "rename it in \(try e2e.workingDirectory())/e2e/project.env\n")
+    }
+
+    @Test(arguments: [["status"], ["type", "x"], ["stop"]])
+    func `ui prints no notices for a call in a session, but still its config errors`(action: [String]) async throws {
+        try e2e.write("E2E_VERSION=0.9.0\n", to: "e2e/project.env")
+        try e2e.write("", to: ".e2e.env")
+
+        let start = try await e2e.run(["ui", "start", "--bundle-id", "com.example.App"])
+        let inSession = try await e2e.run(["ui", "--session", "0123456789abcdef0123456789abcdef"] + action)
+
+        #expect(start.stderr.contains(Self.atOldRelease))
+        #expect(start.stderr.contains(".e2e.env is still read"))
+        #expect(inSession.exitCode == 0)
+        #expect(inSession.stderr == "")
+
+        try e2e.write("E2E_VERSION=0.9.0\nE2E_GUEST_ROOT=/w\n", to: "e2e/project.env")
+        let invalid = try await e2e.run(["ui", "--session", "0123456789abcdef0123456789abcdef"] + action)
+        #expect(invalid.exitCode == 1)
+        #expect(invalid.stderr.hasPrefix("error: config: E2E_GUEST_ROOT was renamed"))
     }
 
     @Test

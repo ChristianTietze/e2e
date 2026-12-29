@@ -238,7 +238,7 @@ extension CLI {
             }
         }
         let prefix = session.map { ["--session", $0] } ?? []
-        return .ui(UIInvocation(options: options, jsonRefusals: jsonRefusals,
+        return .ui(UIInvocation(options: options, jsonRefusals: jsonRefusals, isInSession: session != nil,
                                 actionArguments: prefix + [name] + operands))
     }
 }

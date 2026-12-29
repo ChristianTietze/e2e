@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `e2e ui --session ID` calls no longer print the notices that the project's usages are at another release or that `.e2e.env` has moved. `ui check`, `ui start` and bare `ui status` still do.
+
 ## [0.18.0] - 2026-12-29
 
 ### Added

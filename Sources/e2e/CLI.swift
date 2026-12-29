@@ -51,6 +51,8 @@ struct CLI {
     struct UIInvocation {
         let options: ExecOptions
         let jsonRefusals: Bool
+        /// Whether the call names a session with `--session`.
+        let isInSession: Bool
         let actionArguments: [String]
     }
 
@@ -226,7 +228,7 @@ struct CLI {
             let command = try parse(arguments: arguments)
             switch command {
             case let .ui(invocation):
-                let config = try loadConfig(for: invocation.options)
+                let config = try loadConfig(for: invocation.options, showsNotices: !invocation.isInSession)
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
                 let resource = Bundle.module.resourceURL!.appendingPathComponent("UI/client.py")
@@ -725,36 +727,37 @@ struct CLI {
         return ConfigInvocation(options: options, subcommand: .setInteractive)
     }
 
-    /// `path`, else the env file the project uses, printing the notices about `.e2e.env`.
-    private func envFile(_ path: String?) -> String {
+    /// `path`, else the env file the project uses, printing the notices about `.e2e.env` unless told not to.
+    private func envFile(_ path: String?, showsNotices: Bool = true) -> String {
         if let path {
             return path
         }
         let (path, notices) = ProjectDirectory(containing: FileManager.default.currentDirectoryPath).defaultEnvFile()
-        for notice in notices {
+        for notice in notices where showsNotices {
             fputs("[e2e] \(notice)\n", stderr)
         }
         return path
     }
 
-    /// The sources for the current directory, printing a notice when the project's usages are at another release than this one.
-    private func configSources(envFile: String?) -> ConfigSources {
+    /// The sources for the current directory, printing a notice when the project's usages are at another release than this one,
+    /// and those about `.e2e.env`, unless told not to.
+    private func configSources(envFile: String?, showsNotices: Bool = true) -> ConfigSources {
         let sources = ConfigSources.read(
             environment: ProcessInfo.processInfo.environment,
-            envFilePath: self.envFile(envFile),
+            envFilePath: self.envFile(envFile, showsNotices: showsNotices),
             requiresEnvFile: envFile != nil,
             workingDirectory: FileManager.default.currentDirectoryPath
         )
         // An invalid version or unreadable project file gets no notice, because loading reports it as an error.
-        if let projectFile = sources.projectFile, case let .success(usages) = Result(catching: projectFile.usagesVersion),
+        if showsNotices, let projectFile = sources.projectFile, case let .success(usages) = Result(catching: projectFile.usagesVersion),
            let notice = ChangelogCommand.notice(forUsagesAt: usages) {
             fputs("[e2e] \(notice)\n", stderr)
         }
         return sources
     }
 
-    private func loadConfig(for options: ExecOptions) throws -> E2EConfig {
-        let baseConfig = try ConfigLoader.load(configSources(envFile: options.envFile))
+    private func loadConfig(for options: ExecOptions, showsNotices: Bool = true) throws -> E2EConfig {
+        let baseConfig = try ConfigLoader.load(configSources(envFile: options.envFile, showsNotices: showsNotices))
         let config = applyingExecOverrides(options, to: baseConfig)
         guard FileManager.default.fileExists(atPath: config.hostRoot.path) else {
             throw UsageError(message: "E2E_HOST_ROOT does not exist: \(config.hostRoot.path)")
