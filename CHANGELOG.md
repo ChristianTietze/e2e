@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-29
+
 ### Added
 
 - When a failure in XCTest ended a `ui` session's test runner, such as a click at an element outside the screen, the error, the JSON refusal's `message` and `status` (as `failure`) name it.
