@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- When a failure in XCTest ended a `ui` session's test runner, such as a click at an element outside the screen, the error, the JSON refusal's `message` and `status` (as `failure`) name it.
+
 ### Changed
 
 - `e2e ui --session ID` calls no longer print the notices that the project's usages are at another release or that `.e2e.env` has moved. `ui check`, `ui start` and bare `ui status` still do.

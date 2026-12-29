@@ -19,6 +19,14 @@ from unittest.mock import patch
 CLIENT = Path(__file__).resolve().parents[2] / "Sources/e2e/UI/client.py"
 OLD = "a" * 32
 CURRENT = "b" * 32
+# What xcodebuild logs when an action ends the test; the failure stands for %s.
+FAILED_TEST_LOG = """\
+    t =     4.65s         Synthesize event
+/tmp/ProofTests/WorkerDriver.swift:108: error: -[ProofTests.WorkerDriver testDriveWorkerDesktop] : %s
+    t =     5.00s Tear Down
+Test Case '-[ProofTests.WorkerDriver testDriveWorkerDesktop]' failed (5.258 seconds).
+Test Suite 'WorkerDriver' failed at 2026-12-29 11:14:48.383.
+"""
 KEYED_START = ("start", "--request-id", "TextEdit", "--bundle-id", "com.apple.TextEdit")
 NO_APP_RECORD = "The session has no record of the app's process, so the app may still be running"
 WINDOW_PNG = b"\x89PNG\r\n\x1a\nfixture window bytes"
@@ -85,6 +93,7 @@ def simulate_receipt_wait(worker_root, scenario):
         nonlocal elapsed_tenths
         elapsed_tenths += round(seconds * 10)
         if scenario == "end":
+            (session / "log").write_text(os.environ.get("FAKE_END_LOG", ""))
             (session / "ended").touch()
         if scenario == "boundary" and elapsed_tenths == 600:
             publish_receipt()
@@ -283,6 +292,45 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(refused.stderr.strip(),
                          f"Test runner ended; run e2e ui --session {CURRENT} stop to collect evidence; "
                          "add --quit to quit the app, which may still be running")
+
+    def test_the_failure_that_ended_the_test_runner_is_named(self):
+        failure = "Element Button, {{299.0, 1379.0}, {82.0, 32.0}}, identifier: 'off', title: 'off' is not hittable"
+        logged = FAILED_TEST_LOG % failure
+        session = self.session_waiting_for_its_first_request()
+        ending = dict(os.environ, FAKE_RECEIPT_WAIT="end", FAKE_END_LOG=logged)
+        ended = self.ui("--session", CURRENT, "click", "--id", "off", env=ending)
+        self.assertEqual((ended.returncode, ended.stdout), (1, ""))
+        self.assertEqual(ended.stderr, f"Action outcome unknown; Test runner ended: {failure}; "
+                         "inspect status for this session before issuing another action\n")
+
+        refused = self.ui("--session", CURRENT, "type", "b")
+        self.assertEqual(refused.returncode, 1, refused.stderr)
+        self.assertEqual(refused.stderr.strip(),
+                         f"Test runner ended: {failure}; run e2e ui --session {CURRENT} stop to collect evidence; "
+                         "add --quit to quit the app, which may still be running")
+        structured = self.ui("--json-refusals", "[]", "--session", CURRENT, "type", "b")
+        self.assertEqual(json.loads(structured.stdout)["refusal"], {"code": "runner_ended", "message": f"Test runner ended: {failure}"})
+        self.assertEqual(json.loads(self.ui("--session", CURRENT, "status").stdout)["failure"], failure)
+
+        expected_issue = "/tmp/ProofTests/WorkerDriver.swift:190: error: -[ProofTests.WorkerDriver testDriveWorkerDesktop] : No screenshot\n"
+        for log, failure in [
+            (FAILED_TEST_LOG % "title: '\x1b[31mred\x9b' is not hittable", "title: '?[31mred?' is not hittable"),
+            (FAILED_TEST_LOG % "label: 'first line\nsecond line' is not hittable", "label: 'first line second line' is not hittable"),
+            (expected_issue + FAILED_TEST_LOG % "'off' is not hittable", "'off' is not hittable"),
+            (FAILED_TEST_LOG.replace("    t =     5.00s Tear Down\n", "") % "'off' is not hittable", "'off' is not hittable"),
+        ]:
+            with self.subTest(log=log):
+                (session / "log").write_text(log)
+                self.assertEqual(json.loads(self.ui("--session", CURRENT, "status").stdout)["failure"], failure)
+
+    def test_a_runner_that_ended_without_a_failed_test_names_no_failure(self):
+        passed = (FAILED_TEST_LOG % "Failed to capture a screenshot").replace("' failed ", "' passed ")
+        for name, log in (("no-issue", ""), ("expected-issue", passed)):
+            with self.subTest(log=log):
+                self.session_waiting_for_its_first_request(name)
+                ended = self.ui("--session", CURRENT, "type", "a", env=dict(os.environ, FAKE_RECEIPT_WAIT="end", FAKE_END_LOG=log))
+                self.assertEqual(ended.stderr, "Action outcome unknown; inspect status for this session before issuing another action\n")
+                self.assertNotIn("failure", json.loads(self.ui("--session", CURRENT, "status").stdout))
 
     def test_structured_ended_refusal_preserves_requests_and_recovers_the_archive(self):
         prefix = ["e2e", "ui", "--session", CURRENT]

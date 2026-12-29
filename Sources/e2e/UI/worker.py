@@ -92,6 +92,21 @@ def wait_for_screenshot(session, output, number):
     except (OSError, UnicodeError) as exc:
         return {"screenshotError": f"Could not read screenshot capture: {exc}"}
 
+def runner_failure(session):
+    """The last failure XCTest logged when the session's test failed, on one line without control characters; else None."""
+    logfile = session / "log"
+    log = logfile.read_text(errors="replace") if logfile.exists() else ""
+    # XCTest logs an expected failure like any other, but then lets the test go on.
+    end = re.search(r"^Test Case '-\[.+\]' failed \(", log, re.M)
+    # A failure runs on over the line breaks of an element's title or label, up to the next log entry.
+    failures = re.findall(r"^[^\n]+: error: -\[[^\n]+?\] : (.+?)\n(?=    t = |[^\n]+: error: -\[|\Z)",
+                          log[:end.start()], re.M | re.S) if end else []
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]", "?", failures[-1].replace("\n", " ")) if failures else None
+
+def runner_ended_message(session):
+    failure = runner_failure(session)
+    return "Test runner ended" + (f": {failure}" if failure else "")
+
 def missing_receipt_message(number):
     return f"Request {number} has no receipt and its input may have reached the app"
 
@@ -102,7 +117,7 @@ def request_refusal(session, number, receipt, *, alive, submitted):
     if alive:
         code, message = "missing_receipt", missing_receipt_message(number)
     else:
-        code, message = "runner_ended", "Test runner ended"
+        code, message = "runner_ended", runner_ended_message(session)
     return dict(refusal={"code": code, "message": message}, session=session.name, request=number,
                 submitted=submitted, **request_outcome(number, receipt))
 
@@ -410,7 +425,9 @@ def run(lock_fd):
     if action == "status":
         if abort_requested or not alive:
             alive = not test_runner_gone(session)
-        return dict(session=session.name, alive=alive, request=number, receipt=last, **outcome, log=str(session / "log"))
+        failure = None if alive else runner_failure(session)
+        return dict(session=session.name, alive=alive, request=number, receipt=last, **outcome,
+                    **({"failure": failure} if failure else {}), log=str(session / "log"))
     def ended_session(**fields):
         reply = dict(session=session.name, **fields, evidence=str(session), testOutput=str(output) if output else None)
         quit_error = quit_app(output) if args == ["--quit"] else None
@@ -435,7 +452,7 @@ def run(lock_fd):
         if unknown or not effective_alive:
             return request_refusal(session, number, last, alive=effective_alive, submitted=False)
     if not alive:
-        raise ValueError("Test runner ended; run e2e ui --session " + session.name + " stop to collect evidence; "
+        raise ValueError(runner_ended_message(session) + "; run e2e ui --session " + session.name + " stop to collect evidence; "
                          "add --quit to quit the app, which may still be running")
     if unknown:
         raise ValueError(f"{missing_receipt_message(number)}; "
@@ -473,7 +490,9 @@ def run(lock_fd):
                 return ended_session()
             if json_refusals:
                 return request_refusal(session, number, reply, alive=effective_alive, submitted=True)
-            raise ValueError("Action outcome unknown; inspect status for this session before issuing another action")
+            failure = None if effective_alive else runner_failure(session)
+            ended = f"Test runner ended: {failure}; " if failure else ""
+            raise ValueError(f"Action outcome unknown; {ended}inspect status for this session before issuing another action")
 
     reply.update(session=session.name, request=number)
     if screenshot_requested and "ok" in reply:
