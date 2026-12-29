@@ -75,7 +75,7 @@ def help_texts(binary):
     commands = [["--help"]] + [[name, "--help"] for name in ("exec", "doctor", "config", "init", "provision", "lock", "changelog", "usage", "ui")]
     commands += [["usage"]]
     commands += [["ui", action, "--help"] for action in
-                 ("check", "start", "status", "observe", "click", "hover", "read", "type", "key", "drag", "relaunch", "stop", "abort")]
+                 ("check", "start", "status", "observe", "click", "hover", "scroll", "read", "type", "key", "drag", "relaunch", "stop", "abort")]
     for args in commands:
         proc = subprocess.run([binary, *args], capture_output=True, text=True)
         yield "e2e " + " ".join(args), proc.stdout + proc.stderr

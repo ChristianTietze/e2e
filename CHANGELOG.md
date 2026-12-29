@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The reply of `e2e ui check` has a `warnings` array when UI automation asks for a password or automatic login is missing. (#37)
 - `e2e ui key` presses `up`, `down`, `left`, `right`, `home`, `end`, `pageup` and `pagedown`, also with modifiers, as in `cmd+opt+down`. A session started by an older e2e refuses these keys; stop it, then start a new one.
 - `e2e ui hover` moves the pointer without a click: to an element (`--id`, `--text`), to a point (`--point X Y`), or along a line (`--from X Y --to X Y [--steps N]`). It takes `--screenshot`. A session started by an older e2e refuses it; stop it, then start a new one.
+- `e2e ui scroll` scrolls at an element or a point by `--by DX DY`, up to 10000 points each way per request. It takes `--screenshot`. A session started by an older e2e refuses it; stop it, then start a new one.
 
 ### Changed
 

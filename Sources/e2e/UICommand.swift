@@ -1,11 +1,11 @@
 import Foundation
 
 private enum UIAction: String, CaseIterable {
-    case check, start, status, observe, click, hover, drag, read, type, key, relaunch, stop, abort
+    case check, start, status, observe, click, hover, scroll, drag, read, type, key, relaunch, stop, abort
 
     static let screenshotHelp = """
-        Add --screenshot after the operands of click, hover, drag, type or key to capture the first available window
-        after input. A successful input reply includes ok, session, and request. When capture and transfer
+        Add --screenshot after the operands of click, hover, scroll, drag, type or key to capture the first
+        available window after input. A successful input reply includes ok, session, and request. When capture and transfer
         succeed, screenshot is the absolute PNG path. A capture or transfer failure after delivery adds
         screenshotError and still exits 0.
         After a screenshotError, use observe to inspect the window without repeating the input. If capture is
@@ -19,7 +19,7 @@ private enum UIAction: String, CaseIterable {
 
     var supportsScreenshot: Bool {
         switch self {
-        case .click, .hover, .drag, .type, .key: return true
+        case .click, .hover, .scroll, .drag, .type, .key: return true
         default: return false
         }
     }
@@ -30,6 +30,7 @@ private enum UIAction: String, CaseIterable {
         case .observe: return "observe [--tree-only]"
         case .click: return "click [--secondary] (--id IDENTIFIER | --text TEXT | --point X Y) [--screenshot]"
         case .hover: return "hover (--id IDENTIFIER | --text TEXT | --point X Y | --from X Y --to X Y [--steps N]) [--screenshot]"
+        case .scroll: return "scroll (--id IDENTIFIER | --text TEXT | --point X Y) --by DX DY [--screenshot]"
         case .drag: return "drag --from X Y --to X Y [--screenshot] (points from the first window’s top-left)"
         case .read: return "read (--id IDENTIFIER | --text TEXT)"
         case .type: return "type TEXT [--screenshot]"
@@ -78,6 +79,12 @@ private enum UIAction: String, CaseIterable {
                 + "--from X Y --to X Y moves to the first point and from there to the second in N equal steps, 1 to 100,\n"
                 + "10 without --steps. Every step takes about 0.15 seconds, so more steps move more slowly.\n"
                 + several + "\n\n" + Self.screenshotHelp
+        case .scroll:
+            return synopsis + "\n\nScrolls with the pointer over the middle of the element or over the point.\n\n" + selectors
+                + "\n--point X Y counts points from the top-left corner of the app's first window.\n"
+                + "--by DX DY is the amount in whole points, each from -10000 to 10000. A negative DY shows content\n"
+                + "further down, a negative DX content further to the right.\n"
+                + several + "\n\n" + Self.screenshotHelp
         case .read:
             return synopsis + "\n\n" + selectors + "\n" + several
                 + "\nread returns the first non-empty of the element's value, title and label."
@@ -112,6 +119,14 @@ private enum UIAction: String, CaseIterable {
             guard operands.count == 8 else { return Self.isLine(operands[...]) }
             return Self.isLine(operands.prefix(6)) && operands[6] == "--steps"
                 && operands[7].range(of: #"^(?:[1-9][0-9]?|100)\z"#, options: .regularExpression) != nil
+        case .scroll:
+            guard operands.count >= 3, operands[operands.count - 3] == "--by" else { return false }
+            guard operands.suffix(2).allSatisfy({
+                $0.range(of: #"^-?(?:0|[1-9][0-9]{0,3}|10000)\z"#, options: .regularExpression) != nil
+            }) else {
+                throw CLI.UsageError(message: "scroll takes whole points from -10000 to 10000 in --by DX DY")
+            }
+            return try Self.isTarget(operands.dropLast(3), allowsPoint: true)
         case .click, .read:
             let secondary = operands.first == "--secondary"
             if secondary, self == .read {

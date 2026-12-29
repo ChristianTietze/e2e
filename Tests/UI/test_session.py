@@ -756,6 +756,59 @@ class SessionTests(unittest.TestCase):
                 self.assertEqual(refused.stderr.strip(), "Invalid action arguments; see e2e ui --help")
                 self.assertFalse((session / "request-1").exists())
 
+    def test_scroll_writes_the_request_the_driver_reads(self):
+        for number, (operands, request) in enumerate([
+            (("--id", "Row", "--by", "0", "-10000"), ["scroll", "--id", "Row", "--by", "0", "-10000"]),
+            (("--text", "--by", "--by", "10000", "0"), ["scroll", "--text", "--by", "--by", "10000", "0"]),
+            (("--point", "10", "20.50", "--by", "-5", "120", "--screenshot"),
+             ["--screenshot", "scroll", "--point", "10.0", "20.5", "--by", "-5", "120"]),
+        ]):
+            with self.subTest(operands=operands):
+                session = self.live_session("8", name="worker-%d" % number)
+                (self.worker / "test-output" / "window-1.png").write_bytes(WINDOW_PNG)
+                scrolled = self.ui("--session", CURRENT, "scroll", *operands)
+                self.assertEqual(scrolled.returncode, 0, scrolled.stderr)
+                self.assertEqual(json.loads((session / "request-1").read_text()), request)
+
+    def test_a_newly_started_session_takes_a_scroll(self):
+        started = self.ui(*KEYED_START, env=self.start_environment())
+        self.assertEqual(started.returncode, 0, started.stderr)
+        session_id = json.loads(started.stdout)["session"]
+        session = self.worker / session_id
+        wait_for((session / "ended").exists, "the fake runner to end")
+        # This process stands in for a runner that is alive and answers.
+        (session / "ended").unlink()
+        (session / "pid").write_text(str(os.getpid()))
+        output = Path((session / "log").read_text().split("E2E_TEST_OUTPUT ")[1].splitlines()[0])
+        (output / "receipt-1").write_text('{"ok": "ok"}')
+        scrolled = self.ui("--session", session_id, "scroll", "--id", "Row", "--by", "0", "-10")
+        self.assertEqual(scrolled.returncode, 0, scrolled.stderr)
+
+    def test_worker_refuses_malformed_scroll_operands_and_amounts_beyond_the_limit(self):
+        session = self.live_session("8")
+        row = ("--id", "Row")
+        for operands in [
+            (), row, ("--by", "0", "-10"), (*row, "--by", "-10"), (*row, "--to", "0", "-10"), ("--point", "10", "--by", "0", "-10"),
+            ("--secondary", *row, "--by", "0", "-10"), ("--from", "1", "2", "--to", "3", "4", "--by", "0", "-10"),
+            *((*row, "--by", *amounts) for amounts in [("0", "10001"), ("-10001", "0"), ("0", "-1e10"), ("0", "1.5"),
+                                                       ("0", "99999"), ("0", "+5"), ("0", "nan"), ("0", "5\n"), ("0", "")]),
+        ]:
+            with self.subTest(operands=operands):
+                refused = self.ui("--session", CURRENT, "scroll", *operands)
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertEqual(refused.stderr.strip(), "Invalid action arguments; see e2e ui --help")
+                self.assertFalse((session / "request-1").exists())
+
+    def test_a_session_started_by_an_older_driver_refuses_to_scroll(self):
+        session = self.live_session("7")
+        for operands in (("--id", "Row", "--by", "0", "-10"), ("--point", "1", "2", "--by", "0", "-10", "--screenshot")):
+            with self.subTest(operands=operands):
+                refused = self.ui("--session", CURRENT, "scroll", *operands)
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertEqual(refused.stderr.strip(), f"Session {CURRENT} was started by an older e2e, whose driver "
+                                 "cannot scroll; stop it, then start a new session.")
+                self.assertFalse((session / "request-1").exists())
+
     def test_a_session_started_by_an_older_driver_refuses_to_hover(self):
         session = self.live_session("6")
         for operands in (("--id", "Row"), ("--point", "1", "2", "--screenshot"), ("--from", "1", "2", "--to", "3", "4")):

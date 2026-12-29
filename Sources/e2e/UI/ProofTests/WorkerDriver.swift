@@ -6,6 +6,7 @@ import XCTest
     func click()
     func rightClick()
     func hover()
+    func scroll(byDeltaX deltaX: CGFloat, deltaY: CGFloat)
 }
 
 extension XCUIElement: PointerTarget {}
@@ -102,11 +103,13 @@ final class WorkerDriver: XCTestCase {
                 func point(at target: any PointerTarget) {
                     switch args[0] {
                     case "hover": target.hover()
+                    case "scroll": target.scroll(byDeltaX: Double(args[args.count - 2])!, deltaY: Double(args[args.count - 1])!)
                     case _ where secondary: target.rightClick()
                     default: target.click()
                     }
                 }
-                switch Target(Array(args.dropFirst(secondary ? 2 : 1))) {
+                let operands = args[0] == "scroll" ? args.dropLast(3) : args[...]
+                switch Target(Array(operands.dropFirst(secondary ? 2 : 1))) {
                 case nil:
                     reply = ["error": "Point coordinates must be finite numbers"]
                 case .point(let offset)?:
@@ -193,7 +196,7 @@ final class WorkerDriver: XCTestCase {
         try Data(failure.utf8).write(to: output.appendingPathComponent("screenshot-error-\(request)"), options: .atomic)
     }
 
-    /// What a click, hover or read request selects.
+    /// What a click, hover, scroll or read request selects.
     enum Target {
         /// Points from the top-left corner of the app's first window.
         case point(CGVector)

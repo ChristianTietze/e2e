@@ -190,7 +190,7 @@ struct UsageEndToEndTests {
     private static func helpCommands(for arguments: [String]) -> [[String]] {
         switch arguments.first {
         case "ui":
-            let actions = ["start", "observe", "click", "hover", "drag", "read", "type", "key"]
+            let actions = ["start", "observe", "click", "hover", "scroll", "drag", "read", "type", "key"]
             return [["ui", "-h"]] + actions.filter(arguments.contains).map { ["ui", $0, "-h"] }
         case let command? where !command.hasPrefix("-"):
             return [[command, "-h"]]
@@ -201,7 +201,7 @@ struct UsageEndToEndTests {
 
     private static let placeholders = [
         "ID": "0123456789abcdef0123456789abcdef", "IDENTIFIER": "name", "TEXT": "hello", "CHORD": "cmd+n", "PATH": "other.env",
-        "WORKER_PATH": "/worker/App.app", "KEY": "E2E_LOCK_WAIT", "VALUE": "600", "SECONDS": "60", "X": "10", "Y": "20", "N": "5",
+        "WORKER_PATH": "/worker/App.app", "KEY": "E2E_LOCK_WAIT", "VALUE": "600", "SECONDS": "60", "X": "10", "Y": "20", "DX": "0", "DY": "200", "N": "5",
         "X.Y.Z": "0.1.0", "CMD": "true", "SCRIPT": "e2e/setup.sh", "ARGS...": "x",
     ]
 }
