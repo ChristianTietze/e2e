@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `E2E_WORKER_START` in the worker file names a command on the host that starts the worker. When ssh cannot reach the worker, `exec` and `provision` run it once and connect once more. Exit 0 means that the worker is ready; after any other exit the run ends with ssh's `255`, as before. `E2E_WORKER_START= e2e exec …` turns it off for one call. A value in the project file, the env file or the environment has no effect, and the command does not run when `E2E_SSH_HOST` is not the worker file's.
+- `E2E_WORKER_START` in the worker file names a command on the host that starts the worker. When ssh cannot reach the worker, `exec`, `provision` and `ui start` run it once and connect once more. Exit 0 means that the worker is ready; after any other exit `e2e` ends with ssh's `255`, as before. `ui check` and bare `ui status` start nothing and name `ui start`. `E2E_WORKER_START= e2e exec …` turns it off for one call. A value in the project file, the env file or the environment has no effect, and the command does not run when `E2E_SSH_HOST` is not the worker file's.
 
 ## [0.19.0] - 2026-12-29
 

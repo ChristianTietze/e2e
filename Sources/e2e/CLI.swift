@@ -53,6 +53,7 @@ struct CLI {
         let jsonRefusals: Bool
         /// Whether the call names a session with `--session`.
         let isInSession: Bool
+        /// The action and its operands, after `--session ID` for a call in a session.
         let actionArguments: [String]
     }
 
@@ -229,6 +230,11 @@ struct CLI {
             switch command {
             case let .ui(invocation):
                 let config = try loadConfig(for: invocation.options, showsNotices: !invocation.isInSession)
+                let interruption = Interruption.install()
+                if invocation.actionArguments.first == "start", let start = config.workerStart {
+                    let exitCode = try await Self.reachWorker(config: config, start: start, interruption: interruption)
+                    guard exitCode == 0 else { return exitCode }
+                }
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
                 let resource = Bundle.module.resourceURL!.appendingPathComponent("UI/client.py")
@@ -246,11 +252,14 @@ struct CLI {
                     clientArguments += ["--json-refusals", String(decoding: encodedOptions, as: UTF8.self)]
                 }
                 process.arguments = clientArguments + invocation.actionArguments
-                let interruption = Interruption.install()
                 try process.run()
                 let client = process.processIdentifier
                 interruption.whenReceived { killpg(client, interruption.signal ?? SIGTERM) }
                 process.waitUntilExit()
+                if process.terminationStatus == SSHRsync.connectionFailed, ["check", "status"].contains(invocation.actionArguments.first),
+                   config.workerStart?.starts(config.ssh) == true {
+                    fputs("[e2e] `e2e ui start` starts the worker\n", stderr)
+                }
                 return process.terminationReason == .uncaughtSignal ? 128 + process.terminationStatus : process.terminationStatus
             case .help:
                 fputs(Self.usageBanner + "\n", stderr)
@@ -941,6 +950,23 @@ struct CLI {
             return (exit, historyError)
         }
         return (exit, nil)
+    }
+
+    /// Connects to the worker and runs its start command when ssh cannot; returns 0 when the worker is ready, else the exit code for `e2e`.
+    private static func reachWorker(config: E2EConfig, start: WorkerStart, interruption: Interruption) async throws -> Int32 {
+        let task = Task { () async throws -> Int32 in
+            let runner = ProcessRunner.runInOwnProcessGroupToStderr
+            let connected = try await runner(SSHRsync.sshArgs(config: config, remoteCommand: "true"))
+            guard connected == SSHRsync.connectionFailed, interruption.signal == nil else { return connected }
+            let isReady = await start.run(
+                for: config.ssh, interruption: interruption, statusWriter: ExecCommand.defaultStatusWriter, runner: runner
+            )
+            return isReady ? 0 : connected
+        }
+        interruption.whenReceived { task.cancel() }
+        let result = await task.result
+        try interruption.check()
+        return try result.get()
     }
 
     /// Runs `run` with SIGINT and SIGTERM taken over: the first one cancels the task that runs it.

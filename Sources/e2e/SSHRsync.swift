@@ -1,6 +1,9 @@
 import Foundation
 
 enum SSHRsync {
+    /// The exit code ssh keeps for its own failures, such as a host it cannot reach.
+    static let connectionFailed: Int32 = 255
+
     static func preflightArgs(config: E2EConfig) -> [String] {
         sshPrefix(config) + [config.ssh.login, "echo ok"]
     }

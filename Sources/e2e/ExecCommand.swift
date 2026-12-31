@@ -9,9 +9,6 @@ enum ExecCommand {
         case preflight, sync, clear, execute, pull
     }
 
-    /// The exit code ssh keeps for its own failures, such as a host it cannot reach.
-    private static let sshConnectionFailed: Int32 = 255
-
     struct PhaseFailure: Error, Equatable, CustomStringConvertible {
         let phase: Phase
         let exitCode: Int32
@@ -122,8 +119,10 @@ enum ExecCommand {
             let progress = PhaseProgress(.preflight, verbose: config.printCommand, traceSink: traceSink, statusWriter: statusWriter)
             let connect = SSHRsync.preflightArgs(config: config.base)
             var command = await progress.run(connect, with: runner)
-            if case .success(sshConnectionFailed) = command, interruption.signal == nil, let start = config.workerStart,
-               await startWorker(start, progress: progress) {
+            if case .success(SSHRsync.connectionFailed) = command, interruption.signal == nil, let start = config.workerStart,
+               await start.run(for: config.ssh, interruption: interruption, statusWriter: statusWriter, runner: {
+                   try await progress.run($0, with: runner).get()
+               }) {
                 command = await progress.run(connect, with: runner)
             }
             let outcome = record(.preflight, command)
@@ -133,27 +132,6 @@ enum ExecCommand {
             case let .interrupted(error): throw error
             case let .failed(error): throw error
             }
-        }
-
-        /// Whether the start command says the worker is ready.
-        func startWorker(_ start: WorkerStart, progress: PhaseProgress) async -> Bool {
-            guard start.hostname == config.ssh.hostname else {
-                statusWriter("[e2e] worker unreachable; \(ConfigKey.workerStart.rawValue) starts \(start.hostname ?? "no named worker"), "
-                    + "not \(config.ssh.hostname), so it was not run")
-                return false
-            }
-            statusWriter("[e2e] worker unreachable, running \(ConfigKey.workerStart.rawValue)")
-            let result = await progress.run(start.command.words, with: runner)
-            guard interruption.signal == nil else { return false }
-            switch result {
-            case .success(0):
-                return true
-            case let .success(code):
-                statusWriter("[e2e] \(ConfigKey.workerStart.rawValue) failed (exit \(code))")
-            case let .failure(error):
-                statusWriter("[e2e] \(ConfigKey.workerStart.rawValue) could not run: \(error)")
-            }
-            return false
         }
 
         func requirePhase(_ phase: Phase, _ argv: [String]) async throws {

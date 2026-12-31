@@ -160,6 +160,89 @@ struct WorkerStartEndToEndTests {
     }
 
     @Test
+    func `ui start starts an unreachable worker once and keeps stdout to its reply`() async throws {
+        try useStartCommand("echo starting; " + bringsWorkerUp)
+
+        let result = try await run(["ui", "start", "--bundle-id", "test"], environment: ["FAKE_UI_REPLY": #"{"session": "abc"}"#])
+
+        #expect(result.exitCode == 0)
+        #expect(try startCalls() == ["called the vm"])
+        #expect(result.phases == ["probe", "ui"])
+        #expect(result.stdout == "{\"session\": \"abc\"}\n")
+    }
+
+    @Test
+    func `ui start does not start a reachable worker`() async throws {
+        try useStartCommand(bringsWorkerUp)
+        try Data().write(to: workerUp)
+
+        let result = try await run(["ui", "start", "--bundle-id", "test"])
+
+        #expect(result.exitCode == 0)
+        #expect(try startCalls() == [])
+    }
+
+    @Test
+    func `ui start without a start command connects only once`() async throws {
+        try useStartCommand(bringsWorkerUp)
+
+        let result = try await run(["ui", "start", "--bundle-id", "test"], environment: ["E2E_WORKER_START": ""])
+
+        #expect(result.exitCode == 255)
+        #expect(result.phases == ["ui"])
+    }
+
+    @Test
+    func `a failed start ends ui start with ssh's exit code before a session begins`() async throws {
+        try useStartCommand("exit 3")
+
+        let result = try await run(["ui", "start", "--bundle-id", "test"])
+
+        #expect(result.exitCode == 255)
+        #expect(result.phases == ["probe"])
+        #expect(result.stdout == "")
+        #expect(result.stderr.contains("[e2e] E2E_WORKER_START failed (exit 3)\n"))
+        #expect(!result.stderr.contains("Starting worker session"))
+    }
+
+    @Test(arguments: [["check"], ["status"]])
+    func `ui check and status start nothing and name ui start`(action: [String]) async throws {
+        try useStartCommand(bringsWorkerUp)
+
+        let result = try await run(["ui"] + action)
+
+        #expect(result.exitCode == 255)
+        #expect(try startCalls() == [])
+        #expect(result.stderr.hasSuffix("[e2e] `e2e ui start` starts the worker\n"))
+    }
+
+    @Test
+    func `calls in a session, lock status and doctor start nothing`() async throws {
+        try useStartCommand(bringsWorkerUp)
+        let session = String(repeating: "a", count: 32)
+
+        for arguments in [["ui", "--session", session, "observe"], ["lock", "status"], ["doctor"]] {
+            _ = try await run(arguments)
+        }
+
+        #expect(try startCalls() == [])
+    }
+
+    @Test
+    func `an interrupt during the start ends ui start`() async throws {
+        try useStartCommand("sleep 30")
+
+        let running = try e2e.start(["ui", "start", "--bundle-id", "test"], environment: ["FAKE_WORKER_UP_FILE": workerUp.path])
+        let deadline = Date().addingTimeInterval(20)
+        while try startCalls().isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        running.send(SIGTERM)
+        let result = try await running.finish()
+
+        #expect(result.exitCode == 143)
+        #expect(result.phases == ["probe"])
+    }
+
+    @Test
     func `config set writes the start command to the worker file only`() async throws {
         let workerFile = e2e.home.appendingPathComponent(".config/e2e/worker.env")
 
