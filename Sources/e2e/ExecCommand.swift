@@ -9,6 +9,9 @@ enum ExecCommand {
         case preflight, sync, clear, execute, pull
     }
 
+    /// The exit code ssh keeps for its own failures, such as a host it cannot reach.
+    private static let sshConnectionFailed: Int32 = 255
+
     struct PhaseFailure: Error, Equatable, CustomStringConvertible {
         let phase: Phase
         let exitCode: Int32
@@ -106,16 +109,51 @@ enum ExecCommand {
         func runSubprocess(
             _ phase: Phase, _ argv: [String], ignoringFailure: Bool = false
         ) async -> PhaseOutcome {
-            let progress = PhaseProgress(phase, argv, verbose: config.printCommand, traceSink: traceSink, statusWriter: statusWriter)
-            let command: Result<Int32, any Error>
-            do {
-                command = .success(try await runner(argv))
-            } catch {
-                command = .failure(error)
-            }
+            let progress = PhaseProgress(phase, verbose: config.printCommand, traceSink: traceSink, statusWriter: statusWriter)
+            let command = await progress.run(argv, with: runner)
             let outcome = record(phase, command)
             progress.finish(command, ignoringFailure: ignoringFailure)
             return outcome
+        }
+
+        /// Connects to the worker; when ssh cannot, runs the worker's start command once and connects once more.
+        func preflight() async throws {
+            try interruption.check()
+            let progress = PhaseProgress(.preflight, verbose: config.printCommand, traceSink: traceSink, statusWriter: statusWriter)
+            let connect = SSHRsync.preflightArgs(config: config.base)
+            var command = await progress.run(connect, with: runner)
+            if case .success(sshConnectionFailed) = command, interruption.signal == nil, let start = config.workerStart,
+               await startWorker(start, progress: progress) {
+                command = await progress.run(connect, with: runner)
+            }
+            let outcome = record(.preflight, command)
+            progress.finish(command)
+            switch outcome {
+            case .succeeded: return
+            case let .interrupted(error): throw error
+            case let .failed(error): throw error
+            }
+        }
+
+        /// Whether the start command says the worker is ready.
+        func startWorker(_ start: WorkerStart, progress: PhaseProgress) async -> Bool {
+            guard start.hostname == config.ssh.hostname else {
+                statusWriter("[e2e] worker unreachable; \(ConfigKey.workerStart.rawValue) starts \(start.hostname ?? "no named worker"), "
+                    + "not \(config.ssh.hostname), so it was not run")
+                return false
+            }
+            statusWriter("[e2e] worker unreachable, running \(ConfigKey.workerStart.rawValue)")
+            let result = await progress.run(start.command.words, with: runner)
+            guard interruption.signal == nil else { return false }
+            switch result {
+            case .success(0):
+                return true
+            case let .success(code):
+                statusWriter("[e2e] \(ConfigKey.workerStart.rawValue) failed (exit \(code))")
+            case let .failure(error):
+                statusWriter("[e2e] \(ConfigKey.workerStart.rawValue) could not run: \(error)")
+            }
+            return false
         }
 
         func requirePhase(_ phase: Phase, _ argv: [String]) async throws {
@@ -128,7 +166,7 @@ enum ExecCommand {
         }
 
         do {
-            try await requirePhase(.preflight, SSHRsync.preflightArgs(config: config.base))
+            try await preflight()
 
             try interruption.check()
             let lockHolder: WorkerLock.Holder?
@@ -153,7 +191,8 @@ enum ExecCommand {
                 let argv = SSHRsync.executeArgs(config: config, projectCommand: projectCommand, runID: runID, keepTmp: keepTmp)
                 invocation = ExecuteInvocation(argv: argv) { .exited(try await runner(argv)) }
             }
-            let progress = PhaseProgress(.execute, invocation.argv, verbose: config.printCommand, traceSink: traceSink, statusWriter: statusWriter)
+            let progress = PhaseProgress(.execute, verbose: config.printCommand, traceSink: traceSink, statusWriter: statusWriter)
+            progress.commandStarted(invocation.argv)
             let executeOutcome: ExecuteOutcome
             do {
                 executeOutcome = try await runExecute(
@@ -169,6 +208,7 @@ enum ExecCommand {
             result.execute = executeOutcome
             let commandResult = executeOutcome.commandResult
             _ = record(.execute, commandResult)
+            progress.commandEnded(invocation.argv, commandResult)
             progress.finish(commandResult)
 
             try interruption.check()
@@ -206,25 +246,50 @@ enum ExecCommand {
         statusWriter("[e2e] total runtime \(formatDuration(ms: elapsed))")
     }
 
+    /// Reports a phase, and each command it runs, to the trace and the status lines.
     private struct PhaseProgress {
         let phase: Phase
-        let argv: [String]
         let startedAt: Date
+        let verbose: Bool
         let traceSink: any TraceSink
         let statusWriter: StatusWriter
 
-        init(_ phase: Phase, _ argv: [String], verbose: Bool, traceSink: any TraceSink, statusWriter: @escaping StatusWriter) {
+        init(_ phase: Phase, verbose: Bool, traceSink: any TraceSink, statusWriter: @escaping StatusWriter) {
             self.phase = phase
-            self.argv = argv
             self.startedAt = Date()
+            self.verbose = verbose
             self.traceSink = traceSink
             self.statusWriter = statusWriter
             emit(.phaseStart, phase: phase, traceSink: traceSink)
             statusWriter("[e2e] \(phase.rawValue)...")
+        }
+
+        func run(_ argv: [String], with runner: Runner) async -> Result<Int32, any Error> {
+            commandStarted(argv)
+            let result: Result<Int32, any Error>
+            do {
+                result = .success(try await runner(argv))
+            } catch {
+                result = .failure(error)
+            }
+            commandEnded(argv, result)
+            return result
+        }
+
+        func commandStarted(_ argv: [String]) {
             if verbose {
                 statusWriter("[e2e] $ \(ShellWords(argv).line)")
             }
             emit(.commandStart, phase: phase, argv: argv, traceSink: traceSink)
+        }
+
+        func commandEnded(_ argv: [String], _ result: Result<Int32, any Error>) {
+            switch result {
+            case let .success(exitCode):
+                emit(.commandExit, phase: phase, argv: argv, exitCode: exitCode, traceSink: traceSink)
+            case let .failure(error):
+                emit(.commandError, phase: phase, argv: argv, note: .errorText("\(error)"), traceSink: traceSink)
+            }
         }
 
         func finish(_ result: Result<Int32, any Error>, ignoringFailure: Bool = false) {
@@ -233,12 +298,10 @@ enum ExecCommand {
             switch result {
             case let .success(exitCode):
                 let note: TraceEvent.Note? = exitCode == 0 ? nil : ignoringFailure ? .ignoredDueToProjectCommandFailure : .failed
-                emit(.commandExit, phase: phase, argv: argv, exitCode: exitCode, traceSink: traceSink)
                 emit(.phaseEnd, phase: phase, exitCode: exitCode, durationMs: duration, note: note, traceSink: traceSink)
                 action = exitCode == 0 || phase == .execute || ignoringFailure ? "completed in" : "failed after"
-            case let .failure(error):
+            case .failure:
                 let note: TraceEvent.Note = ignoringFailure ? .ignoredDueToProjectCommandFailure : .error
-                emit(.commandError, phase: phase, argv: argv, note: .errorText("\(error)"), traceSink: traceSink)
                 emit(.phaseEnd, phase: phase, durationMs: duration, note: note, traceSink: traceSink)
                 action = ignoringFailure ? "error ignored after" : "errored after"
             }

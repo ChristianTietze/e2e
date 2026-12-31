@@ -27,6 +27,7 @@ struct ConfigCommandSuite {
             "E2E_SSH_USER=runner",
             "E2E_SSH_PORT=2222",
             "E2E_SSH_OPTS=-o BatchMode=yes",
+            "E2E_WORKER_START=",
             "E2E_HOST_ROOT=/host/project",
             "E2E_WORKER_ROOT=/worker/project",
             "E2E_WORKER_OUT=/worker/project/out",

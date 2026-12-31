@@ -164,6 +164,7 @@ struct ConfigSources {
     let project: ProjectDirectory
     /// `~/.config/e2e/worker.env`, whether it exists or not; nil without a home.
     var workerFilePath: String?
+    var workerFile: ConfigFile?
     /// The project's `e2e/project.env`, when there is one.
     var projectFile: ConfigFile?
     /// Each file once, lowest precedence first; the environment overrides them all.
@@ -174,22 +175,29 @@ struct ConfigSources {
     static func read(
         environment: [String: String], envFilePath: String, requiresEnvFile: Bool = false, workingDirectory: String
     ) -> ConfigSources {
-        let workerFilePath = environment["HOME"].flatMap { home in
-            home.isEmpty ? nil : (home as NSString).appendingPathComponent(".config/e2e/worker.env")
-        }
+        let workerFilePath = workerFilePath(environment: environment)
+        let workerFile = workerFilePath.map { ConfigFile(path: $0, relativeTo: workingDirectory) }
         let project = ProjectDirectory(containing: workingDirectory)
         let projectFile = ConfigFile.projectFile(of: project)
         let envFile = ConfigFile(path: envFilePath, relativeTo: workingDirectory, isRequired: requiresEnvFile)
-        let sharedFiles = [workerFilePath.map { ConfigFile(path: $0, relativeTo: workingDirectory) }, projectFile]
+        let sharedFiles = [workerFile, projectFile]
             .compactMap { $0 }
             .filter { HostPath($0.path, relativeTo: workingDirectory) != HostPath(envFilePath, relativeTo: workingDirectory) }
         return ConfigSources(
             project: project,
             workerFilePath: workerFilePath,
+            workerFile: workerFile,
             projectFile: projectFile,
             files: sharedFiles + [envFile],
             environment: environment
         )
+    }
+
+    /// `~/.config/e2e/worker.env`, whether it exists or not; nil without a home.
+    static func workerFilePath(environment: [String: String]) -> String? {
+        environment["HOME"].flatMap { home in
+            home.isEmpty ? nil : (home as NSString).appendingPathComponent(".config/e2e/worker.env")
+        }
     }
 
     /// The value the highest source that sets `key` gives it, and that source's name; nil when no source sets it, or when that value is empty and not a word list.
@@ -211,9 +219,13 @@ struct ConfigSources {
 
     /// What each source that sets `key` gives it, empty values included, highest precedence first.
     private func settings(_ key: ConfigKey) -> [(value: String, source: String)] {
-        let isProjectOnly = key.place == .projectFileOnly
-        let files = isProjectOnly ? [projectFile].compactMap { $0 } : files
-        let fromEnvironment = isProjectOnly ? nil : environment[key.rawValue].map { (value: $0, source: Self.environmentName) }
+        let inEnvironment = environment[key.rawValue]
+        let (environmentValue, files): (String?, [ConfigFile]) = switch key.place {
+        case .anywhere, .outsideProjectFile: (inEnvironment, files)
+        case .projectFileOnly: (nil, [projectFile].compactMap { $0 })
+        case .workerFileOnly: (inEnvironment == "" ? "" : nil, [workerFile].compactMap { $0 })
+        }
+        let fromEnvironment = environmentValue.map { (value: $0, source: Self.environmentName) }
         return [fromEnvironment].compactMap { $0 } + files.reversed().compactMap { file in
             file.values[key.rawValue].map { (value: $0, source: file.path) }
         }

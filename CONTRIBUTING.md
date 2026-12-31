@@ -17,7 +17,7 @@ These hold across every command. Change them only on purpose.
 - SSH stays non-interactive: the default `E2E_SSH_OPTS` include `BatchMode=yes`, and nothing asks for host GUI input.
 - Treat the config files as untrusted input: validate required keys, typed values and their ranges, and normalize host paths lexically. Never normalize or resolve a worker path on the host: pass it on as configured, and compare two only as written, giving up at a `..` (`WorkerPath.relativePath`).
 - Tracing must never change command behavior; trace write failures are swallowed.
-- Out of scope: wrappers for `make`, `mise` or `xcodebuild`, VM creation or boot, and continuous sync. Projects bring their own commands.
+- Out of scope: wrappers for `make`, `mise` or `xcodebuild`, VM creation or boot, and continuous sync. Projects bring their own commands, and the worker file may name one that starts the worker (`E2E_WORKER_START`); what it does is its own business.
 
 ## Stack and architecture
 
@@ -49,6 +49,7 @@ Source map:
 | `Sources/e2e/UsageCommand.swift`, `Usage.md`                             | `e2e usage`, and the guidance it prints                                                                              |
 | `Sources/e2e/RunHistory.swift`                                           | run folders in the history                                                                                           |
 | `Sources/e2e/WorkerLock.swift`                                           | the screen lock on the worker that runs and holds take                                                               |
+| `Sources/e2e/WorkerStart.swift`                                          | the command that starts the worker, and which worker it starts                                                       |
 | `Sources/e2e/LockCommand.swift`                                          | `e2e lock status` and `e2e lock hold`                                                                                |
 | `Sources/e2e/Interruption.swift`                                         | SIGINT and SIGTERM taken over for a run or `ui`; `Interrupted` with its exit code                                    |
 | `Sources/e2e/ProjectCommandGroup.swift`                                  | the project command's process group on the worker: recorded by execute, ended for an interrupted run                 |
@@ -106,7 +107,7 @@ To release X.Y.Z, add its `## [X.Y.Z] - date` heading to CHANGELOG.md, set `Vers
 Swift test layers:
 
 1. Unit tests: config parsing, defaults and precedence; command rendering and quoting; pipeline order and exit semantics; trace emission; CLI parsing; doctor checks.
-2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a worker (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`, `HistoryEndToEndTests`, `RetiredNameEndToEndTests`, `WorkerLockEndToEndTests`, `WorkerCleanupEndToEndTests`, `VersionEndToEndTests`, `InterruptEndToEndTests`, `DefaultDirectoriesEndToEndTests`, `WorkerFileEndToEndTests`, `ProjectFileEndToEndTests`, `OldEnvFileEndToEndTests`, `InitEndToEndTests`, `ChangelogEndToEndTests`, `UsagesNoticeEndToEndTests`, `UsageEndToEndTests`). The harness gives the binary a `HOME` inside its sandbox, so no test reads the developer's worker file. `EndToEndHarness.start` returns a running binary that a test can signal. In a debug build, `E2E_TEST_LOCK_TIMEOUT` sets the screen lock's heartbeat timeout in whole seconds, instead of 30, and the heartbeat interval to a third of it.
+2. Compiled-binary tests: run the real `e2e` binary with `ssh`, `rsync` and `xcodebuild` replaced on `PATH` by the fixture scripts, asserting exit codes, call order and the argv each call received without a worker (`EndToEndTests`, `SSHOptionsEndToEndTests`, `ConfigEndToEndTests`, `DoctorIntegrationTests`, `UIEndToEndTests`, `HistoryEndToEndTests`, `RetiredNameEndToEndTests`, `WorkerLockEndToEndTests`, `WorkerCleanupEndToEndTests`, `VersionEndToEndTests`, `InterruptEndToEndTests`, `DefaultDirectoriesEndToEndTests`, `WorkerFileEndToEndTests`, `WorkerStartEndToEndTests`, `ProjectFileEndToEndTests`, `OldEnvFileEndToEndTests`, `InitEndToEndTests`, `ChangelogEndToEndTests`, `UsagesNoticeEndToEndTests`, `UsageEndToEndTests`). The harness gives the binary a `HOME` inside its sandbox, so no test reads the developer's worker file. `EndToEndHarness.start` returns a running binary that a test can signal. In a debug build, `E2E_TEST_LOCK_TIMEOUT` sets the screen lock's heartbeat timeout in whole seconds, instead of 30, and the heartbeat interval to a third of it.
 3. Golden trace tests: stable JSONL event sequences for success and failure flows, ignoring timestamps (`TraceGoldenTests`).
 
 ### Fixture scripts
@@ -116,6 +117,7 @@ Swift test layers:
 - log each invocation to `FAKE_CALLS_FILE` as JSONL with the fake's pid, including the request `e2e ui` sends to the worker,
 - infer the phase from the argv shape (see each script's docstring),
 - fail on demand with `FAKE_FAIL_PHASE` and `FAKE_FAIL_CODE`,
+- fail preflight with `255`, as for an unreachable worker, until the file `FAKE_WORKER_UP_FILE` names exists,
 - run the screen lock's script locally with the real `/usr/bin/lockf`, under `FAKE_LOCK_BASE` (the harness sandbox) instead of `/tmp`, and so the script that ends an interrupted run's project command,
 - hold execute until the file `FAKE_EXEC_WAIT_FILE` names exists, and a `ui` request until `FAKE_UI_WAIT_FILE` does (at most 10 seconds each),
 - with `FAKE_EXEC_ON_HOST=1`, run the shell command execute sends to the worker on the host instead, in a session of its own, as sshd does, so it outlives a killed fake ssh; the worker root must then be a host directory,
@@ -139,7 +141,7 @@ One JSON object per line. Absent values are omitted, not written as `null`, and 
 Ordering:
 
 - `phase_start` precedes the phase's command events.
-- A phase command emits `command_start`, then `command_exit` or `command_error`.
+- A phase command emits `command_start`, then `command_exit` or `command_error`. Preflight runs up to three: the connection, the worker's start command and the connection again.
 - Every started phase emits `phase_end`.
 - Each run emits exactly one `process_exit`.
 

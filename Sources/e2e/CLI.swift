@@ -775,6 +775,7 @@ struct CLI {
                 connectTimeout: options.connectTimeout ?? baseConfig.ssh.connectTimeout
             ),
             sshOpts: baseConfig.sshOpts,
+            workerStart: baseConfig.workerStart,
             hostRoot: baseConfig.hostRoot,
             workerRoot: baseConfig.workerRoot,
             emptyValueHidingWorkerRoot: baseConfig.emptyValueHidingWorkerRoot,

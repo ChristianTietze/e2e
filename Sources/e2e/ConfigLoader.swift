@@ -108,6 +108,9 @@ enum ConfigLoader {
                 connectTimeout: try values.integer(.connectTimeout)
             ),
             sshOpts: ShellWords(parsing: try values.string(.sshOpts)),
+            workerStart: values.configured(.workerStart).flatMap {
+                WorkerStart(command: ShellWords(parsing: $0), hostname: sources.workerFile?.values[ConfigKey.sshHost.rawValue])
+            },
             hostRoot: HostPath(hostRoot, relativeTo: projectDirectory),
             workerRoot: workerRoot,
             emptyValueHidingWorkerRoot: sources.hidingEmptyValue(.workerRoot),

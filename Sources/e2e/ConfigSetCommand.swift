@@ -198,9 +198,17 @@ enum ConfigSetCommand {
             "'\(key.rawValue)' records a check of the project's usages; run `e2e changelog --done` after one"
         case .outsideProjectFile where isProjectFile:
             "'\(key.rawValue)' belongs in ~/.config/e2e/worker.env, not in the committed project file"
-        case .outsideProjectFile, .anywhere:
+        case .workerFileOnly where !isWorkerFile(envFile):
+            "'\(key.rawValue)' belongs in ~/.config/e2e/worker.env, since it names a command that runs on the host"
+        case .outsideProjectFile, .workerFileOnly, .anywhere:
             nil
         }
+    }
+
+    private static func isWorkerFile(_ envFile: String) -> Bool {
+        guard let workerFile = ConfigSources.workerFilePath(environment: ProcessInfo.processInfo.environment) else { return false }
+        let workingDirectory = FileManager.default.currentDirectoryPath
+        return HostPath(envFile, relativeTo: workingDirectory) == HostPath(workerFile, relativeTo: workingDirectory)
     }
 
     /// Why a missing `envFile` is not created, when it would be a project file below the directory of an existing project; else nil.

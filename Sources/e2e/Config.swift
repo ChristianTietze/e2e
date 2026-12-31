@@ -2,6 +2,7 @@ struct E2EConfig {
     let project: ProjectDirectory
     let ssh: WorkerConnection
     let sshOpts: ShellWords
+    let workerStart: WorkerStart?
     let hostRoot: HostPath
     let workerRoot: WorkerPath?
     /// Why `workerRoot` is nil although a config source sets it.

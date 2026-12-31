@@ -4,6 +4,7 @@ enum ConfigKey: String, CaseIterable {
     case sshUser = "E2E_SSH_USER"
     case sshPort = "E2E_SSH_PORT"
     case sshOpts = "E2E_SSH_OPTS"
+    case workerStart = "E2E_WORKER_START"
     case hostRoot = "E2E_HOST_ROOT"
     case workerRoot = "E2E_WORKER_ROOT"
     case workerOut = "E2E_WORKER_OUT"
@@ -26,6 +27,8 @@ enum ConfigKey: String, CaseIterable {
         case outsideProjectFile
         /// Only the project file; any other source has no effect.
         case projectFileOnly
+        /// Only the worker file, since the value runs on the host; an empty value in the environment turns it off.
+        case workerFileOnly
     }
 
     enum ValueKind: Equatable {
@@ -57,6 +60,8 @@ enum ConfigKey: String, CaseIterable {
             .outsideProjectFile
         case .version:
             .projectFileOnly
+        case .workerStart:
+            .workerFileOnly
         case .hostRoot, .workerRoot, .workerOut, .lockWait, .hostOut, .historyDir, .rsyncOpts, .rsyncExcludes, .rsyncExcludeFile,
              .clearWorkerOut, .connectTimeout, .printCommand, .traceFile:
             .anywhere
@@ -65,7 +70,7 @@ enum ConfigKey: String, CaseIterable {
 
     var valueKind: ValueKind {
         switch self {
-        case .sshOpts, .rsyncOpts:
+        case .sshOpts, .rsyncOpts, .workerStart:
             .words
         case .sshPort:
             .integer(allowed: WorkerConnection.Port.allowed)
@@ -108,7 +113,7 @@ enum ConfigKey: String, CaseIterable {
             .value("0")
         case .workerOut:
             .inWorkerRoot("e2e-out")
-        case .workerRoot, .rsyncExcludes, .traceFile, .version:
+        case .workerRoot, .rsyncExcludes, .traceFile, .version, .workerStart:
             .absent
         }
     }

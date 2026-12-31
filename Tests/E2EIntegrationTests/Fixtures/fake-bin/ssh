@@ -20,6 +20,7 @@ Phase inference:
 
 Failure controls:
 - If `FAKE_FAIL_PHASE` matches the inferred phase, exit with `FAKE_FAIL_CODE` (default 1).
+- With `FAKE_WORKER_UP_FILE` set, preflight exits 255, as ssh does for an unreachable worker, until that file exists.
 - With `FAKE_EXEC_WAIT_FILE` set, the execute phase waits until that file exists, at most 60 seconds.
 - With `FAKE_UI_WAIT_FILE` set, the ui phase waits until that file exists, at most 60 seconds, before it replies.
 - With `FAKE_PHASE_LOGS=1`, preflight writes output to stdout.
@@ -151,6 +152,10 @@ def main() -> int:
 
     if os.environ.get("FAKE_FAIL_PHASE", "") == phase:
         return int(os.environ.get("FAKE_FAIL_CODE", "1"))
+
+    worker_up = os.environ.get("FAKE_WORKER_UP_FILE")
+    if phase == "preflight" and worker_up and not os.path.exists(worker_up):
+        return 255
 
     if phase == "preflight" and os.environ.get("FAKE_PHASE_LOGS") == "1":
         print("ssh preflight stdout")

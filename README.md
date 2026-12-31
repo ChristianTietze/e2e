@@ -454,6 +454,16 @@ e2e config set --env-file ~/.config/e2e/worker.env E2E_SSH_USER builder
 
 Leave the ssh keys out of `e2e/local.env` and `.e2e.env` then, because a value there wins.
 
+`E2E_WORKER_START` names a command on the host that starts the worker, for one that is off between runs:
+
+```bash
+e2e config set --env-file ~/.config/e2e/worker.env E2E_WORKER_START /Users/me/.config/e2e/start-worker
+```
+
+When ssh cannot reach the worker (exit `255`), `exec` and `provision` run the command once and connect once more; every other command fails as without it. The command waits until the worker is ready and then exits `0`. When it cannot start the worker, it says why on stderr and exits with another code, and the run ends with `255`. It needs its own time limit, since `e2e` sets none, and must be safe to run twice, since two runs may call it at once.
+
+The value is split into words like `E2E_SSH_OPTS` and runs without a shell, so `~` and `$HOME` are not expanded. Because it runs on the host, only the worker file can set it: in the project file, the env file or the environment it has no effect, except that an empty value in the environment turns it off. It starts the worker file's worker only, so it does not run when another source sets `E2E_SSH_HOST` to a different one.
+
 **Required keys:**
 
 | Key            | Description                  |
@@ -473,6 +483,7 @@ Leave the ssh keys out of `e2e/local.env` and `.e2e.env` then, because a value t
 | `E2E_WORKER_OUT`         | `e2e-out` in the worker root                           | worker out                                                                          |
 | `E2E_SSH_PORT`           | `22`                                                   | SSH port                                                                            |
 | `E2E_SSH_OPTS`           | `-o BatchMode=yes -o StrictHostKeyChecking=accept-new` | ssh options; setting it replaces the default                                        |
+| `E2E_WORKER_START`       | —                                                      | command on the host that starts the worker; read from the worker file only          |
 | `E2E_RSYNC_OPTS`         | `-az --delete --mkpath`                                | rsync options; setting it replaces the default, including `--delete` and `--mkpath` |
 | `E2E_RSYNC_EXCLUDES`     | —                                                      | comma-separated exclude patterns                                                    |
 | `E2E_RSYNC_EXCLUDE_FILE` | `e2e/excludes.rsync` if present                        | path for `--exclude-from`                                                           |
