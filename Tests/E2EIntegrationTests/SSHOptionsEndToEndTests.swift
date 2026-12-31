@@ -77,6 +77,29 @@ struct SSHOptionsEndToEndTests {
         #expect(set.exitCode == 1)
     }
 
+    @Test(arguments: [
+        ("E2E_SSH_USER", "-oProxyCommand=touch /tmp/x"), ("E2E_SSH_USER", "-V"), ("E2E_SSH_USER", "/Users/me/x"), ("E2E_SSH_USER", "a:b"),
+        ("E2E_SSH_HOST", "-V"), ("E2E_SSH_HOST", "a b"), ("E2E_SSH_HOST", "a/b"), ("E2E_SSH_HOST", "$(x)"),
+    ])
+    func `a login that ssh or rsync could read as something else is refused`(key: String, value: String) async throws {
+        try e2e.write("\(key)=\(value)\n", to: "e2e/local.env")
+
+        let result = try await e2e.run(["lock", "status"], unset: [key])
+        let set = try await e2e.run(["config", "set", key, value])
+
+        #expect(result.exitCode == 1)
+        #expect(result.phases == [])
+        #expect(result.stderr.contains("error: config: set \(key) to a plain "))
+        #expect(set.exitCode != 0)
+    }
+
+    @Test(arguments: [("E2E_SSH_USER", "jörg.k+x@corp-1"), ("E2E_SSH_HOST", "192.168.64.35"), ("E2E_SSH_HOST", "fe80::1%en0")])
+    func `ordinary logins are accepted`(key: String, value: String) async throws {
+        let result = try await e2e.run(["config", key], environment: [key: value])
+
+        #expect(result.stdout == "\(value) (from environment)\n")
+    }
+
     @Test
     func `rsync options from the worker file or a named env file are used`() async throws {
         try e2e.write("E2E_RSYNC_OPTS=-a --stats\n", to: "~/.config/e2e/worker.env")

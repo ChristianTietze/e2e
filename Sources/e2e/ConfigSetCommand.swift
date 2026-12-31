@@ -12,6 +12,8 @@ enum ConfigSetCommand {
             return "'\(key)' requires a boolean value (0, 1, true, false)"
         case let .outOfRange(_, _, allowed)?:
             return "'\(key)' requires \(allowed.integerDescription)"
+        case .unsafeLogin?:
+            return "'\(key)' requires a plain \(configKey == .sshUser ? "user name" : "hostname or IP address")"
         case .relativeStartCommand?:
             return "'\(key)' requires an absolute path as its first word, without ~ or variables"
         case .missingRequiredKey?, .hiddenRequiredKey?, .retiredKeys?, .connectionKeysInProjectFile?, .workerStartOutsideWorkerFile?, .removedSSHOptions?, .rsyncOptionsInProjectFiles?, .historyOverlapsHostOut?, .clearingExcludePattern?, .invalidVersion?, .unreadableFile?, nil:

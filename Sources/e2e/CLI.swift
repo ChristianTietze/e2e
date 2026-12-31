@@ -261,7 +261,7 @@ struct CLI {
                 interruption.whenReceived { killpg(client, interruption.signal ?? SIGTERM) }
                 process.waitUntilExit()
                 if process.terminationStatus == SSHRsync.connectionFailed, invocation.asksForSession,
-                   config.workerStart?.starts(config.ssh) == true {
+                   config.workerStart?.applies == true {
                     fputs("[e2e] `e2e ui start` starts the worker\n", stderr)
                 }
                 return process.terminationReason == .uncaughtSignal ? 128 + process.terminationStatus : process.terminationStatus
@@ -814,7 +814,7 @@ struct CLI {
     ) {
         writer("[e2e] dry run: nothing executed. These commands would run, in order:")
         writer("[preflight] \(ShellWords(SSHRsync.preflightArgs(config: config.base)).line)")
-        if let start = config.workerStart, start.starts(config.ssh) {
+        if let start = config.workerStart, start.applies {
             writer("[preflight, only if ssh fails] \(start.command.line)")
         }
         writer("[lock] \(ShellWords(WorkerLock.args(config: config.base, claim: .run(config.workerRoot), holder: WorkerLock.holderLine(startedAt: Date()))).line)")

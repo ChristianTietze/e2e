@@ -94,9 +94,14 @@ struct WorkerStartEndToEndTests {
 
         let result = try await run(["exec", "--", "make"])
 
+        let ui = try await run(["ui", "start", "--bundle-id", "test"])
+
         #expect(result.exitCode == 255)
         #expect(result.phases == ["preflight", "preflight"])
-        #expect(try startCalls() == ["called the vm"])
+        #expect(result.stderr.hasSuffix("error: preflight failed (exit 255): E2E_WORKER_START exited 0, but ssh still cannot connect\n"))
+        #expect(ui.exitCode == 255)
+        #expect(ui.stderr.hasSuffix("error: worker unreachable: E2E_WORKER_START exited 0, but ssh still cannot connect\n"))
+        #expect(try startCalls() == ["called the vm", "called the vm"])
     }
 
     @Test
@@ -148,6 +153,31 @@ struct WorkerStartEndToEndTests {
         #expect(try startCalls() == [])
         #expect(result.stderr.contains("error: config: E2E_WORKER_START names a command that runs on this host, so it belongs in "))
         #expect(result.stderr.hasSuffix(place == "the environment" ? "remove it from environment\n" : "\(place)\n"))
+    }
+
+    @Test(arguments: [
+        ("E2E_SSH_HOST=VM.local\nE2E_SSH_PORT=022\n", 0),
+        ("", 255),
+    ])
+    func `the worker file's hostname and port are compared by value, and it must name a worker`(lines: String, exitCode: Int32) async throws {
+        try useStartCommand(bringsWorkerUp)
+        try e2e.write(lines + "E2E_WORKER_START=\"'\(script.path)'\"\n", to: "~/.config/e2e/worker.env")
+
+        let result = try await run(["exec", "--", "make"], environment: ["E2E_SSH_HOST": "vm.local", "E2E_SSH_USER": "runner"])
+
+        #expect(result.exitCode == exitCode)
+        #expect(try startCalls().count == (exitCode == 0 ? 1 : 0))
+    }
+
+    @Test
+    func `an env file named on the command line cannot name a start command`() async throws {
+        try useStartCommand(bringsWorkerUp)
+        try e2e.write("E2E_WORKER_START='\(script.path)'\n", to: "my.env")
+
+        let result = try await run(["exec", "-e", "my.env", "--", "make"])
+
+        #expect(result.exitCode == 1)
+        #expect(try startCalls() == [])
     }
 
     @Test
@@ -248,7 +278,8 @@ struct WorkerStartEndToEndTests {
         #expect(try startCalls() == [])
     }
 
-    @Test(arguments: [["--bogus"], ["--idle", "5"], ["--bundle-id"], ["--bundle-id", "test", "extra"], ["--", "--bundle-id", "test"]])
+    @Test(arguments: [["--bogus"], ["--idle", "5"], ["--bundle-id"], ["--bundle-id", "test", "extra"], ["--", "--bundle-id", "test"],
+                      ["--bundle-id", "--bogus"], ["--bundle-id", "test", "--app", "/A.app"], ["--idle", "abc", "--bundle-id", "test"]])
     func `a malformed ui start starts nothing`(operands: [String]) async throws {
         try useStartCommand(bringsWorkerUp)
 
@@ -362,7 +393,7 @@ struct WorkerStartEndToEndTests {
     @Test(arguments: [["exec", "--", "make"], ["ui", "start", "--bundle-id", "test"]], [SIGINT, SIGTERM])
     func `an interrupt during the start ends e2e and everything the start command runs`(arguments: [String], signal: Int32) async throws {
         let child = e2e.home.appendingPathComponent("child")
-        try useStartCommand("sleep 60 &\necho $! > '\(child.path)'\nwait")
+        try useStartCommand("(trap '' TERM INT; sleep 60; sleep 60) &\necho $! > '\(child.path)'\nwait")
 
         let running = try e2e.start(arguments, environment: ["FAKE_WORKER_UP_FILE": workerUp.path])
         let deadline = Date().addingTimeInterval(20)

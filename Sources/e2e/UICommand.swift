@@ -138,17 +138,19 @@ private enum UIAction: String, CaseIterable {
         }
     }
 
-    /// Whether the operands before the fixture separator are known options with a value each, and name an app.
-    /// The worker checks the values.
+    /// Whether the operands before the fixture separator are what the worker's parser takes: known options with a value each,
+    /// a whole number of seconds, and either a bundle ID or an app.
     private static func isLaunch(_ operands: ArraySlice<String>) -> Bool {
         var rest = operands
         var names: [String] = []
         while let option = rest.popFirst() {
             let name = String(option.prefix { $0 != "=" })
-            guard ["--bundle-id", "--app", "--idle", "--request-id"].contains(name), option != name || rest.popFirst() != nil else { return false }
+            guard ["--bundle-id", "--app", "--idle", "--request-id"].contains(name),
+                  let value = option == name ? rest.popFirst() : String(option.dropFirst(name.count + 1)),
+                  option != name || !value.hasPrefix("-"), name != "--idle" || Int(value) != nil else { return false }
             names.append(name)
         }
-        return names.contains("--bundle-id") || names.contains("--app")
+        return names.contains("--bundle-id") != names.contains("--app")
     }
 
     /// Whether the operands are `--id IDENTIFIER`, `--text TEXT` or, where allowed, `--point X Y`.
@@ -181,16 +183,17 @@ extension CLI {
                 connect: {
                     await result { try await ProcessRunner.runCapturingControl(SSHRsync.preflightArgs(config: config)).exitCode }
                 },
-                start: { command in await result { try await ProcessRunner.runProcessGroupToStderr(command) } }
+                start: { command in await result { try await ProcessRunner.runEndingGroupOnCancelToStderr(command) } }
             )
         }
         interruption.whenReceived { task.cancel() }
         let connection = await task.value
         try interruption.check()
-        if let failure = connection.startFailure {
-            ExecCommand.defaultStatusWriter("error: worker unreachable: \(failure)")
+        let exitCode = try connection.result.get()
+        if exitCode == SSHRsync.connectionFailed {
+            ExecCommand.defaultStatusWriter("error: worker unreachable" + (connection.startFailure.map { ": \($0)" } ?? ""))
         }
-        return try connection.result.get()
+        return exitCode
     }
 
     private static func result(_ run: () async throws -> Int32) async -> Result<Int32, any Error> {

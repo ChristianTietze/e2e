@@ -123,7 +123,7 @@ enum ExecCommand {
             let connection = await WorkerStart.reachWorker(
                 config.base, interruption: interruption, statusWriter: statusWriter,
                 connect: { await progress.run(connect, with: runner) },
-                start: { await progress.run($0, with: ProcessRunner.runProcessGroupToStderr) }
+                start: { await progress.run($0, with: ProcessRunner.runEndingGroupOnCancelToStderr) }
             )
             let command = connection.result
             let outcome = record(.preflight, command, cause: connection.startFailure)

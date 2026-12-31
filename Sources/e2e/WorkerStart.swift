@@ -4,20 +4,18 @@ import Foundation
 struct WorkerStart {
     /// The first word is an absolute path.
     let command: ShellWords
-    /// The worker that the command starts, as the worker file names it; the hostname is nil when that file has none.
-    let hostname: String?
-    let port: String
+    /// The worker file's worker, which the command starts, when it is not the one this config connects to.
+    let otherWorker: String?
+
+    /// Whether the command starts the worker this config connects to.
+    var applies: Bool { otherWorker == nil }
 
     /// What came of connecting to the worker.
     struct Connection {
         /// Of the last attempt to connect.
         let result: Result<Int32, any Error>
-        /// Why the start command did not bring the worker up, when it ran and failed.
+        /// Why the worker is still unreachable, when the start command ran.
         var startFailure: String?
-    }
-
-    func starts(_ worker: WorkerConnection) -> Bool {
-        hostname?.lowercased() == worker.hostname.lowercased() && port == String(worker.port.number)
     }
 
     /// Connects to the worker with `connect`. When ssh cannot, runs the config's start command once with `start` and connects once more.
@@ -33,8 +31,8 @@ struct WorkerStart {
             return Connection(result: first)
         }
         let key = ConfigKey.workerStart.rawValue
-        guard workerStart.starts(config.ssh) else {
-            statusWriter("[e2e] ssh failed; \(key) was not run, since it starts \(workerStart.hostname ?? "no named worker") port \(workerStart.port), "
+        if let otherWorker = workerStart.otherWorker {
+            statusWriter("[e2e] ssh failed; \(key) was not run, since it starts \(otherWorker), "
                 + "not \(config.ssh.hostname) port \(config.ssh.port.number)")
             return Connection(result: first)
         }
@@ -42,7 +40,10 @@ struct WorkerStart {
         let failure: String
         switch await start(workerStart.command.words) {
         case .success(0):
-            return Connection(result: interruption.signal == nil ? await connect() : first)
+            guard interruption.signal == nil else { return Connection(result: first) }
+            let second = await connect()
+            guard case .success(SSHRsync.connectionFailed) = second else { return Connection(result: second) }
+            return Connection(result: second, startFailure: "\(key) exited 0, but ssh still cannot connect")
         case let .success(exitCode):
             failure = "\(key) failed (exit \(exitCode))"
         case let .failure(error):

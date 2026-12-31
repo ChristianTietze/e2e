@@ -14,6 +14,8 @@ enum ConfigLoaderError: Error, Equatable {
     case connectionKeysInProjectFile([ConfigKey], projectFile: String, workerFile: String)
     /// `source`, a file or the environment, names a start command, which only the worker file may.
     case workerStartOutsideWorkerFile(source: String, workerFile: String)
+    /// ssh or rsync could read the value as an option, a path or a command.
+    case unsafeLogin(key: ConfigKey, value: String)
     /// Every source that still sets the removed ssh options, never empty.
     case removedSSHOptions(sources: [String])
     /// `file` may come with a repository, which must not choose rsync's options.
@@ -50,6 +52,8 @@ enum ConfigLoaderError: Error, Equatable {
             keys.map { "\($0.rawValue) belongs in \(workerFile), not in the committed \(projectFile); move it there" }
         case let .workerStartOutsideWorkerFile(source, workerFile):
             ["\(ConfigKey.workerStart.rawValue) names a command that runs on this host, so it belongs in \(workerFile); remove it from \(source)"]
+        case let .unsafeLogin(key, value):
+            ["set \(key.rawValue) to a plain \(key == .sshUser ? "user name" : "hostname or IP address") (current: '\(value)')"]
         case let .removedSSHOptions(sources):
             sources.map { "\(ConfigSources.removedSSHOptionsKey) was removed in 0.20; put the options for the worker's hostname in ~/.ssh/config, and remove it from \($0)" }
         case let .rsyncOptionsInProjectFiles(file, workerFile):
@@ -108,8 +112,13 @@ enum ConfigLoader {
         let projectDirectory = sources.project.path
         let values = ConfiguredValues(sources: sources)
 
-        let sshHost = try values.string(.sshHost)
-        let sshUser = try values.string(.sshUser)
+        let hostname = try values.checked(.sshHost)
+        let ssh = WorkerConnection(
+            user: try values.checked(.sshUser),
+            hostname: hostname,
+            port: try values.integer(.sshPort),
+            connectTimeout: try values.integer(.connectTimeout)
+        )
         let hostRoot = try values.string(.hostRoot)
         let workerRoot = values.configured(.workerRoot).map { WorkerPath(path: $0) }
         let hostOutPath = HostPath(try values.string(.hostOut), relativeTo: projectDirectory)
@@ -129,13 +138,8 @@ enum ConfigLoader {
 
         return E2EConfig(
             project: sources.project,
-            ssh: WorkerConnection(
-                user: sshUser,
-                hostname: sshHost,
-                port: try values.integer(.sshPort),
-                connectTimeout: try values.integer(.connectTimeout)
-            ),
-            workerStart: try values.workerStart(),
+            ssh: ssh,
+            workerStart: try values.workerStart(for: ssh),
             hostRoot: HostPath(hostRoot, relativeTo: projectDirectory),
             workerRoot: workerRoot,
             emptyValueHidingWorkerRoot: sources.hidingEmptyValue(.workerRoot),
@@ -178,6 +182,13 @@ enum ConfigLoader {
             return defaultValue
         }
 
+        /// `string(key)`, refused when it is not valid for the key.
+        func checked(_ key: ConfigKey) throws(ConfigLoaderError) -> String {
+            let value = try string(key)
+            if let error = key.validationError(for: value) { throw error }
+            return value
+        }
+
         func integer<Value: BoundedInteger>(_ key: ConfigKey) throws(ConfigLoaderError) -> Value {
             let raw = try string(key)
             guard let value = Value(try key.integer(raw)) else {
@@ -191,16 +202,20 @@ enum ConfigLoader {
         }
 
         /// Nil without a start command, or with an empty one, which turns the start off.
-        func workerStart() throws(ConfigLoaderError) -> WorkerStart? {
+        func workerStart(for worker: WorkerConnection) throws(ConfigLoaderError) -> WorkerStart? {
             guard let value = configured(.workerStart) else { return nil }
             if let error = ConfigKey.workerStart.validationError(for: value) { throw error }
             let command = ShellWords(parsing: value)
             guard !command.words.isEmpty else { return nil }
-            let port = sources.workerFile?.values[ConfigKey.sshPort.rawValue] ?? ""
-            guard case let .value(defaultPort) = ConfigKey.sshPort.defaultValue else { preconditionFailure("the ssh port has a default") }
-            return WorkerStart(
-                command: command, hostname: sources.workerFile?.values[ConfigKey.sshHost.rawValue], port: port.isEmpty ? defaultPort : port
-            )
+            return WorkerStart(command: command, otherWorker: workerFileWorker(ifNot: worker))
+        }
+
+        private func workerFileWorker(ifNot worker: WorkerConnection) -> String? {
+            let named = sources.workerFile?.values ?? [:]
+            guard let hostname = named[ConfigKey.sshHost.rawValue], !hostname.isEmpty else { return "a worker that the worker file does not name" }
+            let port = named[ConfigKey.sshPort.rawValue].flatMap { $0.isEmpty ? nil : $0 } ?? "22"
+            let isSame = hostname.lowercased() == worker.hostname.lowercased() && Int(port) == worker.port.number
+            return isSame ? nil : "\(hostname) port \(port)"
         }
 
         /// The configured path as written, else the default below `workerRoot`, if there is one.

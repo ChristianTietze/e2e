@@ -13,12 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
-- **Breaking:** `E2E_SSH_OPTS`, which let a repository's env file run commands on the host. Setting it is a config error. Every ssh call keeps `-o BatchMode=yes -o StrictHostKeyChecking=accept-new`; move other options to `~/.ssh/config`, under the worker's hostname.
+- **Breaking:** `E2E_SSH_OPTS`, which let a repository's env file run commands on the host. Setting it is a config error. Every ssh call keeps `-o BatchMode=yes -o StrictHostKeyChecking=accept-new`; move other options to `~/.ssh/config`, under the worker's hostname. These two cannot be changed there.
 
 ### Changed
 
 - **Breaking:** `E2E_RSYNC_OPTS` is a config error in `e2e/project.env`, `e2e/local.env` and `.e2e.env`, since rsync's options can write any file on the host. Move it to the worker file. The environment and an env file named with `-e` may still set it.
-- `e2e ui start` refuses unknown options, and one without `--bundle-id` or `--app`, before it connects, with exit 2. The worker refused them before, with exit 1.
+- `e2e ui start` refuses unknown options, and one without `--bundle-id` or `--app`, before it connects, with exit 2. The worker refused them before, with exit 1. Abbreviated options such as `--bundle` are refused too.
+- `E2E_SSH_USER` and `E2E_SSH_HOST` take only letters, digits and `._-`, the user also `+@`, the hostname also `:%`. A value that starts with `-` could reach ssh as an option.
 
 ### Fixed
 

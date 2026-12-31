@@ -148,6 +148,11 @@ enum ConfigKey: String, CaseIterable {
                 if let executable = ShellWords(parsing: raw).words.first, !executable.hasPrefix("/") {
                     throw .relativeStartCommand(value: raw)
                 }
+            case .text where self == .sshUser || self == .sshHost:
+                // Values reach ssh and rsync as `user@hostname`, and an empty one is reported as missing.
+                let punctuation = self == .sshUser ? "._-+@" : "._-:%"
+                let isPlain = raw.allSatisfy { $0.isLetter || $0.isNumber || punctuation.contains($0) }
+                guard isPlain, !raw.hasPrefix("-") else { throw .unsafeLogin(key: self, value: raw) }
             case .text, .words:
                 break
             case let .integer(allowed):

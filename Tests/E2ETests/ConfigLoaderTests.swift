@@ -156,7 +156,7 @@ struct ConfigLoaderEnvFileSuite {
 
             try """
             E2E_SSH_HOST=\"vm.local\" # host
-            E2E_SSH_USER='runner user'
+            E2E_SSH_USER='runner'
             export E2E_HOST_ROOT=/host/path # trailing comment
             E2E_WORKER_ROOT=\"/worker/path\"
             E2E_WORKER_OUT='/worker/path/out # literal hash'
@@ -167,7 +167,7 @@ struct ConfigLoaderEnvFileSuite {
 
             let config = try ConfigLoader.load(from: [:], envFilePath: ".e2e.env", workingDirectory: tempDir.path)
             #expect(config.ssh.hostname == "vm.local")
-            #expect(config.ssh.user == "runner user")
+            #expect(config.ssh.user == "runner")
             #expect(config.hostRoot.path == "/host/path")
             #expect(config.workerRoot?.path == "/worker/path")
             #expect(config.workerOut?.path == "/worker/path/out # literal hash")
