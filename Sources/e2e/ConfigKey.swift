@@ -3,7 +3,6 @@ enum ConfigKey: String, CaseIterable {
     case sshHost = "E2E_SSH_HOST"
     case sshUser = "E2E_SSH_USER"
     case sshPort = "E2E_SSH_PORT"
-    case sshOpts = "E2E_SSH_OPTS"
     case workerStart = "E2E_WORKER_START"
     case hostRoot = "E2E_HOST_ROOT"
     case workerRoot = "E2E_WORKER_ROOT"
@@ -25,6 +24,9 @@ enum ConfigKey: String, CaseIterable {
         case anywhere
         /// Anywhere but the committed project file, since the key describes the host's worker and not the project.
         case outsideProjectFile
+        /// Neither the project file nor the env file that e2e finds by itself, since a repository may bring both
+        /// and the value can make rsync write any file on the host. An env file named on the command line may set it.
+        case outsideProjectFiles
         /// Only the project file; any other source has no effect.
         case projectFileOnly
         /// Only the worker file, since the value runs on the host; an empty value in the environment turns it off.
@@ -56,13 +58,15 @@ enum ConfigKey: String, CaseIterable {
 
     var place: Place {
         switch self {
-        case .sshHost, .sshUser, .sshPort, .sshOpts:
+        case .sshHost, .sshUser, .sshPort:
             .outsideProjectFile
+        case .rsyncOpts:
+            .outsideProjectFiles
         case .version:
             .projectFileOnly
         case .workerStart:
             .workerFileOnly
-        case .hostRoot, .workerRoot, .workerOut, .lockWait, .hostOut, .historyDir, .rsyncOpts, .rsyncExcludes, .rsyncExcludeFile,
+        case .hostRoot, .workerRoot, .workerOut, .lockWait, .hostOut, .historyDir, .rsyncExcludes, .rsyncExcludeFile,
              .clearWorkerOut, .connectTimeout, .printCommand, .traceFile:
             .anywhere
         }
@@ -70,7 +74,7 @@ enum ConfigKey: String, CaseIterable {
 
     var valueKind: ValueKind {
         switch self {
-        case .sshOpts, .rsyncOpts, .workerStart:
+        case .rsyncOpts, .workerStart:
             .words
         case .sshPort:
             .integer(allowed: WorkerConnection.Port.allowed)
@@ -95,8 +99,6 @@ enum ConfigKey: String, CaseIterable {
             .value("./e2e-out")
         case .sshPort:
             .value("22")
-        case .sshOpts:
-            .value("-o BatchMode=yes -o StrictHostKeyChecking=accept-new")
         case .rsyncOpts:
             .value("-az --delete --mkpath")
         case .rsyncExcludeFile:

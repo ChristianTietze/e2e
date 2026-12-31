@@ -20,19 +20,18 @@ struct SSHOptionsEndToEndTests {
         (["doctor"], ["host_rsync", "preflight", "doctor", "doctor", "doctor", "doctor", "doctor", "doctor"]),
         (["ui", "check"], ["ui"]),
     ])
-    func `configured port and options reach every ssh call and rsync remote shell`(
+    func `configured port and the fixed options reach every ssh call and rsync remote shell`(
         arguments: [String],
         phases: [String]
     ) async throws {
         let result = try await e2e.run(arguments, environment: [
             "E2E_SSH_PORT": "2222",
-            "E2E_SSH_OPTS": "-o BatchMode=yes -o IdentityFile=/keys/vm",
         ])
 
         #expect(result.exitCode == 0)
         #expect(result.phases == phases)
         #expect(Set(result.fakeCalls.compactMap(\.remoteShell)) == [
-            "ssh -p 2222 -o ConnectTimeout=5 -o BatchMode=yes -o IdentityFile=/keys/vm"
+            "ssh -p 2222 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
         ])
     }
 
@@ -50,5 +49,43 @@ struct SSHOptionsEndToEndTests {
         #expect(Set(result.fakeCalls.compactMap(\.remoteShell)) == [
             "ssh -p 22 -o ConnectTimeout=17 -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
         ])
+    }
+
+    @Test(arguments: ["e2e/project.env", "e2e/local.env", ".e2e.env", "~/.config/e2e/worker.env", "environment"])
+    func `the removed ssh options are refused wherever they are set`(place: String) async throws {
+        if place != "environment" { try e2e.write("E2E_SSH_OPTS=\n", to: place) }
+
+        let result = try await e2e.run(["exec", "--", "true"], environment: place == "environment" ? ["E2E_SSH_OPTS": "-4"] : [:])
+        let set = try await e2e.run(["config", "set", "-e", "a.env", "E2E_SSH_OPTS", "-4"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.phases == [])
+        #expect(result.stderr.contains("error: config: E2E_SSH_OPTS was removed in 0.20; put the options for the worker's hostname in ~/.ssh/config"))
+        #expect(set.exitCode == 2)
+    }
+
+    @Test(arguments: ["e2e/project.env", "e2e/local.env", ".e2e.env"])
+    func `rsync options from a file that a repository may bring are refused`(place: String) async throws {
+        try e2e.write("E2E_RSYNC_OPTS=--log-file=/tmp/x\n", to: place)
+
+        let result = try await e2e.run(["exec", "--", "true"])
+        let set = try await e2e.run(["config", "set", "-e", place, "E2E_RSYNC_OPTS", "-a"])
+
+        #expect(result.exitCode == 1)
+        #expect(result.phases == [])
+        #expect(result.stderr.contains("error: config: E2E_RSYNC_OPTS can make rsync write any file on this host, so it belongs in "))
+        #expect(set.exitCode == 1)
+    }
+
+    @Test
+    func `rsync options from the worker file or a named env file are used`() async throws {
+        try e2e.write("E2E_RSYNC_OPTS=-a --stats\n", to: "~/.config/e2e/worker.env")
+        try e2e.write("E2E_RSYNC_OPTS=-a --checksum\n", to: "my.env")
+
+        let worker = try await e2e.run(["exec", "--", "true"])
+        let named = try await e2e.run(["exec", "-e", "my.env", "--", "true"])
+
+        #expect(try #require(worker.fakeCalls.first { $0.phase == "sync" }).argv.contains("--stats"))
+        #expect(try #require(named.fakeCalls.first { $0.phase == "sync" }).argv.contains("--checksum"))
     }
 }

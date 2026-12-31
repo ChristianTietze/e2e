@@ -175,6 +175,8 @@ struct ConfigSources {
     var workerFile: ConfigFile?
     /// The project's `e2e/project.env`, when there is one.
     var projectFile: ConfigFile?
+    /// The env file, when e2e found it by itself instead of the command line naming it.
+    var foundEnvFile: ConfigFile?
     /// Each file once, lowest precedence first; the environment overrides them all.
     var files: [ConfigFile] = []
     let environment: [String: String]
@@ -197,6 +199,7 @@ struct ConfigSources {
             workerFilePath: workerFilePath,
             workerFile: workerFile,
             projectFile: projectFile,
+            foundEnvFile: requiresEnvFile ? nil : envFile,
             files: sharedFiles + [envFile],
             environment: environment
         )
@@ -230,7 +233,7 @@ struct ConfigSources {
     private func settings(_ key: ConfigKey) -> [(value: String, source: String)] {
         let inEnvironment = environment[key.rawValue]
         let (environmentValue, files): (String?, [ConfigFile]) = switch key.place {
-        case .anywhere, .outsideProjectFile: (inEnvironment, files)
+        case .anywhere, .outsideProjectFile, .outsideProjectFiles: (inEnvironment, files)
         case .projectFileOnly: (nil, [projectFile].compactMap { $0 })
         case .workerFileOnly: (inEnvironment.map(isBlank) == true ? "" : nil, [workerFile].compactMap { $0 })
         }
@@ -248,6 +251,20 @@ struct ConfigSources {
         let key = ConfigKey.workerStart.rawValue
         if let value = environment[key], !isBlank(value) { return Self.environmentName }
         return files.first { $0.path != workerFile?.path && $0.values[key] != nil }?.path
+    }
+
+    /// The file that a repository may bring and that sets rsync's options.
+    var misplacedRsyncOptions: String? {
+        [projectFile, foundEnvFile].compactMap { $0 }
+            .first { $0.path != workerFile?.path && $0.values[ConfigKey.rsyncOpts.rawValue] != nil }?.path
+    }
+
+    static let removedSSHOptionsKey = "E2E_SSH_OPTS"
+
+    /// Every source that sets the removed ssh options, even to an empty value.
+    var settingRemovedSSHOptions: [String] {
+        files.filter { $0.values[Self.removedSSHOptionsKey] != nil }.map(\.path)
+            + (environment[Self.removedSSHOptionsKey] == nil ? [] : [Self.environmentName])
     }
 
     private func isBlank(_ value: String) -> Bool { value.allSatisfy(\.isWhitespace) }

@@ -35,7 +35,6 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         let config = try ConfigLoader.load(from: environment())
 
         #expect(config.ssh.port.number == 22)
-        #expect(config.sshOpts == ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"])
         #expect(config.rsyncOpts == ["-az", "--delete", "--mkpath"])
         #expect(config.rsyncExcludes == [])
         #expect(config.clearWorkerOut == true)
@@ -89,13 +88,11 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         let config = try ConfigLoader.load(from: environment([
             "E2E_SSH_PORT": "",
             "E2E_CLEAR_WORKER_OUT": "",
-            "E2E_SSH_OPTS": "",
             "E2E_RSYNC_OPTS": "",
         ]))
 
         #expect(config.ssh.port.number == 22)
         #expect(config.clearWorkerOut == true)
-        #expect(config.sshOpts == [])
         #expect(config.rsyncOpts == [])
     }
 
@@ -113,8 +110,7 @@ struct ConfigLoaderRequiredAndDefaultsSuite {
         ("  -4\t-o ''  ", ["-4", "-o"]),
     ])
     func `splits option values into words as a shell would`(raw: String, expected: [String]) throws {
-        let config = try ConfigLoader.load(from: environment(["E2E_SSH_OPTS": raw, "E2E_RSYNC_OPTS": raw]))
-        #expect(config.sshOpts.words == expected)
+        let config = try ConfigLoader.load(from: environment(["E2E_RSYNC_OPTS": raw]))
         #expect(config.rsyncOpts.words == expected)
     }
 

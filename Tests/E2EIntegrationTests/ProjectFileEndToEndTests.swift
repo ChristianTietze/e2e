@@ -135,7 +135,7 @@ struct ProjectFileEndToEndTests {
 
     @Test(arguments: [["exec", "--", "true"], ["config"]])
     func `connection keys in the project file are errors that name the worker file`(arguments: [String]) async throws {
-        try e2e.write(EndToEndHarness.currentUsages + "E2E_SSH_HOST=vm.local\nE2E_SSH_OPTS=\n", to: "e2e/project.env")
+        try e2e.write(EndToEndHarness.currentUsages + "E2E_SSH_HOST=vm.local\nE2E_SSH_PORT=\n", to: "e2e/project.env")
 
         let result = try await run(arguments)
 
@@ -144,7 +144,7 @@ struct ProjectFileEndToEndTests {
         #expect(result.exitCode == 1)
         #expect(result.stderr == """
             error: config: E2E_SSH_HOST belongs in \(workerFile), not in the committed \(projectFile); move it there
-            error: config: E2E_SSH_OPTS belongs in \(workerFile), not in the committed \(projectFile); move it there
+            error: config: E2E_SSH_PORT belongs in \(workerFile), not in the committed \(projectFile); move it there
 
             """)
         #expect(result.stdout == "")

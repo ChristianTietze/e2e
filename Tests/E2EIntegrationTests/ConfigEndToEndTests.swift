@@ -82,7 +82,7 @@ struct ConfigSourceLabelEndToEndTests {
         ("E2E_SSH_PORT=2000\n", [:], "E2E_SSH_PORT", "2000 (from e2e/local.env)\n"),
         ("", [:], "E2E_RSYNC_EXCLUDES", " (not set)\n"),
         ("", [:], "E2E_RSYNC_EXCLUDE_FILE", " (not set)\n"),
-        ("E2E_SSH_OPTS=\n", [:], "E2E_SSH_OPTS", " (from e2e/local.env)\n"),
+        ("", ["E2E_RSYNC_OPTS": ""], "E2E_RSYNC_OPTS", " (from environment)\n"),
     ])
     func `config labels each value with the source that won, or not set`(
         envFile: String,
@@ -99,8 +99,8 @@ struct ConfigSourceLabelEndToEndTests {
     }
 
     @Test
-    func `config set takes ssh and rsync options as a value, and its own option on either side of the pair`() async throws {
-        let first = try await e2e.run(["config", "set", "E2E_SSH_OPTS", "-o BatchMode=yes", "-e", "a.env"])
+    func `config set takes rsync options as a value, and its own option on either side of the pair`() async throws {
+        let first = try await e2e.run(["config", "set", "E2E_SSH_PORT", "22", "-e", "a.env"])
         let second = try await e2e.run(["config", "set", "-e", "a.env", "E2E_RSYNC_OPTS", "-a"])
         let unknown = try await e2e.run(["config", "set", "--file", "E2E_LOCK_WAIT", "1"])
         let mistyped = try await e2e.run(["config", "set", "E2E_SSH_HOST", "--env-fil"])
@@ -108,7 +108,7 @@ struct ConfigSourceLabelEndToEndTests {
 
         #expect(first.exitCode == 0)
         #expect(second.exitCode == 0)
-        #expect(try String(contentsOf: e2e.hostRoot.appendingPathComponent("a.env"), encoding: .utf8) == "E2E_SSH_OPTS=-o BatchMode=yes\nE2E_RSYNC_OPTS=-a\n")
+        #expect(try String(contentsOf: e2e.hostRoot.appendingPathComponent("a.env"), encoding: .utf8) == "E2E_SSH_PORT=22\nE2E_RSYNC_OPTS=-a\n")
         #expect(unknown.exitCode == 2)
         #expect(mistyped.exitCode == 2)
         #expect(extra.exitCode == 2)

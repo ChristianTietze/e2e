@@ -787,7 +787,6 @@ struct CLI {
                 port: baseConfig.ssh.port,
                 connectTimeout: options.connectTimeout ?? baseConfig.ssh.connectTimeout
             ),
-            sshOpts: baseConfig.sshOpts,
             workerStart: baseConfig.workerStart,
             hostRoot: baseConfig.hostRoot,
             workerRoot: baseConfig.workerRoot,

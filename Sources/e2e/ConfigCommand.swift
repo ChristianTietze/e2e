@@ -35,7 +35,6 @@ enum ConfigCommand {
         case .sshHost: config.ssh.hostname
         case .sshUser: config.ssh.user
         case .sshPort: String(config.ssh.port.number)
-        case .sshOpts: config.sshOpts.line
         case .workerStart: config.workerStart?.command.line ?? ""
         case .hostRoot: config.hostRoot.path
         case .workerRoot: config.workerRoot?.path ?? ""

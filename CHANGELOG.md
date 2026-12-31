@@ -11,8 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `E2E_WORKER_START` in the worker file names a command on the host that starts the worker. When ssh cannot reach the worker, `exec`, `provision` and `ui start` run it once and connect once more. Exit 0 means that the worker is ready; after any other exit `e2e` exits as before for a worker it cannot reach, and the error names the start command's exit code. `E2E_WORKER_START= e2e exec …` turns it off for one call. It is a config error in any other file and in the environment, and it does not run when `E2E_SSH_HOST` or `E2E_SSH_PORT` differs from the worker file's. `doctor`, `ui check` and bare `ui status` start nothing and say which commands do.
 
+### Removed
+
+- **Breaking:** `E2E_SSH_OPTS`, which let a repository's env file run commands on the host. Setting it is a config error. Every ssh call keeps `-o BatchMode=yes -o StrictHostKeyChecking=accept-new`; move other options to `~/.ssh/config`, under the worker's hostname.
+
 ### Changed
 
+- **Breaking:** `E2E_RSYNC_OPTS` is a config error in `e2e/project.env`, `e2e/local.env` and `.e2e.env`, since rsync's options can write any file on the host. Move it to the worker file. The environment and an env file named with `-e` may still set it.
 - `e2e ui start` refuses unknown options, and one without `--bundle-id` or `--app`, before it connects, with exit 2. The worker refused them before, with exit 1.
 
 ### Fixed

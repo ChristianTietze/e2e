@@ -9,7 +9,6 @@ struct ConfigCommandSuite {
         config = try loadedConfig([
             "E2E_SSH_USER": "runner",
             "E2E_SSH_PORT": "2222",
-            "E2E_SSH_OPTS": "-o BatchMode=yes",
             "E2E_RSYNC_EXCLUDES": ".git,.build",
             "E2E_RSYNC_EXCLUDE_FILE": "e2e/excludes.rsync",
             "E2E_CONNECT_TIMEOUT": "10",
@@ -26,7 +25,6 @@ struct ConfigCommandSuite {
             "E2E_SSH_HOST=vm.local",
             "E2E_SSH_USER=runner",
             "E2E_SSH_PORT=2222",
-            "E2E_SSH_OPTS=-o BatchMode=yes",
             "E2E_WORKER_START=",
             "E2E_HOST_ROOT=/host/project",
             "E2E_WORKER_ROOT=/worker/project",

@@ -21,7 +21,7 @@ struct ConfirmedExecuteTests {
         project: [String], status: Int32
     ) async throws {
         let invocation = fixture.invocation(project)
-        #expect(Array(invocation.argv.dropLast().suffix(3)) == ["-tt", "-T", "runner@vm.local"])
+        #expect(Array(invocation.argv.dropLast().suffix(2)) == ["-T", "runner@vm.local"])
 
         guard case let .exited(confirmed) = try await invocation.run() else {
             Issue.record("Expected the worker to confirm the project shell's status")
@@ -219,7 +219,7 @@ struct ConfirmedExecuteTests {
             projectLog = scratch.appendingPathComponent("project.log")
             try FileManager.default.createDirectory(at: workerRoot, withIntermediateDirectories: false)
             config = try RunConfig(ConfigLoader.load(ConfigSources(project: ProjectDirectory(containing: harness.hostRoot.path), environment: [
-                "E2E_SSH_HOST": "vm.local", "E2E_SSH_USER": "runner", "E2E_SSH_OPTS": "-tt",
+                "E2E_SSH_HOST": "vm.local", "E2E_SSH_USER": "runner",
                 "E2E_WORKER_ROOT": workerRoot.path, "E2E_WORKER_OUT": workerRoot.appendingPathComponent("out").path,
                 "E2E_HOST_ROOT": harness.hostRoot.path, "E2E_HOST_OUT": scratch.appendingPathComponent("host-out").path,
             ])))

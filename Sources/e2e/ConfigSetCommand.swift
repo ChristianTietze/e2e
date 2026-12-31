@@ -14,7 +14,7 @@ enum ConfigSetCommand {
             return "'\(key)' requires \(allowed.integerDescription)"
         case .relativeStartCommand?:
             return "'\(key)' requires an absolute path as its first word, without ~ or variables"
-        case .missingRequiredKey?, .hiddenRequiredKey?, .retiredKeys?, .connectionKeysInProjectFile?, .workerStartOutsideWorkerFile?, .historyOverlapsHostOut?, .clearingExcludePattern?, .invalidVersion?, .unreadableFile?, nil:
+        case .missingRequiredKey?, .hiddenRequiredKey?, .retiredKeys?, .connectionKeysInProjectFile?, .workerStartOutsideWorkerFile?, .removedSSHOptions?, .rsyncOptionsInProjectFiles?, .historyOverlapsHostOut?, .clearingExcludePattern?, .invalidVersion?, .unreadableFile?, nil:
             return nil
         }
     }
@@ -102,6 +102,10 @@ enum ConfigSetCommand {
         if let key {
             if let retired = RetiredName.key(key) {
                 promptWriter("error: \(retired.renamed) (target: \(envFile))\n")
+                return 2
+            }
+            if key == ConfigSources.removedSSHOptionsKey {
+                promptWriter("error: \(key) was removed in 0.20; put the options for the worker's hostname in ~/.ssh/config (target: \(envFile))\n")
                 return 2
             }
             guard let configKey = ConfigKey(rawValue: key) else {
@@ -202,9 +206,17 @@ enum ConfigSetCommand {
             "'\(key.rawValue)' belongs in ~/.config/e2e/worker.env, not in the committed project file"
         case .workerFileOnly where !isWorkerFile(envFile):
             "'\(key.rawValue)' belongs in ~/.config/e2e/worker.env, since it names a command that runs on the host"
-        case .outsideProjectFile, .workerFileOnly, .anywhere:
+        case .outsideProjectFiles where isProjectFile || isFoundEnvFile(envFile):
+            "'\(key.rawValue)' belongs in ~/.config/e2e/worker.env, since it can make rsync write any file on this host"
+        case .outsideProjectFile, .outsideProjectFiles, .workerFileOnly, .anywhere:
             nil
         }
+    }
+
+    /// Whether e2e reads `envFile` without being told to.
+    private static func isFoundEnvFile(_ envFile: String) -> Bool {
+        let path = "/" + envFile
+        return path.hasSuffix("/" + ProjectDirectory.localFile) || path.hasSuffix("/" + ProjectDirectory.oldEnvFile)
     }
 
     private static func isWorkerFile(_ envFile: String) -> Bool {

@@ -89,7 +89,7 @@ Output marks each check `[x]` (passed), `[ ]` (failed, followed by a hint), `[-]
 [x] host tool present: xcodebuild
 [x] host rsync supports --mkpath
 [ ] ssh reaches the worker
-    hint: verify E2E_SSH_HOST/E2E_SSH_USER/E2E_SSH_PORT, SSH key access, and E2E_SSH_OPTS
+    hint: verify E2E_SSH_HOST/E2E_SSH_USER/E2E_SSH_PORT, SSH key access, and the options for this host in ~/.ssh/config
 [-] worker tool reachable: rsync (skipped: no SSH connection)
 [-] worker tool reachable: xcodebuild (skipped: no SSH connection)
 [-] worker tool reachable: mise (skipped: no SSH connection)
@@ -114,7 +114,7 @@ Prints the resolved configuration after merging the worker file, the project fil
 - With no arguments, prints all `KEY=value` pairs (one per line).
 - With a key name, prints the value for that key.
 
-Each value is followed by its source: `(from environment)`, `(from <file path>)` with the env file, the project file or the worker file, `(default)`, or `(not set)` for a key with no value. An empty value in one of the files or the environment counts as unset, also over a value from a lower source, except for `E2E_SSH_OPTS` and `E2E_RSYNC_OPTS`, where it means no options. When it hides a value that a command needs, the error names where the empty value is set.
+Each value is followed by its source: `(from environment)`, `(from <file path>)` with the env file, the project file or the worker file, `(default)`, or `(not set)` for a key with no value. An empty value in one of the files or the environment counts as unset, also over a value from a lower source, except for `E2E_RSYNC_OPTS`, where it means no options, and `E2E_WORKER_START`, where it means no start. When it hides a value that a command needs, the error names where the empty value is set.
 
 When a retired key is still set, `e2e config` prints what the current keys resolve to, if they do, names each retired key on stderr as `error: config: ...` and exits `1`.
 
@@ -439,13 +439,13 @@ Each file has one owner. None has to exist, except one named with `--env-file`, 
 
 All use dotenv syntax: `KEY=value` lines, optional `export`, single or double quotes, `#` comments. `${VAR}` is not expanded, and the keys configure e2e only: they never reach the project command's environment.
 
-The project directory is the nearest directory, from the current one upward, that has an `e2e/project.env`. The search ends at the root of the Git checkout, the first directory with a `.git` folder or file, so a worktree or repository inside another checkout never uses that checkout's project. The project directory's `e2e/local.env` is read, and relative paths in config values resolve against it, wherever `e2e` runs in the project and whichever file or variable sets them. A path given as an argument, such as `-e` or `--script`, is relative to the current directory. So is a path inside `E2E_SSH_OPTS` or `E2E_RSYNC_OPTS`, which ssh and rsync read themselves; write it as an absolute path. Without a project file, the current directory takes the project directory's place.
+The project directory is the nearest directory, from the current one upward, that has an `e2e/project.env`. The search ends at the root of the Git checkout, the first directory with a `.git` folder or file, so a worktree or repository inside another checkout never uses that checkout's project. The project directory's `e2e/local.env` is read, and relative paths in config values resolve against it, wherever `e2e` runs in the project and whichever file or variable sets them. A path given as an argument, such as `-e` or `--script`, is relative to the current directory. So is a path inside `E2E_RSYNC_OPTS`, which rsync reads itself; write it as an absolute path. Without a project file, the current directory takes the project directory's place.
 
 The project file is committed, so an ssh key in it is a config error that names the worker file as its place. `E2E_VERSION` is the release that the project's scripts and agent instructions were last checked against. It is read from the project file only, and a value that is not a release, such as `0.13`, is a config error. When it differs from the installed release, [`e2e` says so](#e2e-changelog).
 
 `.e2e.env` is what `e2e/local.env` replaces. It is still read where there is no `e2e/local.env`, and one line on stderr then names the new files, except from `ui --session ID` calls. A `.e2e.env` in a subdirectory of a project is not read; from there, `e2e` says so and names `e2e init` as the way to keep that subdirectory a project of its own. To move a project, run `e2e init`, move its keys to their files and delete `.e2e.env`. With a project file, new runs and sessions go to `e2e/history/`; an existing `e2e-history/` stays where it is.
 
-Every project on the host reads the worker file, so the ssh keys (`E2E_SSH_HOST`, `E2E_SSH_USER`, `E2E_SSH_PORT`, `E2E_SSH_OPTS`) need to be set only there. It is found through `HOME`. Write it with `config set`:
+Every project on the host reads the worker file, so the ssh keys (`E2E_SSH_HOST`, `E2E_SSH_USER`, `E2E_SSH_PORT`) need to be set only there. It is found through `HOME`. Write it with `config set`:
 
 ```bash
 e2e config set --env-file ~/.config/e2e/worker.env E2E_SSH_HOST vm.local
@@ -484,7 +484,6 @@ The value is split into words like `E2E_RSYNC_OPTS` and runs without a shell. Th
 | `E2E_WORKER_ROOT`        | —                                                      | worker root, which `exec` and `provision` need                                      |
 | `E2E_WORKER_OUT`         | `e2e-out` in the worker root                           | worker out                                                                          |
 | `E2E_SSH_PORT`           | `22`                                                   | SSH port                                                                            |
-| `E2E_SSH_OPTS`           | `-o BatchMode=yes -o StrictHostKeyChecking=accept-new` | ssh options; setting it replaces the default                                        |
 | `E2E_WORKER_START`       | —                                                      | command on the host that starts the worker; read from the worker file only          |
 | `E2E_RSYNC_OPTS`         | `-az --delete --mkpath`                                | rsync options; setting it replaces the default, including `--delete` and `--mkpath` |
 | `E2E_RSYNC_EXCLUDES`     | —                                                      | comma-separated exclude patterns                                                    |
@@ -497,7 +496,9 @@ The value is split into words like `E2E_RSYNC_OPTS` and runs without a shell. Th
 | `E2E_TRACE_FILE`         | —                                                      | path to JSONL trace file                                                            |
 | `E2E_VERSION`            | —                                                      | release the project's usages were last checked against; `e2e/project.env` only      |
 
-`E2E_SSH_OPTS` and `E2E_RSYNC_OPTS` are split into words the way a shell splits them, without expanding anything, so quote a value that contains spaces: `E2E_SSH_OPTS="-o 'ProxyCommand=ssh -W %h:%p jump'"`. Each word reaches ssh unchanged, in the rsync phases too.
+`E2E_RSYNC_OPTS` is split into words the way a shell splits them, without expanding anything, so quote a value that contains spaces. Rsync options can write any file on the host, so the project file and the `e2e/local.env` or `.e2e.env` that `e2e` finds by itself must not set them, because a repository may bring those files. Set them in the worker file, the environment or an env file you name with `-e`. To skip files, use `E2E_RSYNC_EXCLUDES`, which any file may set.
+
+Every ssh call gets `-o BatchMode=yes -o StrictHostKeyChecking=accept-new`. Further options, such as a key, a jump host or a `HostKeyAlias`, go in `~/.ssh/config` under the worker's hostname.
 
 Exclude patterns (`E2E_RSYNC_EXCLUDES` and `E2E_RSYNC_EXCLUDE_FILE`) apply to sync only. Excluded paths are not copied to the worker, and copies already on the worker are not deleted. Pull copies worker out to host out whole.
 

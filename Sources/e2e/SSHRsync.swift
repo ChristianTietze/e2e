@@ -158,11 +158,12 @@ enum SSHRsync {
     }
 
     private static func sshPrefix(_ config: E2EConfig) -> [String] {
-        ["ssh"] + config.ssh.options + config.sshOpts.words
+        ["ssh"] + config.ssh.options + ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"]
     }
 
+    /// rsync splits this at spaces, which none of the words has.
     private static func rsyncRemoteShell(_ config: E2EConfig) -> String {
-        RsyncWords(sshPrefix(config)).line
+        sshPrefix(config).joined(separator: " ")
     }
 
     private static func rsyncExcludeArgs(_ config: E2EConfig) -> [String] {

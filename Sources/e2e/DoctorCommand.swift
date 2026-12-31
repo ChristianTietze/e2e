@@ -47,7 +47,7 @@ enum DoctorCommand {
         } else {
             hasFailure = true
             statusWriter("[ ] ssh reaches the worker")
-            statusWriter("    hint: verify E2E_SSH_HOST/E2E_SSH_USER/E2E_SSH_PORT, SSH key access, and E2E_SSH_OPTS")
+            statusWriter("    hint: verify E2E_SSH_HOST/E2E_SSH_USER/E2E_SSH_PORT, SSH key access, and the options for this host in ~/.ssh/config")
             if config.workerStart?.starts(config.ssh) == true {
                 statusWriter("    hint: if the worker is off, `e2e exec` and `e2e ui start` start it")
             }

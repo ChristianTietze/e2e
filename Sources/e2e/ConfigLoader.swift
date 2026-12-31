@@ -14,6 +14,10 @@ enum ConfigLoaderError: Error, Equatable {
     case connectionKeysInProjectFile([ConfigKey], projectFile: String, workerFile: String)
     /// `source`, a file or the environment, names a start command, which only the worker file may.
     case workerStartOutsideWorkerFile(source: String, workerFile: String)
+    /// Every source that still sets the removed ssh options, never empty.
+    case removedSSHOptions(sources: [String])
+    /// `file` may come with a repository, which must not choose rsync's options.
+    case rsyncOptionsInProjectFiles(file: String, workerFile: String)
     /// The start command's first word is not an absolute path.
     case relativeStartCommand(value: String)
     /// The project file's `E2E_VERSION` is not a release's version.
@@ -46,6 +50,10 @@ enum ConfigLoaderError: Error, Equatable {
             keys.map { "\($0.rawValue) belongs in \(workerFile), not in the committed \(projectFile); move it there" }
         case let .workerStartOutsideWorkerFile(source, workerFile):
             ["\(ConfigKey.workerStart.rawValue) names a command that runs on this host, so it belongs in \(workerFile); remove it from \(source)"]
+        case let .removedSSHOptions(sources):
+            sources.map { "\(ConfigSources.removedSSHOptionsKey) was removed in 0.20; put the options for the worker's hostname in ~/.ssh/config, and remove it from \($0)" }
+        case let .rsyncOptionsInProjectFiles(file, workerFile):
+            ["\(ConfigKey.rsyncOpts.rawValue) can make rsync write any file on this host, so it belongs in \(workerFile); move it there from \(file)"]
         case let .relativeStartCommand(value):
             ["start \(ConfigKey.workerStart.rawValue) with an absolute path, without ~ or variables (current: '\(value)')"]
         case let .invalidVersion(value, projectFile):
@@ -84,8 +92,16 @@ enum ConfigLoader {
             )
         }
 
+        let workerFile = sources.workerFilePath ?? "~/.config/e2e/worker.env"
+        let settingSSHOptions = sources.settingRemovedSSHOptions
+        if !settingSSHOptions.isEmpty {
+            throw .removedSSHOptions(sources: settingSSHOptions)
+        }
         if let source = sources.misplacedWorkerStart {
-            throw .workerStartOutsideWorkerFile(source: source, workerFile: sources.workerFilePath ?? "~/.config/e2e/worker.env")
+            throw .workerStartOutsideWorkerFile(source: source, workerFile: workerFile)
+        }
+        if let file = sources.misplacedRsyncOptions {
+            throw .rsyncOptionsInProjectFiles(file: file, workerFile: workerFile)
         }
 
         let version = try sources.projectFile?.usagesVersion()
@@ -119,7 +135,6 @@ enum ConfigLoader {
                 port: try values.integer(.sshPort),
                 connectTimeout: try values.integer(.connectTimeout)
             ),
-            sshOpts: ShellWords(parsing: try values.string(.sshOpts)),
             workerStart: try values.workerStart(),
             hostRoot: HostPath(hostRoot, relativeTo: projectDirectory),
             workerRoot: workerRoot,

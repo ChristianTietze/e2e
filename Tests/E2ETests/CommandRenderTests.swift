@@ -15,7 +15,6 @@ struct CommandRenderSuite {
     private static func config(_ overrides: [String: String] = [:]) throws -> E2EConfig {
         try loadedConfig([
             "E2E_SSH_PORT": "2202",
-            "E2E_SSH_OPTS": "-o BatchMode=yes -o StrictHostKeyChecking=no",
             "E2E_WORKER_ROOT": "/Users/builder/project's",
             "E2E_WORKER_OUT": "/Users/builder/project's/out",
             "E2E_RSYNC_OPTS": "-az --delete --mkpath --checksum",
@@ -37,7 +36,7 @@ struct CommandRenderSuite {
             "-o",
             "BatchMode=yes",
             "-o",
-            "StrictHostKeyChecking=no",
+            "StrictHostKeyChecking=accept-new",
             "builder@vm.local",
             "echo ok"
         ])
@@ -66,7 +65,7 @@ struct CommandRenderSuite {
             "--exclude",
             "DerivedData",
             "-e",
-            "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
+            "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new",
             "/host/project/",
             "builder@vm.local:/Users/builder/project's/"
         ])
@@ -91,7 +90,7 @@ struct CommandRenderSuite {
             "--exclude-from",
             "/work/e2e/excludes.rsync",
             "-e",
-            "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
+            "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new",
             "/host/project/",
             "builder@vm.local:/Users/builder/project's/"
         ])
@@ -121,7 +120,7 @@ struct CommandRenderSuite {
             "-o",
             "BatchMode=yes",
             "-o",
-            "StrictHostKeyChecking=no",
+            "StrictHostKeyChecking=accept-new",
             "builder@vm.local",
             "rm -rf '/Users/builder/project'\\''s/out' && mkdir -p '/Users/builder/project'\\''s/out'"
         ])
@@ -132,7 +131,7 @@ struct CommandRenderSuite {
         let argv = SSHRsync.executeArgs(config: inlineExcludeConfig, projectCommand: ["echo", "it's", "done"], runID: "487edce1", keepTmp: false)
 
         #expect(argv.dropLast() == [
-            "ssh", "-p", "2202", "-o", "ConnectTimeout=5", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "builder@vm.local",
+            "ssh", "-p", "2202", "-o", "ConnectTimeout=5", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "builder@vm.local",
         ])
         #expect(argv.last?.hasPrefix(
             "cd '/Users/builder/project'\\''s' && { echo '487edce1' $$ > \"/tmp/e2e-lock-$(id -u)/c4d6575fb3d1e856.execute\" || :; } 2>/dev/null && { "
@@ -237,7 +236,7 @@ struct CommandRenderSuite {
             "--mkpath",
             "--checksum",
             "-e",
-            "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=no",
+            "ssh -p 2202 -o ConnectTimeout=5 -o BatchMode=yes -o StrictHostKeyChecking=accept-new",
             "builder@vm.local:/Users/builder/project's/out/",
             "/host/out/"
         ]
@@ -246,31 +245,17 @@ struct CommandRenderSuite {
     }
 
     @Test
-    func `a quoted ssh option value stays one ssh argument`() throws {
-        let config = try Self.config(["E2E_SSH_OPTS": "-o 'ProxyCommand=ssh -W %h:%p jump'"])
-
-        #expect(SSHRsync.preflightArgs(config: config) == [
-            "ssh", "-p", "2202", "-o", "ConnectTimeout=5", "-o", "ProxyCommand=ssh -W %h:%p jump", "builder@vm.local", "echo ok"
-        ])
-    }
-
-    @Test(arguments: [
-        ("-o 'ProxyCommand=ssh -W %h:%p jump'", "ProxyCommand=ssh -W %h:%p jump"),
-        (#"-o "User=it's""#, "User=it's"),
-        (#"-o 'RemoteCommand=echo "hi"'"#, #"RemoteCommand=echo "hi""#),
-        (#"-o 'IdentityFile=C:\keys\vm'"#, #"IdentityFile=C:\keys\vm"#),
-        ("-o 'SetEnv=A=1\tB=2'", "SetEnv=A=1\tB=2"),
-        (#"-o LocalCommand=echo\ \'it\'\'s\'\ \"x\ y\""#, #"LocalCommand=echo 'it''s' "x y""#),
-    ])
-    func `rsync passes every ssh option word to ssh unchanged`(sshOpts: String, value: String) throws {
-        let args = SSHRsync.syncArgs(config: try Self.runConfig(["E2E_SSH_OPTS": sshOpts]))
+    func `rsync passes every ssh option word to ssh unchanged`() throws {
+        let args = SSHRsync.syncArgs(config: try Self.runConfig())
         let remoteShell = try #require(args.firstIndex(of: "-e").map { args[$0 + 1] })
         let rsyncs = Self.installedRsyncs()
         try #require(!rsyncs.isEmpty)
 
         for rsync in rsyncs {
             let received = try sshArguments(rsync: rsync, remoteShell: remoteShell)
-            #expect(received.map { Array($0.prefix(6)) } == ["-p", "2202", "-o", "ConnectTimeout=5", "-o", value], "\(rsync)")
+            #expect(received.map { Array($0.prefix(8)) } == [
+                "-p", "2202", "-o", "ConnectTimeout=5", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new",
+            ], "\(rsync)")
         }
     }
 

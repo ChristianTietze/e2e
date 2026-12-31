@@ -55,7 +55,7 @@ struct WorkerFileEndToEndTests {
 
     @Test
     func `config names the worker file as the source of each value it supplies`() async throws {
-        try writeWorkerFile(Self.login + "E2E_SSH_PORT=2222\nE2E_SSH_OPTS=\n")
+        try writeWorkerFile(Self.login + "E2E_SSH_PORT=2222\n")
         try e2e.write("E2E_SSH_USER=builder\n", to: "e2e/local.env")
 
         let result = try await e2e.run(["config"])
@@ -65,7 +65,6 @@ struct WorkerFileEndToEndTests {
             E2E_SSH_HOST=vm.local (from \(workerFile.path))
             E2E_SSH_USER=builder (from e2e/local.env)
             E2E_SSH_PORT=2222 (from \(workerFile.path))
-            E2E_SSH_OPTS= (from \(workerFile.path))
 
             """))
     }
