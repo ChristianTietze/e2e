@@ -93,7 +93,7 @@ struct SSHOptionsEndToEndTests {
         #expect(set.exitCode != 0)
     }
 
-    @Test(arguments: [("E2E_SSH_USER", "jörg.k+x@corp-1"), ("E2E_SSH_HOST", "192.168.64.35"), ("E2E_SSH_HOST", "fe80::1%en0")])
+    @Test(arguments: [("E2E_SSH_USER", "jörg.k+x@corp-1"), ("E2E_SSH_HOST", "192.168.64.35"), ("E2E_SSH_HOST", "[fe80::1%en0]")])
     func `ordinary logins are accepted`(key: String, value: String) async throws {
         let result = try await e2e.run(["config", key], environment: [key: value])
 

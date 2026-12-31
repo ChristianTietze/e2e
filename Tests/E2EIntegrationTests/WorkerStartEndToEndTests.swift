@@ -279,7 +279,9 @@ struct WorkerStartEndToEndTests {
     }
 
     @Test(arguments: [["--bogus"], ["--idle", "5"], ["--bundle-id"], ["--bundle-id", "test", "extra"], ["--", "--bundle-id", "test"],
-                      ["--bundle-id", "--bogus"], ["--bundle-id", "test", "--app", "/A.app"], ["--idle", "abc", "--bundle-id", "test"]])
+                      ["--bundle-id", "--bogus"], ["--bundle-id", "test", "--app", "/A.app"], ["--idle", "abc", "--bundle-id", "test"],
+                      ["--idle", "0", "--bundle-id", "test"], ["--request-id", "", "--bundle-id", "test"],
+                      ["--request-id", "a", "--request-id", "b", "--bundle-id", "test"]])
     func `a malformed ui start starts nothing`(operands: [String]) async throws {
         try useStartCommand(bringsWorkerUp)
 

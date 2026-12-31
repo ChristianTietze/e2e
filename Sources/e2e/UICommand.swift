@@ -139,7 +139,7 @@ private enum UIAction: String, CaseIterable {
     }
 
     /// Whether the operands before the fixture separator are what the worker's parser takes: known options with a value each,
-    /// a whole number of seconds, and either a bundle ID or an app.
+    /// at least one whole second, at most one nonempty request ID, and either a bundle ID or an app.
     private static func isLaunch(_ operands: ArraySlice<String>) -> Bool {
         var rest = operands
         var names: [String] = []
@@ -147,7 +147,8 @@ private enum UIAction: String, CaseIterable {
             let name = String(option.prefix { $0 != "=" })
             guard ["--bundle-id", "--app", "--idle", "--request-id"].contains(name),
                   let value = option == name ? rest.popFirst() : String(option.dropFirst(name.count + 1)),
-                  option != name || !value.hasPrefix("-"), name != "--idle" || Int(value) != nil else { return false }
+                  option != name || !value.hasPrefix("-"), name != "--idle" || Int(value).map({ $0 > 0 }) == true,
+                  name != "--request-id" || (!value.isEmpty && !names.contains(name)) else { return false }
             names.append(name)
         }
         return names.contains("--bundle-id") != names.contains("--app")
