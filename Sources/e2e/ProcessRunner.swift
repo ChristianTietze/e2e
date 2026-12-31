@@ -38,6 +38,31 @@ enum ProcessRunner {
         )
     }
 
+    /// Runs `command`, whose first word is an absolute path, in a process group of its own with its stdout on stderr.
+    /// When the calling task is cancelled, the whole group gets SIGTERM, then SIGKILL after 2 seconds, and none of it is left on return.
+    static func runProcessGroupToStderr(_ command: [String]) async throws -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: command[0])
+        process.arguments = Array(command.dropFirst())
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.standardError
+        let (exited, exit) = AsyncStream<Void>.makeStream()
+        process.terminationHandler = { _ in exit.finish() }
+        try process.run()
+        let group = process.processIdentifier
+        await withTaskCancellationHandler {
+            // The task's own cancellation must not end the wait, only the group's end.
+            await Task.detached { for await _ in exited {} }.value
+        } onCancel: {
+            killpg(group, SIGTERM)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { killpg(group, SIGKILL) }
+        }
+        while Task.isCancelled, killpg(group, 0) == 0 {
+            await Task.detached { try? await Task.sleep(for: .milliseconds(20)) }.value
+        }
+        return process.terminationReason == .uncaughtSignal ? 128 + process.terminationStatus : process.terminationStatus
+    }
+
     private static var isolatedProcessOptions: PlatformOptions {
         var options = PlatformOptions()
         options.processGroupID = 0

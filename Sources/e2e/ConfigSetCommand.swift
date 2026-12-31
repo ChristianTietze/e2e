@@ -12,7 +12,9 @@ enum ConfigSetCommand {
             return "'\(key)' requires a boolean value (0, 1, true, false)"
         case let .outOfRange(_, _, allowed)?:
             return "'\(key)' requires \(allowed.integerDescription)"
-        case .missingRequiredKey?, .hiddenRequiredKey?, .retiredKeys?, .connectionKeysInProjectFile?, .historyOverlapsHostOut?, .clearingExcludePattern?, .invalidVersion?, .unreadableFile?, nil:
+        case .relativeStartCommand?:
+            return "'\(key)' requires an absolute path as its first word, without ~ or variables"
+        case .missingRequiredKey?, .hiddenRequiredKey?, .retiredKeys?, .connectionKeysInProjectFile?, .workerStartOutsideWorkerFile?, .historyOverlapsHostOut?, .clearingExcludePattern?, .invalidVersion?, .unreadableFile?, nil:
             return nil
         }
     }
@@ -49,7 +51,7 @@ enum ConfigSetCommand {
                     continue
                 }
                 let prefix = trimmed.hasPrefix("export ") ? "export " : ""
-                lines[i] = "\(prefix)\(key)=\(newValue)"
+                lines[i] = "\(prefix)\(key)=\(ConfigFile.written(newValue))"
                 updatedKeys.insert(key)
             }
         }
@@ -57,7 +59,7 @@ enum ConfigSetCommand {
 
         for key in ConfigKey.allCases.map(\.rawValue) {
             if let value = updateDict[key], !updatedKeys.contains(key) {
-                lines.append("\(key)=\(value)")
+                lines.append("\(key)=\(ConfigFile.written(value))")
             }
         }
 
@@ -208,7 +210,7 @@ enum ConfigSetCommand {
     private static func isWorkerFile(_ envFile: String) -> Bool {
         guard let workerFile = ConfigSources.workerFilePath(environment: ProcessInfo.processInfo.environment) else { return false }
         let workingDirectory = FileManager.default.currentDirectoryPath
-        return HostPath(envFile, relativeTo: workingDirectory) == HostPath(workerFile, relativeTo: workingDirectory)
+        return HostPath(envFile, relativeTo: workingDirectory).resolved == HostPath(workerFile, relativeTo: workingDirectory).resolved
     }
 
     /// Why a missing `envFile` is not created, when it would be a project file below the directory of an existing project; else nil.

@@ -142,6 +142,10 @@ enum ConfigKey: String, CaseIterable {
     func validationError(for raw: String) -> ConfigLoaderError? {
         do throws(ConfigLoaderError) {
             switch valueKind {
+            case .words where self == .workerStart:
+                if let executable = ShellWords(parsing: raw).words.first, !executable.hasPrefix("/") {
+                    throw .relativeStartCommand(value: raw)
+                }
             case .text, .words:
                 break
             case let .integer(allowed):

@@ -134,9 +134,21 @@ private enum UIAction: String, CaseIterable {
             }
             return try Self.isTarget(operands.dropFirst(secondary ? 1 : 0), allowsPoint: self == .click)
         case .start:
-            // argparse on the worker owns the launch options and fixture separator.
-            return !operands.isEmpty
+            return Self.isLaunch(operands.prefix { $0 != "--" })
         }
+    }
+
+    /// Whether the operands before the fixture separator are known options with a value each, and name an app.
+    /// The worker checks the values.
+    private static func isLaunch(_ operands: ArraySlice<String>) -> Bool {
+        var rest = operands
+        var names: [String] = []
+        while let option = rest.popFirst() {
+            let name = String(option.prefix { $0 != "=" })
+            guard ["--bundle-id", "--app", "--idle", "--request-id"].contains(name), option != name || rest.popFirst() != nil else { return false }
+            names.append(name)
+        }
+        return names.contains("--bundle-id") || names.contains("--app")
     }
 
     /// Whether the operands are `--id IDENTIFIER`, `--text TEXT` or, where allowed, `--point X Y`.
@@ -161,6 +173,30 @@ private enum UIAction: String, CaseIterable {
 }
 
 extension CLI {
+    /// Connects to the worker, starting it when needed, and returns 0, or the exit code for `e2e` when ssh cannot reach it.
+    static func reachWorker(_ config: E2EConfig, interruption: Interruption) async throws -> Int32 {
+        let task = Task {
+            await WorkerStart.reachWorker(
+                config, interruption: interruption, statusWriter: ExecCommand.defaultStatusWriter,
+                connect: {
+                    await result { try await ProcessRunner.runCapturingControl(SSHRsync.preflightArgs(config: config)).exitCode }
+                },
+                start: { command in await result { try await ProcessRunner.runProcessGroupToStderr(command) } }
+            )
+        }
+        interruption.whenReceived { task.cancel() }
+        let connection = await task.value
+        try interruption.check()
+        if let failure = connection.startFailure {
+            ExecCommand.defaultStatusWriter("error: worker unreachable: \(failure)")
+        }
+        return try connection.result.get()
+    }
+
+    private static func result(_ run: () async throws -> Int32) async -> Result<Int32, any Error> {
+        do { return .success(try await run()) } catch { return .failure(error) }
+    }
+
     func parseUI(arguments: ArraySlice<String>) throws -> ParsedCommand {
         var args = arguments
         var options = ExecOptions()
@@ -239,6 +275,7 @@ extension CLI {
         }
         let prefix = session.map { ["--session", $0] } ?? []
         return .ui(UIInvocation(options: options, jsonRefusals: jsonRefusals, isInSession: session != nil,
+                                startsWorker: action == .start, asksForSession: session == nil && (action == .check || action == .status),
                                 actionArguments: prefix + [name] + operands))
     }
 }

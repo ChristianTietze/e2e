@@ -12,8 +12,10 @@ enum ExecCommand {
     struct PhaseFailure: Error, Equatable, CustomStringConvertible {
         let phase: Phase
         let exitCode: Int32
+        /// What failed before the phase's last command and explains its failure.
+        var cause: String?
 
-        var description: String { "\(phase.rawValue) failed (exit \(exitCode))" }
+        var description: String { "\(phase.rawValue) failed (exit \(exitCode))" + (cause.map { ": \($0)" } ?? "") }
     }
 
     enum PhaseOutcome {
@@ -85,7 +87,7 @@ enum ExecCommand {
     ) async -> RunResult {
         var result = RunResult(startedAt: Date())
 
-        func record(_ phase: Phase, _ command: Result<Int32, any Error>) -> PhaseOutcome {
+        func record(_ phase: Phase, _ command: Result<Int32, any Error>, cause: String? = nil) -> PhaseOutcome {
             let outcome: PhaseOutcome
             switch (command, interruption.signal) {
             case let (.success(code), _) where phase == .execute:
@@ -95,7 +97,7 @@ enum ExecCommand {
             case (.success(0), nil):
                 outcome = .succeeded(exitCode: 0)
             case let (.success(code), nil):
-                outcome = .failed(PhaseFailure(phase: phase, exitCode: code))
+                outcome = .failed(PhaseFailure(phase: phase, exitCode: code, cause: cause))
             case let (.failure(error), nil):
                 outcome = .failed(error)
             }
@@ -113,19 +115,18 @@ enum ExecCommand {
             return outcome
         }
 
-        /// Connects to the worker; when ssh cannot, runs the worker's start command once and connects once more.
+        /// Connects to the worker, starting it when needed.
         func preflight() async throws {
             try interruption.check()
             let progress = PhaseProgress(.preflight, verbose: config.printCommand, traceSink: traceSink, statusWriter: statusWriter)
             let connect = SSHRsync.preflightArgs(config: config.base)
-            var command = await progress.run(connect, with: runner)
-            if case .success(SSHRsync.connectionFailed) = command, interruption.signal == nil, let start = config.workerStart,
-               await start.run(for: config.ssh, interruption: interruption, statusWriter: statusWriter, runner: {
-                   try await progress.run($0, with: runner).get()
-               }) {
-                command = await progress.run(connect, with: runner)
-            }
-            let outcome = record(.preflight, command)
+            let connection = await WorkerStart.reachWorker(
+                config.base, interruption: interruption, statusWriter: statusWriter,
+                connect: { await progress.run(connect, with: runner) },
+                start: { await progress.run($0, with: ProcessRunner.runProcessGroupToStderr) }
+            )
+            let command = connection.result
+            let outcome = record(.preflight, command, cause: connection.startFailure)
             progress.finish(command)
             switch outcome {
             case .succeeded: return

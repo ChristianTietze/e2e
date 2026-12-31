@@ -44,6 +44,13 @@ struct ConfigFile {
         return version
     }
 
+    /// `value` as a line of a config file takes it after `KEY=`: unchanged when it reads back the same, else in double quotes.
+    static func written(_ value: String) -> String {
+        guard values(in: "K=\(value)") != ["K": value] else { return value }
+        let escapes = [("\\", "\\\\"), ("\"", "\\\""), ("\n", "\\n"), ("\r", "\\r")]
+        return "\"" + escapes.reduce(value) { $0.replacingOccurrences(of: $1.0, with: $1.1) } + "\""
+    }
+
     private static func values(in content: String) -> [String: String] {
         var result: [String: String] = [:]
         for rawLine in content.split(whereSeparator: \.isNewline) {
@@ -164,6 +171,7 @@ struct ConfigSources {
     let project: ProjectDirectory
     /// `~/.config/e2e/worker.env`, whether it exists or not; nil without a home.
     var workerFilePath: String?
+    /// The file at `workerFilePath`; the same value as the last of `files` when that is named as the env file.
     var workerFile: ConfigFile?
     /// The project's `e2e/project.env`, when there is one.
     var projectFile: ConfigFile?
@@ -176,13 +184,14 @@ struct ConfigSources {
         environment: [String: String], envFilePath: String, requiresEnvFile: Bool = false, workingDirectory: String
     ) -> ConfigSources {
         let workerFilePath = workerFilePath(environment: environment)
-        let workerFile = workerFilePath.map { ConfigFile(path: $0, relativeTo: workingDirectory) }
         let project = ProjectDirectory(containing: workingDirectory)
         let projectFile = ConfigFile.projectFile(of: project)
         let envFile = ConfigFile(path: envFilePath, relativeTo: workingDirectory, isRequired: requiresEnvFile)
-        let sharedFiles = [workerFile, projectFile]
-            .compactMap { $0 }
-            .filter { HostPath($0.path, relativeTo: workingDirectory) != HostPath(envFilePath, relativeTo: workingDirectory) }
+        let isEnvFile = { (path: String) in
+            HostPath(path, relativeTo: workingDirectory).resolved == HostPath(envFilePath, relativeTo: workingDirectory).resolved
+        }
+        let workerFile = workerFilePath.map { isEnvFile($0) ? envFile : ConfigFile(path: $0, relativeTo: workingDirectory) }
+        let sharedFiles = [workerFile, projectFile].compactMap { $0 }.filter { !isEnvFile($0.path) }
         return ConfigSources(
             project: project,
             workerFilePath: workerFilePath,
@@ -223,7 +232,7 @@ struct ConfigSources {
         let (environmentValue, files): (String?, [ConfigFile]) = switch key.place {
         case .anywhere, .outsideProjectFile: (inEnvironment, files)
         case .projectFileOnly: (nil, [projectFile].compactMap { $0 })
-        case .workerFileOnly: (inEnvironment == "" ? "" : nil, [workerFile].compactMap { $0 })
+        case .workerFileOnly: (inEnvironment.map(isBlank) == true ? "" : nil, [workerFile].compactMap { $0 })
         }
         let fromEnvironment = environmentValue.map { (value: $0, source: Self.environmentName) }
         return [fromEnvironment].compactMap { $0 } + files.reversed().compactMap { file in
@@ -233,6 +242,15 @@ struct ConfigSources {
 
     /// What `setting` calls the environment as a source.
     static let environmentName = "environment"
+
+    /// The first source other than the worker file that names a start command; an empty one in the environment is no command.
+    var misplacedWorkerStart: String? {
+        let key = ConfigKey.workerStart.rawValue
+        if let value = environment[key], !isBlank(value) { return Self.environmentName }
+        return files.first { $0.path != workerFile?.path && $0.values[key] != nil }?.path
+    }
+
+    private func isBlank(_ value: String) -> Bool { value.allSatisfy(\.isWhitespace) }
 
     /// The connection keys that the project file sets, which is no place for them.
     var connectionKeysInProjectFile: [ConfigKey] {

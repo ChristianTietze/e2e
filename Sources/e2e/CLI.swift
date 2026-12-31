@@ -53,6 +53,10 @@ struct CLI {
         let jsonRefusals: Bool
         /// Whether the call names a session with `--session`.
         let isInSession: Bool
+        /// Whether the action starts a session, for which an unreachable worker is started.
+        let startsWorker: Bool
+        /// Whether the action only asks whether a session exists or could start.
+        let asksForSession: Bool
         /// The action and its operands, after `--session ID` for a call in a session.
         let actionArguments: [String]
     }
@@ -231,8 +235,8 @@ struct CLI {
             case let .ui(invocation):
                 let config = try loadConfig(for: invocation.options, showsNotices: !invocation.isInSession)
                 let interruption = Interruption.install()
-                if invocation.actionArguments.first == "start", let start = config.workerStart {
-                    let exitCode = try await Self.reachWorker(config: config, start: start, interruption: interruption)
+                if invocation.startsWorker, config.workerStart != nil {
+                    let exitCode = try await Self.reachWorker(config, interruption: interruption)
                     guard exitCode == 0 else { return exitCode }
                 }
                 let process = Process()
@@ -256,7 +260,7 @@ struct CLI {
                 let client = process.processIdentifier
                 interruption.whenReceived { killpg(client, interruption.signal ?? SIGTERM) }
                 process.waitUntilExit()
-                if process.terminationStatus == SSHRsync.connectionFailed, ["check", "status"].contains(invocation.actionArguments.first),
+                if process.terminationStatus == SSHRsync.connectionFailed, invocation.asksForSession,
                    config.workerStart?.starts(config.ssh) == true {
                     fputs("[e2e] `e2e ui start` starts the worker\n", stderr)
                 }
@@ -811,6 +815,9 @@ struct CLI {
     ) {
         writer("[e2e] dry run: nothing executed. These commands would run, in order:")
         writer("[preflight] \(ShellWords(SSHRsync.preflightArgs(config: config.base)).line)")
+        if let start = config.workerStart, start.starts(config.ssh) {
+            writer("[preflight, only if ssh fails] \(start.command.line)")
+        }
         writer("[lock] \(ShellWords(WorkerLock.args(config: config.base, claim: .run(config.workerRoot), holder: WorkerLock.holderLine(startedAt: Date()))).line)")
         writer("[sync] \(ShellWords(SSHRsync.syncArgs(config: config)).line)")
         if config.clearWorkerOut {
@@ -950,23 +957,6 @@ struct CLI {
             return (exit, historyError)
         }
         return (exit, nil)
-    }
-
-    /// Connects to the worker and runs its start command when ssh cannot; returns 0 when the worker is ready, else the exit code for `e2e`.
-    private static func reachWorker(config: E2EConfig, start: WorkerStart, interruption: Interruption) async throws -> Int32 {
-        let task = Task { () async throws -> Int32 in
-            let runner = ProcessRunner.runInOwnProcessGroupToStderr
-            let connected = try await runner(SSHRsync.sshArgs(config: config, remoteCommand: "true"))
-            guard connected == SSHRsync.connectionFailed, interruption.signal == nil else { return connected }
-            let isReady = await start.run(
-                for: config.ssh, interruption: interruption, statusWriter: ExecCommand.defaultStatusWriter, runner: runner
-            )
-            return isReady ? 0 : connected
-        }
-        interruption.whenReceived { task.cancel() }
-        let result = await task.result
-        try interruption.check()
-        return try result.get()
     }
 
     /// Runs `run` with SIGINT and SIGTERM taken over: the first one cancels the task that runs it.

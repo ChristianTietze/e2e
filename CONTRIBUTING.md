@@ -117,7 +117,7 @@ Swift test layers:
 - log each invocation to `FAKE_CALLS_FILE` as JSONL with the fake's pid, including the request `e2e ui` sends to the worker,
 - infer the phase from the argv shape (see each script's docstring),
 - fail on demand with `FAKE_FAIL_PHASE` and `FAKE_FAIL_CODE`,
-- fail preflight with `255`, as for an unreachable worker, until the file `FAKE_WORKER_UP_FILE` names exists,
+- fail every ssh call with `255`, as for an unreachable worker, until the file `FAKE_WORKER_UP_FILE` names exists,
 - run the screen lock's script locally with the real `/usr/bin/lockf`, under `FAKE_LOCK_BASE` (the harness sandbox) instead of `/tmp`, and so the script that ends an interrupted run's project command,
 - hold execute until the file `FAKE_EXEC_WAIT_FILE` names exists, and a `ui` request until `FAKE_UI_WAIT_FILE` does (at most 10 seconds each),
 - with `FAKE_EXEC_ON_HOST=1`, run the shell command execute sends to the worker on the host instead, in a session of its own, as sshd does, so it outlives a killed fake ssh; the worker root must then be a host directory,

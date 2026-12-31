@@ -12,6 +12,10 @@ enum ConfigLoaderError: Error, Equatable {
     case retiredKeys([RetiredKeyUse])
     /// The committed project file sets these keys, never empty, which belong in the worker file.
     case connectionKeysInProjectFile([ConfigKey], projectFile: String, workerFile: String)
+    /// `source`, a file or the environment, names a start command, which only the worker file may.
+    case workerStartOutsideWorkerFile(source: String, workerFile: String)
+    /// The start command's first word is not an absolute path.
+    case relativeStartCommand(value: String)
     /// The project file's `E2E_VERSION` is not a release's version.
     case invalidVersion(value: String, projectFile: String)
     case unreadableFile(path: String, reason: String)
@@ -40,6 +44,10 @@ enum ConfigLoaderError: Error, Equatable {
             uses.map(\.hint)
         case let .connectionKeysInProjectFile(keys, projectFile, workerFile):
             keys.map { "\($0.rawValue) belongs in \(workerFile), not in the committed \(projectFile); move it there" }
+        case let .workerStartOutsideWorkerFile(source, workerFile):
+            ["\(ConfigKey.workerStart.rawValue) names a command that runs on this host, so it belongs in \(workerFile); remove it from \(source)"]
+        case let .relativeStartCommand(value):
+            ["start \(ConfigKey.workerStart.rawValue) with an absolute path, without ~ or variables (current: '\(value)')"]
         case let .invalidVersion(value, projectFile):
             ["set \(ConfigKey.version.rawValue) in \(projectFile) to a release such as \(Version.current) (current: '\(value)')"]
         case let .unreadableFile(path, reason):
@@ -76,6 +84,10 @@ enum ConfigLoader {
             )
         }
 
+        if let source = sources.misplacedWorkerStart {
+            throw .workerStartOutsideWorkerFile(source: source, workerFile: sources.workerFilePath ?? "~/.config/e2e/worker.env")
+        }
+
         let version = try sources.projectFile?.usagesVersion()
         let projectDirectory = sources.project.path
         let values = ConfiguredValues(sources: sources)
@@ -108,9 +120,7 @@ enum ConfigLoader {
                 connectTimeout: try values.integer(.connectTimeout)
             ),
             sshOpts: ShellWords(parsing: try values.string(.sshOpts)),
-            workerStart: values.configured(.workerStart).flatMap {
-                WorkerStart(command: ShellWords(parsing: $0), hostname: sources.workerFile?.values[ConfigKey.sshHost.rawValue])
-            },
+            workerStart: try values.workerStart(),
             hostRoot: HostPath(hostRoot, relativeTo: projectDirectory),
             workerRoot: workerRoot,
             emptyValueHidingWorkerRoot: sources.hidingEmptyValue(.workerRoot),
@@ -163,6 +173,19 @@ enum ConfigLoader {
 
         func boolean(_ key: ConfigKey) throws(ConfigLoaderError) -> Bool {
             try key.boolean(string(key))
+        }
+
+        /// Nil without a start command, or with an empty one, which turns the start off.
+        func workerStart() throws(ConfigLoaderError) -> WorkerStart? {
+            guard let value = configured(.workerStart) else { return nil }
+            if let error = ConfigKey.workerStart.validationError(for: value) { throw error }
+            let command = ShellWords(parsing: value)
+            guard !command.words.isEmpty else { return nil }
+            let port = sources.workerFile?.values[ConfigKey.sshPort.rawValue] ?? ""
+            guard case let .value(defaultPort) = ConfigKey.sshPort.defaultValue else { preconditionFailure("the ssh port has a default") }
+            return WorkerStart(
+                command: command, hostname: sources.workerFile?.values[ConfigKey.sshHost.rawValue], port: port.isEmpty ? defaultPort : port
+            )
         }
 
         /// The configured path as written, else the default below `workerRoot`, if there is one.

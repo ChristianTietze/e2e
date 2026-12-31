@@ -6,7 +6,9 @@ status: accepted
 
 A worker that is a VM takes up to 16 GB of the host's memory, so it is off when nobody uses it. Agents then met an unreachable worker and stopped to ask. `e2e` now runs one command, `E2E_WORKER_START`, when `exec`, `provision` or `ui start` cannot reach the worker, and connects once more. `e2e` knows nothing about VMs: the command starts the worker, waits until it is ready and gives up by itself.
 
-Only the worker file can set the command, because it runs on the host and a cloned repository must not name one. For the same reason a value in the environment has no effect, since tools such as direnv fill it from repositories; an empty one there turns the start off. The worker file describes one worker, so the command does not run for a run that `E2E_SSH_HOST` sends elsewhere.
+Only the worker file can name the command, because it runs on the host and a cloned repository must not name one; anywhere else it is a config error. Its first word is an absolute path for the same reason: a relative one would run a file of the current project. The worker file describes one worker, so the command does not run for a run that `E2E_SSH_HOST` or `E2E_SSH_PORT` sends elsewhere.
+
+This guards against a repository's files, not against a hostile environment: whoever sets `HOME` chooses the worker file, but whoever sets `PATH` already chooses the `ssh` that `e2e` runs.
 
 ## Considered Options
 

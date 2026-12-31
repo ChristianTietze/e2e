@@ -9,7 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `E2E_WORKER_START` in the worker file names a command on the host that starts the worker. When ssh cannot reach the worker, `exec`, `provision` and `ui start` run it once and connect once more. Exit 0 means that the worker is ready; after any other exit `e2e` ends with ssh's `255`, as before. `ui check` and bare `ui status` start nothing and name `ui start`. `E2E_WORKER_START= e2e exec …` turns it off for one call. A value in the project file, the env file or the environment has no effect, and the command does not run when `E2E_SSH_HOST` is not the worker file's.
+- `E2E_WORKER_START` in the worker file names a command on the host that starts the worker. When ssh cannot reach the worker, `exec`, `provision` and `ui start` run it once and connect once more. Exit 0 means that the worker is ready; after any other exit `e2e` exits as before for a worker it cannot reach, and the error names the start command's exit code. `E2E_WORKER_START= e2e exec …` turns it off for one call. It is a config error in any other file and in the environment, and it does not run when `E2E_SSH_HOST` or `E2E_SSH_PORT` differs from the worker file's. `doctor`, `ui check` and bare `ui status` start nothing and say which commands do.
+
+### Changed
+
+- `e2e ui start` refuses unknown options, and one without `--bundle-id` or `--app`, before it connects, with exit 2. The worker refused them before, with exit 1.
+
+### Fixed
+
+- `config set` stores a value that starts with a quote or contains ` #` so that it reads back the same. It lost what followed the closing quote.
 
 ## [0.19.0] - 2026-12-29
 

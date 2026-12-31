@@ -10,7 +10,6 @@ How it is used:
 
 Phase inference:
 - preflight: last argv item is exactly "echo ok"
-- probe: last argv item is exactly "true", which `ui start` sends before it may start the worker
 - lock: last argv item runs /usr/bin/lockf; the script runs locally for real, under `FAKE_LOCK_BASE` instead of /tmp
 - clear: last argv item starts with "rm -rf " and contains " && mkdir -p "
 - execute: last argv item starts with "if cd ", or starts with "cd " and contains " && "
@@ -21,7 +20,7 @@ Phase inference:
 
 Failure controls:
 - If `FAKE_FAIL_PHASE` matches the inferred phase, exit with `FAKE_FAIL_CODE` (default 1).
-- With `FAKE_WORKER_UP_FILE` set, preflight, probe and ui exit 255, as ssh does for an unreachable worker, until that file exists.
+- With `FAKE_WORKER_UP_FILE` set, every call exits 255, as ssh does for an unreachable worker, until that file exists.
 - With `FAKE_EXEC_WAIT_FILE` set, the execute phase waits until that file exists, at most 60 seconds.
 - With `FAKE_UI_WAIT_FILE` set, the ui phase waits until that file exists, at most 60 seconds, before it replies.
 - With `FAKE_PHASE_LOGS=1`, preflight writes output to stdout.
@@ -51,8 +50,6 @@ def infer_phase(argv: list[str]) -> str:
     last_arg = argv[-1] if argv else ""
     if last_arg == "echo ok":
         return "preflight"
-    if last_arg == "true":
-        return "probe"
     if "/usr/bin/lockf" in last_arg:
         return "lock"
     if last_arg.startswith("rm -rf ") and " && mkdir -p " in last_arg:
@@ -157,7 +154,7 @@ def main() -> int:
         return int(os.environ.get("FAKE_FAIL_CODE", "1"))
 
     worker_up = os.environ.get("FAKE_WORKER_UP_FILE")
-    if phase in ("preflight", "probe", "ui") and worker_up and not os.path.exists(worker_up):
+    if worker_up and not os.path.exists(worker_up):
         return 255
 
     if phase == "preflight" and os.environ.get("FAKE_PHASE_LOGS") == "1":

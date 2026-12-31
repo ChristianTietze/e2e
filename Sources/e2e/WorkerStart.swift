@@ -1,42 +1,53 @@
+import Foundation
+
 /// The command on the host that starts the worker and exits 0 once the worker is ready.
 struct WorkerStart {
+    /// The first word is an absolute path.
     let command: ShellWords
-    /// The worker the command starts, as the worker file names it.
+    /// The worker that the command starts, as the worker file names it; the hostname is nil when that file has none.
     let hostname: String?
+    let port: String
 
-    /// Nil for an empty command, which turns the start off.
-    init?(command: ShellWords, hostname: String?) {
-        guard !command.words.isEmpty else { return nil }
-        self.command = command
-        self.hostname = hostname
+    /// What came of connecting to the worker.
+    struct Connection {
+        /// Of the last attempt to connect.
+        let result: Result<Int32, any Error>
+        /// Why the start command did not bring the worker up, when it ran and failed.
+        var startFailure: String?
     }
 
     func starts(_ worker: WorkerConnection) -> Bool {
-        hostname == worker.hostname
+        hostname?.lowercased() == worker.hostname.lowercased() && port == String(worker.port.number)
     }
 
-    /// Runs the command for `worker`, which ssh could not reach, and returns whether it says that the worker is ready.
-    /// Reports a start that failed, or that is another worker's, through `statusWriter`.
-    func run(
-        for worker: WorkerConnection,
+    /// Connects to the worker with `connect`. When ssh cannot, runs the config's start command once with `start` and connects once more.
+    static func reachWorker(
+        _ config: E2EConfig,
         interruption: Interruption,
         statusWriter: ExecCommand.StatusWriter,
-        runner: ([String]) async throws -> Int32
-    ) async -> Bool {
+        connect: () async -> Result<Int32, any Error>,
+        start: ([String]) async -> Result<Int32, any Error>
+    ) async -> Connection {
+        let first = await connect()
+        guard case .success(SSHRsync.connectionFailed) = first, interruption.signal == nil, let workerStart = config.workerStart else {
+            return Connection(result: first)
+        }
         let key = ConfigKey.workerStart.rawValue
-        guard starts(worker) else {
-            statusWriter("[e2e] worker unreachable; \(key) starts \(hostname ?? "no named worker"), not \(worker.hostname), so it was not run")
-            return false
+        guard workerStart.starts(config.ssh) else {
+            statusWriter("[e2e] ssh failed; \(key) was not run, since it starts \(workerStart.hostname ?? "no named worker") port \(workerStart.port), "
+                + "not \(config.ssh.hostname) port \(config.ssh.port.number)")
+            return Connection(result: first)
         }
-        statusWriter("[e2e] worker unreachable, running \(key)")
-        do {
-            let exitCode = try await runner(command.words)
-            guard interruption.signal == nil else { return false }
-            if exitCode != 0 { statusWriter("[e2e] \(key) failed (exit \(exitCode))") }
-            return exitCode == 0
-        } catch {
-            if interruption.signal == nil { statusWriter("[e2e] \(key) could not run: \(error)") }
-            return false
+        statusWriter("[e2e] ssh failed, running \(key) to start the worker")
+        let failure: String
+        switch await start(workerStart.command.words) {
+        case .success(0):
+            return Connection(result: interruption.signal == nil ? await connect() : first)
+        case let .success(exitCode):
+            failure = "\(key) failed (exit \(exitCode))"
+        case let .failure(error):
+            failure = "\(key) could not run: \(error.localizedDescription)"
         }
+        return Connection(result: first, startFailure: interruption.signal == nil ? failure : nil)
     }
 }

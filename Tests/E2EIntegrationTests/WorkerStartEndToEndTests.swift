@@ -1,8 +1,10 @@
 import Foundation
 import Testing
+@testable import e2e
 
 @Suite("Worker start End-to-End")
 struct WorkerStartEndToEndTests {
+    private static let session = String(repeating: "a", count: 32)
     private static let runPhases = ["lock", "sync", "clear", "execute", "pull"]
 
     private let e2e: EndToEndHarness
@@ -47,7 +49,7 @@ struct WorkerStartEndToEndTests {
         #expect(result.exitCode == 0)
         #expect(try startCalls() == ["called the vm"])
         #expect(result.phases == ["preflight", "preflight"] + Self.runPhases)
-        #expect(result.stderr.contains("[e2e] worker unreachable, running E2E_WORKER_START\n"))
+        #expect(result.stderr.contains("[e2e] ssh failed, running E2E_WORKER_START to start the worker\n"))
     }
 
     @Test
@@ -82,7 +84,8 @@ struct WorkerStartEndToEndTests {
         #expect(result.exitCode == 255)
         #expect(result.phases == ["preflight"])
         #expect(try startCalls() == ["called the vm"])
-        #expect(result.stderr.contains("switched off on purpose\n[e2e] E2E_WORKER_START failed (exit 3)\n"))
+        #expect(result.stderr.contains("switched off on purpose\n"))
+        #expect(result.stderr.hasSuffix("error: preflight failed (exit 255): E2E_WORKER_START failed (exit 3)\n"))
     }
 
     @Test
@@ -132,31 +135,128 @@ struct WorkerStartEndToEndTests {
         #expect(try startCalls() == [])
     }
 
-    @Test(arguments: ["e2e/project.env", "e2e/local.env", ".e2e.env", "environment"])
+    @Test(arguments: ["e2e/project.env", "e2e/local.env", ".e2e.env", "the environment"])
     func `only the worker file can name a start command`(place: String) async throws {
         try useStartCommand(bringsWorkerUp)
-        try e2e.write("E2E_SSH_HOST=vm.local\nE2E_SSH_USER=runner\n", to: "~/.config/e2e/worker.env")
         let line = "E2E_WORKER_START='\(script.path)'"
-        if place != "environment" { try e2e.write(line + "\n", to: place) }
+        if place != "the environment" { try e2e.write(line + "\n", to: place) }
 
-        let result = try await run(["exec", "--", "make"], environment: place == "environment" ? ["E2E_WORKER_START": "'\(script.path)'"] : [:])
+        let result = try await run(["exec", "--", "make"], environment: place == "the environment" ? ["E2E_WORKER_START": script.path] : [:])
+
+        #expect(result.exitCode == 1)
+        #expect(result.phases == [])
+        #expect(try startCalls() == [])
+        #expect(result.stderr.contains("error: config: E2E_WORKER_START names a command that runs on this host, so it belongs in "))
+        #expect(result.stderr.hasSuffix(place == "the environment" ? "remove it from environment\n" : "\(place)\n"))
+    }
+
+    @Test
+    func `the worker file may be named as the env file`() async throws {
+        try useStartCommand(bringsWorkerUp)
+
+        let result = try await run(["exec", "-e", e2e.home.path + "/.config/e2e/worker.env", "--", "make"])
+
+        #expect(result.exitCode == 0)
+        #expect(try startCalls() == ["called the vm"])
+    }
+
+    @Test(arguments: ["bin/start", "start", "~/start", "NAME=value /bin/start"])
+    func `a start command without an absolute path is refused`(command: String) async throws {
+        let workerFile = e2e.home.appendingPathComponent(".config/e2e/worker.env").path
+        try e2e.write("E2E_SSH_HOST=vm.local\nE2E_SSH_USER=runner\nE2E_WORKER_START=\(command)\n", to: "~/.config/e2e/worker.env")
+
+        let exec = try await run(["exec", "--", "make"])
+        let set = try await run(["config", "set", "-e", workerFile, "E2E_WORKER_START", command])
+
+        #expect(exec.exitCode == 1)
+        #expect(exec.stderr == "error: config: start E2E_WORKER_START with an absolute path, without ~ or variables (current: '\(command)')\n")
+        #expect(set.exitCode == 1)
+    }
+
+    @Test(arguments: [
+        (["exec", "--", "make"], ["E2E_SSH_HOST": "other.local"], "other.local port 22"),
+        (["exec", "--", "make"], ["E2E_SSH_PORT": "2222"], "vm.local port 2222"),
+        (["ui", "start", "--bundle-id", "test"], ["E2E_SSH_HOST": "other.local"], "other.local port 22"),
+    ])
+    func `another worker than the worker file's is not started`(
+        arguments: [String], environment: [String: String], worker: String
+    ) async throws {
+        try useStartCommand(bringsWorkerUp)
+
+        let result = try await run(arguments, environment: environment)
+
+        #expect(result.exitCode == 255)
+        #expect(result.phases == ["preflight"])
+        #expect(try startCalls() == [])
+        #expect(result.stderr.contains(
+            "[e2e] ssh failed; E2E_WORKER_START was not run, since it starts vm.local port 22, not \(worker)\n"
+        ))
+    }
+
+    @Test
+    func `the start command's output stays out of exec's stdout`() async throws {
+        try useStartCommand("echo starting; " + bringsWorkerUp)
+
+        let result = try await run(["exec", "--", "make"])
+
+        #expect(!result.stdout.contains("starting"))
+        #expect(result.stderr.contains("starting\n"))
+    }
+
+    @Test
+    func `a missing start command is named in the error`() async throws {
+        try useStartCommand("true")
+        try FileManager.default.removeItem(at: script)
+
+        let result = try await run(["exec", "--", "make"])
+
+        #expect(result.exitCode == 255)
+        #expect(result.stderr.contains("error: preflight failed (exit 255): E2E_WORKER_START could not run: "))
+    }
+
+    @Test
+    func `exec --json exits 1 after a failed start and names it in the error`() async throws {
+        try useStartCommand("exit 3")
+
+        let result = try await run(["exec", "--json", "--", "make"])
+
+        #expect(result.exitCode == 1)
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: Any])
+        let error = try #require(json["error"] as? [String: Any])
+        #expect(error["exitCode"] as? Int == 255)
+        #expect(error["message"] as? String == "preflight failed (exit 255): E2E_WORKER_START failed (exit 3)")
+    }
+
+    @Test
+    func `a connection lost after preflight starts nothing`() async throws {
+        try useStartCommand(bringsWorkerUp)
+        try Data().write(to: workerUp)
+
+        let result = try await run(["exec", "--", "make"], environment: ["FAKE_FAIL_PHASE": "execute", "FAKE_FAIL_CODE": "255"])
 
         #expect(result.exitCode == 255)
         #expect(try startCalls() == [])
     }
 
     @Test
-    func `another worker than the worker file's is not started`() async throws {
+    func `a dry run lists the start command and runs nothing`() async throws {
         try useStartCommand(bringsWorkerUp)
 
-        let result = try await run(["exec", "--", "make"], environment: ["E2E_SSH_HOST": "other.local"])
+        let result = try await run(["exec", "--dry-run", "--", "make"])
 
-        #expect(result.exitCode == 255)
-        #expect(result.phases == ["preflight"])
+        #expect(result.stderr.contains("[preflight, only if ssh fails] '\(script.path)' 'the vm'\n"))
         #expect(try startCalls() == [])
-        #expect(result.stderr.contains(
-            "[e2e] worker unreachable; E2E_WORKER_START starts vm.local, not other.local, so it was not run\n"
-        ))
+    }
+
+    @Test(arguments: [["--bogus"], ["--idle", "5"], ["--bundle-id"], ["--bundle-id", "test", "extra"], ["--", "--bundle-id", "test"]])
+    func `a malformed ui start starts nothing`(operands: [String]) async throws {
+        try useStartCommand(bringsWorkerUp)
+
+        let result = try await run(["ui", "start"] + operands)
+
+        #expect(result.exitCode == 2)
+        #expect(result.phases == [])
+        #expect(try startCalls() == [])
     }
 
     @Test
@@ -167,7 +267,7 @@ struct WorkerStartEndToEndTests {
 
         #expect(result.exitCode == 0)
         #expect(try startCalls() == ["called the vm"])
-        #expect(result.phases == ["probe", "ui"])
+        #expect(result.phases == ["preflight", "preflight", "ui"])
         #expect(result.stdout == "{\"session\": \"abc\"}\n")
     }
 
@@ -199,9 +299,9 @@ struct WorkerStartEndToEndTests {
         let result = try await run(["ui", "start", "--bundle-id", "test"])
 
         #expect(result.exitCode == 255)
-        #expect(result.phases == ["probe"])
+        #expect(result.phases == ["preflight"])
         #expect(result.stdout == "")
-        #expect(result.stderr.contains("[e2e] E2E_WORKER_START failed (exit 3)\n"))
+        #expect(result.stderr.hasSuffix("error: worker unreachable: E2E_WORKER_START failed (exit 3)\n"))
         #expect(!result.stderr.contains("Starting worker session"))
     }
 
@@ -216,30 +316,34 @@ struct WorkerStartEndToEndTests {
         #expect(result.stderr.hasSuffix("[e2e] `e2e ui start` starts the worker\n"))
     }
 
-    @Test
-    func `calls in a session, lock status and doctor start nothing`() async throws {
+    @Test(arguments: [
+        (["ui", "--session", session, "observe"], 255),
+        (["ui", "--session", session, "status"], 255),
+        (["lock", "status"], 255),
+        (["lock", "hold", "--", "true"], 255),
+        (["doctor"], 1),
+    ] as [([String], Int32)])
+    func `calls in a session, lock and doctor start nothing`(arguments: [String], exitCode: Int32) async throws {
         try useStartCommand(bringsWorkerUp)
-        let session = String(repeating: "a", count: 32)
 
-        for arguments in [["ui", "--session", session, "observe"], ["lock", "status"], ["doctor"]] {
-            _ = try await run(arguments)
-        }
+        let result = try await run(arguments)
 
+        #expect(result.exitCode == exitCode)
         #expect(try startCalls() == [])
+        #expect(result.stderr.contains("`e2e ui start` start") == (arguments == ["doctor"]))
     }
 
-    @Test
-    func `an interrupt during the start ends ui start`() async throws {
-        try useStartCommand("sleep 30")
+    @Test(arguments: ["'/Users/me/My Scripts/start' 'the vm'", "/bin/start 'a \"b\" \\c' #d", "/bin/start"])
+    func `config set stores a start command that reads back the same`(command: String) async throws {
+        let workerFile = e2e.home.appendingPathComponent(".config/e2e/worker.env").path
+        try e2e.write("E2E_SSH_HOST=vm.local\nE2E_SSH_USER=runner\n", to: "~/.config/e2e/worker.env")
 
-        let running = try e2e.start(["ui", "start", "--bundle-id", "test"], environment: ["FAKE_WORKER_UP_FILE": workerUp.path])
-        let deadline = Date().addingTimeInterval(20)
-        while try startCalls().isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
-        running.send(SIGTERM)
-        let result = try await running.finish()
+        let set = try await e2e.run(["config", "set", "-e", workerFile, "E2E_WORKER_START", command])
+        let config = try await e2e.run(["config", "E2E_WORKER_START"])
 
-        #expect(result.exitCode == 143)
-        #expect(result.phases == ["probe"])
+        #expect(set.exitCode == 0)
+        let shown = config.stdout.replacingOccurrences(of: " (from \(workerFile))\n", with: "")
+        #expect(ShellWords(parsing: shown).words == ShellWords(parsing: command).words)
     }
 
     @Test
@@ -255,17 +359,23 @@ struct WorkerStartEndToEndTests {
         #expect(try String(contentsOf: workerFile, encoding: .utf8) == "E2E_WORKER_START=/bin/start\n")
     }
 
-    @Test
-    func `an interrupt during the start ends the run`() async throws {
-        try useStartCommand("sleep 30")
+    @Test(arguments: [["exec", "--", "make"], ["ui", "start", "--bundle-id", "test"]], [SIGINT, SIGTERM])
+    func `an interrupt during the start ends e2e and everything the start command runs`(arguments: [String], signal: Int32) async throws {
+        let child = e2e.home.appendingPathComponent("child")
+        try useStartCommand("sleep 60 &\necho $! > '\(child.path)'\nwait")
 
-        let running = try e2e.start(["exec", "--", "make"], environment: ["FAKE_WORKER_UP_FILE": workerUp.path])
+        let running = try e2e.start(arguments, environment: ["FAKE_WORKER_UP_FILE": workerUp.path])
         let deadline = Date().addingTimeInterval(20)
-        while try startCalls().isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
-        running.send(SIGTERM)
+        var pid: pid_t?
+        while pid == nil, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+            pid = (try? String(contentsOf: child, encoding: .utf8)).flatMap { pid_t($0.trimmingCharacters(in: .newlines)) }
+        }
+        running.send(signal)
         let result = try await running.finish()
 
-        #expect(result.exitCode == 143)
+        #expect(result.exitCode == 128 + signal)
         #expect(result.phases == ["preflight"])
+        #expect(!EndToEndHarness.isRunning(try #require(pid)))
     }
 }
