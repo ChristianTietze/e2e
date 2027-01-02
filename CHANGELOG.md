@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2027-01-02
+
 ### Added
 
 - `E2E_WORKER_START` in the worker file names a command on the host that starts the worker. When ssh cannot reach the worker, `exec`, `provision` and `ui start` run it once and connect once more. Exit 0 means that the worker is ready; after any other exit `e2e` exits as before for a worker it cannot reach, and the error names the start command's exit code. `E2E_WORKER_START= e2e exec …` turns it off for one call. It is a config error in any other file and in the environment, and it does not run when `E2E_SSH_HOST` or `E2E_SSH_PORT` differs from the worker file's. `doctor`, `ui check` and bare `ui status` start nothing and say which commands do.

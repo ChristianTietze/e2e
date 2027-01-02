@@ -1,7 +1,7 @@
 /// A release of e2e, written `X.Y.Z`.
 struct Version: Comparable, CustomStringConvertible {
     /// The SemVer of this build; it must match the newest `## [X.Y.Z]` heading in CHANGELOG.md.
-    static let current = Version(major: 0, minor: 19, patch: 0)
+    static let current = Version(major: 0, minor: 20, patch: 0)
 
     let major: Int
     let minor: Int
